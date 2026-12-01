@@ -6,7 +6,7 @@ import { notify, selected, store, usd, voiceOf } from '../store'
 import SidebarNodes from './SidebarNodes.vue'
 import type { SidebarNode } from './sidebarTypes'
 
-const emit = defineEmits<{ select: [id: string]; create: []; settings: [pane?: string]; usage: [] }>()
+const emit = defineEmits<{ select: [id: string]; create: [folderId?: string]; settings: [pane?: string]; usage: [] }>()
 const query = ref('')
 // The filter lives behind the magnifier in the header. Closing it always clears it, so no session stays hidden by a filter you cannot see.
 const searching = ref(false)
@@ -255,7 +255,7 @@ function onWindowKey(e: KeyboardEvent) { if (e.key === 'Escape') closeMenu() }
 provide('sbx', reactive({
   collapsed, dragId, dropKey, editingFolder, folderText, newFolder, editingId, editText,
   startRenameFolder, commitRenameFolder, commitNewFolder, openFolderMenu, onDragStart, onDragOver, onDragEnd, onDrop,
-  select: (id: string) => emit('select', id), startEdit, commitEdit, openMenu, close, remove: (s: SessionView) => { store.confirmDelete = s }, ago, shortDir, agentName, tip, statusText, statusTone
+  select: (id: string) => emit('select', id), createIn: (folderId: string) => { collapsed['f:' + folderId] = false; emit('create', folderId) }, startEdit, commitEdit, openMenu, close, remove: (s: SessionView) => { store.confirmDelete = s }, ago, shortDir, agentName, tip, statusText, statusTone
 }))
 onMounted(() => { window.addEventListener('click', closeMenu); window.addEventListener('blur', closeMenu); window.addEventListener('keydown', onWindowKey) })
 onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.removeEventListener('blur', closeMenu); window.removeEventListener('keydown', onWindowKey) })

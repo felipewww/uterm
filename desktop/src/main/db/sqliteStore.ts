@@ -177,6 +177,9 @@ export class SqliteCommandStore implements CommandRepository {
     this.d.run('INSERT INTO saved_commands (id, session_id, label, command, position, created_at) VALUES (?,?,?,?,?,?)', id, sessionId, label, command, position, Date.now())
     return { id, sessionId, label, command, position }
   }
+  async reorder(sessionId: string, ids: string[]) {
+    ids.forEach((id, position) => this.d.run('UPDATE saved_commands SET position = ? WHERE id = ? AND session_id = ?', position, id, sessionId))
+  }
   async remove(id: string) { this.d.run('DELETE FROM saved_commands WHERE id = ?', id) }
 }
 

@@ -60,9 +60,11 @@ const api = {
   coach: { improve: (p: unknown) => call('coach:improve', p) },
   commands: {
     list: (p: unknown) => call('commands:list', p), add: (p: unknown) => call('commands:add', p),
+    reorder: (p: unknown) => call('commands:reorder', p),
     remove: (p: unknown) => call('commands:remove', p), run: (p: unknown) => call('commands:run', p)
   },
   system: { sample: (p: unknown) => call('system:sample', p) },
+  docker: { list: () => call('docker:list'), stats: () => call('docker:stats'), action: (p: unknown) => call('docker:action', p), details: (p: unknown) => call('docker:details', p), openFolder: (p: unknown) => call('docker:openFolder', p), remove: (p: unknown) => call('docker:remove', p) },
   usage: { summary: () => call('usage:summary') },
   secrets: { set: (p: unknown) => call('secrets:set', p), remove: (p: unknown) => call('secrets:remove', p) },
   engine: { testChatterbox: (p: unknown) => call('engine:testChatterbox', p) },

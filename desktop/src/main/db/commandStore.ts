@@ -6,6 +6,8 @@ export interface CommandRepository {
   get(id: string): Promise<SavedCommand | null>
   add(sessionId: string, command: string, label?: string | null): Promise<SavedCommand>
   remove(id: string): Promise<void>
+  /** `ids` in the order the user wants them; ids of other sessions are ignored */
+  reorder(sessionId: string, ids: string[]): Promise<void>
 }
 
 export class MemoryCommandStore implements CommandRepository {
@@ -19,4 +21,7 @@ export class MemoryCommandStore implements CommandRepository {
     return c
   }
   async remove(id: string) { this.rows = this.rows.filter((r) => r.id !== id) }
+  async reorder(sessionId: string, ids: string[]) {
+    ids.forEach((id, position) => { const r = this.rows.find((x) => x.id === id && x.sessionId === sessionId); if (r) r.position = position })
+  }
 }

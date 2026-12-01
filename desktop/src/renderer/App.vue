@@ -21,6 +21,8 @@ import { ingestEvent, layout, markSpoken, notify, resetActivity, refreshStatus, 
 import { disposeTerminal, focusTerminal, writeTo } from './terminals'
 
 const showNew = ref(false)
+const newInFolder = ref<string | null>(null) // the sidebar folder whose "+" was clicked
+function openNew(folderId?: string) { newInFolder.value = folderId ?? null; showNew.value = true }
 const showSettings = ref(false)
 const settingsPane = ref<string | undefined>(undefined) // which pane the Settings dialog opens on
 const showSessionSettings = ref(false)
@@ -137,6 +139,10 @@ onBeforeUnmount(() => {
 
 async function created(id: string) {
   showNew.value = false
+  const folderId = newInFolder.value
+  if (folderId) {
+    try { await window.echo.sessions.moveToFolder({ id, folderId }) } catch (err) { notify('error', `Could not put it in the folder: ${(err as Error).message}`) }
+  }
   await select(id)
 }
 async function quit() {
@@ -147,14 +153,14 @@ async function quit() {
 
 <template>
   <div class="app" :class="{ 'no-activity': !store.showActivity }" :style="{ '--sidebar-width': layout.sidebarW + 'px', '--activity-width': layout.activityW + 'px' }">
-    <SessionSidebar @select="select" @create="showNew = true" @settings="(p) => { settingsPane = p; showSettings = true }" @usage="settingsPane = 'usage'; showSettings = true" />
+    <SessionSidebar @select="select" @create="openNew" @settings="(p) => { settingsPane = p; showSettings = true }" @usage="settingsPane = 'usage'; showSettings = true" />
     <ResizeHandle label="Resize sessions panel" @resize="resizeSidebar" @reset="resetSidebar" />
     <main class="center">
       <section class="terminal-card">
         <SessionTabs @select="select" />
         <SessionToolbar @settings="showSessionSettings = true" />
         <TerminalPane v-show="store.selectedId" />
-        <WelcomePanel v-if="!store.selectedId" @create="showNew = true" @select="select" />
+        <WelcomePanel v-if="!store.selectedId" @create="openNew()" @select="select" />
       </section>
     </main>
     <template v-if="store.showActivity">
@@ -162,7 +168,7 @@ async function quit() {
       <SidePanel />
     </template>
 
-    <NewSessionDialog v-if="showNew" @close="showNew = false" @created="created" />
+    <NewSessionDialog v-if="showNew" :folder-name="store.folders.find((f) => f.id === newInFolder)?.name" @close="showNew = false" @created="created" />
     <SettingsDialog v-if="showSettings" :start-pane="settingsPane" @close="showSettings = false; void refreshUsage()" />
     <SettingsDialog v-if="showSessionSettings" :session-id="store.selectedId" @close="showSessionSettings = false" />
 

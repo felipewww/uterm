@@ -44,7 +44,7 @@ export const store = reactive({
   /** the right-hand panel: the agent's activity, or the computer's resources */
   /** tabs brought back from the last run: agent sessions wait here (closed) until you resume them */
   restoredTabs: [] as string[],
-  sideTab: 'activity' as 'activity' | 'computer' | 'commands'
+  sideTab: 'activity' as 'activity' | 'computer' | 'commands' | 'docker'
 })
 
 // Panel sizes, remembered per machine.

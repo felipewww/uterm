@@ -48,3 +48,17 @@ describe('local SQLite database (no MySQL)', () => {
     expect(await ev.recent(s.id)).toEqual([]); expect(await cmds.list(s.id)).toEqual([])
   })
 })
+
+describe('saved commands order', () => {
+  it('keeps the order the user dragged them into, and ignores other sessions\' ids', async () => {
+    const f = join(mkdtempSync(join(tmpdir(), 'sq-')), 'uterm.db')
+    const d = new LocalDb(f); const cmds = new SqliteCommandStore(d)
+    const a = await cmds.add('s1', 'one'); const b = await cmds.add('s1', 'two'); const c = await cmds.add('s1', 'three')
+    const other = await cmds.add('s2', 'x'); const other2 = await cmds.add('s2', 'y')
+    await cmds.reorder('s1', [c.id, a.id, other2.id, b.id])
+    expect((await new SqliteCommandStore(new LocalDb(f)).list('s1')).map((x) => x.command)).toEqual(['three', 'one', 'two'])
+    expect((await cmds.list('s2')).map((x) => x.id)).toEqual([other.id, other2.id])
+    await cmds.add('s1', 'four')
+    expect((await cmds.list('s1')).at(-1)!.command).toBe('four')
+  })
+})

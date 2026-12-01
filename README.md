@@ -20,6 +20,7 @@ uTerm never answers a permission prompt for you and never puts a chat UI between
 - **Sessions:** several agents at once, each in its own terminal; resume and import existing conversations; nested folders; live state (working, needs input, error); several Claude accounts; plain shell terminals.
 - **Voice input:** Whisper runs inside the app (offline, nothing to install). Record, review the text, send.
 - **Spoken replies:** per-session modes (silent, essential, balanced, conversational). Default voice is the system one (`say` on macOS, `espeak-ng` on Linux); optionally a [Chatterbox](https://github.com/resemble-ai/chatterbox) server by URL, or Google Gemini / OpenAI with your own API key.
+- **Docker:** the right-hand panel lists your containers with CPU, memory and image size, starts, stops and deletes them (one or several, showing the commands first), and lets you keep them in groups you name.
 - **Activity feed:** prompts, progress, tool calls, approvals and results, read from hooks and session logs, never from the screen.
 - **English coach** (optional) and a **cloud cost estimate**, both off by default.
 

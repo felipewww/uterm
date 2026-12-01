@@ -52,3 +52,9 @@
 .sidebar .sb-card.kiro .sb-sub .agent-icon { color: var(--agent-kiro); }
 
 @media (prefers-reduced-motion: reduce) { .sidebar .sb-card, .sidebar .sb-folder-head { transition: none; } }
+
+/* "+" on every folder: a new session or terminal that lands inside it */
+.sidebar .sb-folder-add { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-tertiary); cursor: pointer; }
+.sidebar .sb-folder-add:hover { background: var(--accent-soft); color: var(--accent-text); }
+.sidebar .sb-folder-add svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.nm-folder { color: var(--text-tertiary); font-size: var(--text-sm); font-weight: 400; }

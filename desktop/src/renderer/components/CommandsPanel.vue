@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { notify, selected } from '../store'
+import { moveTab } from '../tabOrder'
 
 /** Commands the user chose to keep for a plain terminal (only the commands, never the output). Nothing runs unless clicked. */
 interface Cmd { id: string; label: string | null; command: string }
@@ -17,6 +18,30 @@ watch(() => [s.value?.id, isShell.value], load, { immediate: true })
 async function add() {
   if (!s.value || !text.value.trim()) return
   try { await window.echo.commands.add({ sessionId: s.value.id, command: text.value, label: label.value || null }); text.value = ''; label.value = ''; await load() } catch (e) { notify('error', clean(e), 5000) }
+}
+// drag a command to another place: above the middle of a card goes before it, below goes after
+const dragId = ref<string | null>(null)
+const drop = ref<{ id: string; after: boolean } | null>(null)
+function onDragStart(e: DragEvent, c: Cmd) {
+  e.dataTransfer?.setData('text/plain', c.id)
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+  setTimeout(() => { dragId.value = c.id }, 0) // after the browser took its drag image
+}
+function onDragOver(e: DragEvent, c: Cmd) {
+  if (!dragId.value) return
+  e.preventDefault()
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  drop.value = dragId.value === c.id ? null : { id: c.id, after: e.clientY > r.top + r.height / 2 }
+}
+function onDragEnd() { dragId.value = null; drop.value = null }
+async function onDrop(e: DragEvent) {
+  e.preventDefault()
+  const d = drop.value; const id = dragId.value
+  onDragEnd()
+  if (!d || !id || !s.value) return
+  const ids = moveTab(list.value.map((c) => c.id), id, d.id, d.after)
+  list.value = ids.map((x) => list.value.find((c) => c.id === x)!) // show it at once
+  try { await window.echo.commands.reorder({ sessionId: s.value.id, ids }) } catch (err) { notify('error', clean(err), 5000); await load() }
 }
 async function remove(c: Cmd) { await window.echo.commands.remove({ id: c.id }); await load() }
 async function run(c: Cmd, go: boolean) {
@@ -43,7 +68,11 @@ async function run(c: Cmd, go: boolean) {
       </form>
 
       <ul v-if="list.length" class="cmds-list">
-        <li v-for="c in list" :key="c.id" class="cmd">
+        <li
+          v-for="c in list" :key="c.id" class="cmd" draggable="true" title="Drag to reorder"
+          :class="{ dragging: dragId === c.id, 'drop-before': drop?.id === c.id && !drop.after, 'drop-after': drop?.id === c.id && drop.after }"
+          @dragstart="onDragStart($event, c)" @dragover="onDragOver($event, c)" @dragleave="drop = null" @drop="onDrop" @dragend="onDragEnd"
+        >
           <div class="cmd-body">
             <span v-if="c.label" class="cmd-label">{{ c.label }}</span>
             <code class="cmd-code">{{ c.command }}</code>

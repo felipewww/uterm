@@ -26,6 +26,7 @@ import { claudeProfiles } from './agents/claudeProfiles'
 import { SECRET_NAMES, SecretStore, type SecretName } from './secrets'
 import { ShellAdapter } from './agents/shell'
 import { SystemSampler } from './system'
+import { containerAction, containerDetails, containerStats, listContainers, projectFolder, removeContainers } from './docker'
 import { popOut } from './externalTerminal'
 import { readOpenTabs, writeOpenTabs } from './openTabs'
 import { userShell } from './agents/shell'
@@ -346,6 +347,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   ipcMain.handle('commands:list', (_e, p) => commandStore.list(requireSession(parse(schemas.sessionIdOnly, p).sessionId)))
   ipcMain.handle('commands:add', (_e, p) => { const a = parse(schemas.commandAdd, p); return commandStore.add(requireSession(a.sessionId), a.command.trim(), a.label?.trim() || null) })
   ipcMain.handle('commands:remove', (_e, p) => commandStore.remove(parse(schemas.id, p).id))
+  ipcMain.handle('commands:reorder', (_e, p) => { const a = parse(schemas.commandOrder, p); return commandStore.reorder(requireSession(a.sessionId), a.ids) })
   ipcMain.handle('commands:run', async (_e, p) => {
     const a = parse(schemas.commandRun, p)
     const c = await commandStore.get(a.id)
@@ -353,6 +355,15 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   })
   if (settings.sttProvider === 'local') nativeStt?.warm() // load the built-in model in the background
   const sampler = new SystemSampler()
+  ipcMain.handle('docker:list', () => listContainers())
+  ipcMain.handle('docker:details', (_e, p) => containerDetails(parse(schemas.dockerIds, p).ids))
+  ipcMain.handle('docker:remove', (_e, p) => { const a = parse(schemas.dockerRemove, p); return removeContainers(a.ids, { image: a.image, volumes: a.volumes }) })
+  ipcMain.handle('docker:openFolder', async (_e, p) => { // only ever a directory docker itself reports
+    const failed = await shell.openPath(await projectFolder(parse(schemas.dockerId, p).id))
+    if (failed) throw new Error(failed)
+  })
+  ipcMain.handle('docker:stats', () => containerStats())
+  ipcMain.handle('docker:action', (_e, p) => { const a = parse(schemas.dockerAction, p); return containerAction(a.id, a.action) })
   ipcMain.handle('system:sample', (_e, p) => { const a = parse(schemas.systemSample, p ?? {}); return sampler.sample(a.sessionId ? pty.pidOf(a.sessionId) : null) })
   ipcMain.handle('usage:summary', () => usageStore.summary())
   // Links clicked in a terminal: only web addresses are handed to the system browser (never file:, javascript: or custom schemes).

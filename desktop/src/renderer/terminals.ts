@@ -77,6 +77,7 @@ export function ensureTerminal(id: string): Entry {
     if (e.type !== 'keydown') return true
     if (matchesShortcut(e, store.settings.recordShortcut)) return false // handled by the app, never typed into the agent
     if (e.ctrlKey && e.shiftKey && e.code === 'KeyC') {
+      e.preventDefault()
       const sel = term.getSelection()
       if (sel) void window.echo.clipboard.write({ text: sel })
       return false
@@ -88,6 +89,7 @@ export function ensureTerminal(id: string): Entry {
       return false
     }
     if (e.ctrlKey && e.shiftKey && e.code === 'KeyV') {
+      e.preventDefault() // otherwise the browser pastes too, and xterm receives the text a second time
       void window.echo.clipboard.read().then((t: string) => { if (t) term.paste(t) })
       return false
     }

@@ -4,6 +4,7 @@ import { AGENT_LABELS, CODING_AGENTS, type AgentType } from '@shared/types'
 import { selected, store, upsertSession } from '../store'
 import AgentIcon from './AgentIcon.vue'
 
+defineProps<{ folderName?: string }>()
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 
 /** What to start: an agent session (Claude Code, Codex or Kiro) or a fresh plain terminal. */
@@ -70,7 +71,7 @@ const canCreate = computed(() => !busy.value && (mode.value === 'terminal' || us
   <div class="modal-backdrop" @click.self="emit('close')" @keydown.esc="emit('close')">
     <div class="modal new-modal" role="dialog" aria-label="New">
       <header class="nm-head">
-        <h2>Start something new</h2>
+        <h2>Start something new<small v-if="folderName" class="nm-folder"> in {{ folderName }}</small></h2>
         <button class="icon-btn" aria-label="Close" @click="emit('close')"><svg class="x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
       </header>
 

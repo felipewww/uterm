@@ -16,7 +16,7 @@ if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] && [ -z "${ECHO_TERM_DEV_WAYLAND:-}" 
   flag="$flag --ozone-platform=x11"
   c_info "Wayland session: using XWayland in dev so the app icon is shown (ECHO_TERM_DEV_WAYLAND=1 to disable)"
 fi
-# GNOME (and most Linux docks) take the dock / Alt+Tab icon from a .desktop file that matches the window class ("uterm"), not from the
+# GNOME (and most Linux docks) take the dock / Alt+Tab icon from a .desktop file that matches the window class ("uterm-dev", set by the app in development), not from the
 # window itself, so a dev run shows the generic gear. Install a user-level launcher and icon (kept in the icon theme, which the shell
 # refreshes, unlike a bare file path that it caches). Harmless and easy to remove; refreshed whenever the icon changes.
 if [ "$(uname -s)" = "Linux" ]; then
@@ -26,11 +26,11 @@ if [ "$(uname -s)" = "Linux" ]; then
 Type=Application
 Name=uTerm (dev)
 Comment=uTerm development build
-Exec=$ROOT/scripts/dev.sh
+Exec=/bin/bash -lic \"$ROOT/scripts/dev.sh\"
 Icon=$name
 Terminal=false
 Categories=Development;
-StartupWMClass=uterm"
+StartupWMClass=uterm-dev"
   changed=0
   for pair in "512:icon.png" "192:icon-window.png"; do
     size="${pair%%:*}"; src="$ROOT/desktop/build/${pair#*:}"; dst="$theme/${size}x${size}/apps/$name.png"
@@ -47,4 +47,4 @@ StartupWMClass=uterm"
   fi
 fi
 # electron-vite forwards arguments after -- to Electron
-exec npx electron-vite dev -- $flag
+exec npx electron-vite dev -- $flag --class=uterm-dev

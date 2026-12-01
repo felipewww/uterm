@@ -1,13 +1,14 @@
 {
   "name": "uterm-desktop",
   "productName": "uTerm",
+  "desktopName": "uterm-desktop.desktop",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/felipewww/uterm.git"
   },
   "homepage": "https://github.com/felipewww/uterm",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Voice-enabled coding agent workspace",
   "main": "out/main/index.js",
@@ -79,6 +80,7 @@
     "npmRebuild": true,
     "linux": {
       "icon": "build/icon.png",
+      "syncDesktopName": true,
       "target": [
         "AppImage",
         "deb"

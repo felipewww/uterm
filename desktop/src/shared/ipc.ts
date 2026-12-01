@@ -55,6 +55,7 @@ export const schemas = {
   dockerAction: z.object({ id: z.string().regex(/^[0-9a-f]{12,64}$/), action: z.enum(['start', 'stop']) }),
   dockerIds: z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{12,64}$/)).min(1).max(500) }),
   dockerId: z.object({ id: z.string().regex(/^[0-9a-f]{12,64}$/) }),
+  timeRange: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }),
   dockerName: z.object({ name: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/) }),
   dockerLogs: z.object({ stream: z.string().uuid(), name: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/), since: z.number().int().positive().optional() }),
   dockerLogsStop: z.object({ stream: z.string().uuid() }),

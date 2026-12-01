@@ -141,3 +141,20 @@ Written from the providers' public documentation and covered by unit tests with 
 
 ## Docker logs tab
 - Tested: the `docker logs` arguments, forwarding of both outputs, closing, and the name rule of the IPC input (unit tests with a fake process). On Linux the stream was run read-only against a real running container: the last lines arrived, the follow stayed open, and closing it worked (bytes counted, content not read). The tab was rendered with a fake Docker (1–3 panels, dark and light). **Not tested:** the tab in the running app, reconnection after a real restart, very chatty containers, maximize/close/copy by hand, macOS. The “open in system terminal” button of a log panel: only the command it builds is tested; **no terminal window was opened by the developer**, on Linux or macOS.
+
+## Time record (statistics, step 1: recording only)
+- Tested (unit): one row per minute and session, rows surviving a session delete, the working-agent sample (waiting, shells, closed and silent ones excluded), folder paths, the estimate from old events, and the schema 1 → 2 upgrade filling it once. The upgrade was run on a **copy** of a real database and the daily totals looked plausible.
+- Limits: past days are an estimate (prompts and agent messages only; no plain terminals; the folder each session has today). A prompt a CLI submits by itself counts as yours. An interrupted agent whose state stays "working" stops counting after 2 minutes without output. The Logs tab is not counted.
+- **Not tested:** recording in the running app (typing/click/scroll signals, the 20 s sample), macOS.
+
+## Statistics: calculations and screen (step 2, not yet reachable in the app)
+- Tested (unit): joining pauses of up to 5 minutes, no double counting of parallel sessions, comparisons with the same hour of yesterday and last week, minutes per hour, folder colours. The screen (`PersonalView.vue`) was rendered with **made-up data** in dark, light and narrow widths. Folder colours and the day ramp passed the palette validator (some light-theme hues are below 3:1, so every mark also has a name or a value as text).
+- **Not tested:** with real recorded data, inside the app, tooltips and clicks by hand.
+
+## Personal tab (step 3, wired)
+- The whole app was rendered with a fake bridge fed by the rows of an upgraded **copy** of a real database (estimated days only). **Not tested:** the tab in the running app, and live recording: at the time of writing the real database held only estimated rows.
+- Later: the built app was run on Linux in an isolated profile (headless): typing in a new plain terminal wrote one recorded (not estimated) row, and the Personal tab showed it. **Still not tested:** an agent session being recorded, click and scroll signals, macOS.
+
+## Linux dock (1.1.0)
+- Cause found on Ubuntu GNOME (Wayland): the installed app identified its window as `uterm`, which only the development launcher declared (`StartupWMClass=uterm`), so a pinned icon ran `dev.sh` and failed (`npx: not found`). Now `desktopName` is `uterm-desktop` (installed) and the development run is `uterm-dev`.
+- Verified: window names of the packaged build and of a development run, on Wayland and X11, and the `.desktop` file inside the built `.deb`. **Not tested:** pinning and clicking in the dock after installing, and the new development launcher started from the dock.

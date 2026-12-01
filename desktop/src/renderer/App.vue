@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ON_MAC, type SessionView } from '@shared/types'
 import type { AnyAgentEvent } from '@shared/events'
 import LogsView from './components/LogsView.vue'
+import PersonalTab from './components/PersonalTab.vue'
 import SidePanel from './components/SidePanel.vue'
 import NewSessionDialog from './components/NewSessionDialog.vue'
 import ResizeHandle from './components/ResizeHandle.vue'
@@ -52,10 +53,10 @@ function chimeOnEvent(e: AnyAgentEvent) {
   playChime(kind, store.settings.notifyVolume)
 }
 
-watch(() => store.selectedId, (id) => { if (id) store.showLogs = false })
+watch(() => store.selectedId, (id) => { if (id) store.page = null })
 
 async function select(id: string | null) {
-  store.showLogs = false
+  store.page = null
   store.selectedId = id
   await window.echo.sessions.select(id ? { id } : null)
 }
@@ -164,8 +165,9 @@ async function quit() {
         <SessionTabs @select="select" />
         <SessionToolbar @settings="showSessionSettings = true" />
         <TerminalPane v-show="store.selectedId" />
-        <LogsView v-if="store.logs.length" v-show="store.showLogs" />
-        <WelcomePanel v-if="!store.selectedId && !store.showLogs" @create="openNew()" @select="select" />
+        <LogsView v-if="store.logs.length" v-show="store.page === 'logs'" />
+        <PersonalTab v-if="store.page === 'personal'" />
+        <WelcomePanel v-if="!store.selectedId && !store.page" @create="openNew()" @select="select" />
       </section>
     </main>
     <template v-if="store.showActivity">
@@ -191,7 +193,7 @@ async function quit() {
     <div v-if="store.confirmDelete" class="modal-backdrop" @click.self="store.confirmDelete = null" @keydown.esc="store.confirmDelete = null">
       <div class="modal" role="alertdialog" aria-labelledby="del-title">
         <h2 id="del-title">Delete this session?</h2>
-        <p><strong>{{ store.confirmDelete.title }}</strong> will be removed from uTerm{{ store.confirmDelete.running ? ' and its running agent stopped' : '' }}, together with its saved activity and spoken-message history. This cannot be undone.</p>
+        <p><strong>{{ store.confirmDelete.title }}</strong> will be removed from uTerm{{ store.confirmDelete.running ? ' and its running agent stopped' : '' }}, together with its saved activity and spoken-message history. This cannot be undone. The time you spent on it stays in your statistics.</p>
         <p class="muted">The agent's own conversation files (for example under ~/.claude or ~/.codex) are left on disk.</p>
         <div class="modal-actions">
           <button ref="cancelDelete" class="btn" @click="store.confirmDelete = null">Cancel</button>

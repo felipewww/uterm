@@ -12,7 +12,9 @@ import { CodexAdapter } from './agents/codex'
 import { KiroAdapter } from './agents/kiro'
 import { findRepoRoot, readEnvFiles, readLegacyKeys, socketPath } from './config'
 import type { EventRepo, SettingsRepo } from './db/miscStores'
-import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
+import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
+import { folderPath } from '@shared/minutes'
+import { TimeRecorder } from './activity/recorder'
 import { MemorySessionRepo } from './db/memoryStore'
 import type { SessionRepository } from './db/sessionStore'
 import { EventBus } from './events/eventBus'
@@ -109,8 +111,10 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   const tts = new TtsClient(() => settings.ttsUrl)
   const repoRoot = root ?? process.cwd()
 
+  let time: TimeRecorder | null = null // minutes of work, for the statistics; only with a database
+  const timeStore = localDb ? new SqliteTimeStore(localDb) : null
   const pty = new PtyManager(nodePtyFactory, {
-    onData: (id, data) => send('pty:data', { id, data }),
+    onData: (id, data) => { time?.sawOutput(id); send('pty:data', { id, data }) },
     onExit: (id, code) => { sessions.onPtyExit(id, code); send('pty:exit', { id }) }
   })
 
@@ -127,6 +131,14 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     onPersistenceError: (m) => { if (!dbWarned) { dbWarned = true; notice('warn', m) } }
   })
   await sessions.load()
+  if (timeStore) {
+    const recorder = new TimeRecorder(timeStore, (id) => {
+      const r = sessions.getRecord(id)
+      return r ? { title: r.title, agentType: r.agentType, folderId: r.folderId ?? null, folderPath: folderPath(r.folderId ?? null, sessions.folderList()) } : null
+    })
+    time = recorder
+    setInterval(() => recorder.sample(sessions.views()), 20_000).unref()
+  }
 
   // Cloud keys are typed in Settings and kept encrypted by the operating system (never in the database, never passed to agents). Only the app process reads them.
   const secrets = new SecretStore(join(app.getPath('userData'), 'secrets.json'), {
@@ -184,6 +196,8 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     // Anything sent to an agent (typed in the terminal or from the composer) gets its natural version shown under it in Activity, no approval step.
     if (e.type === 'USER_PROMPT_SUBMITTED') void coachPrompt(e.sessionId, e.id, e.payload.prompt)
     if (e.type !== 'ASSISTANT_MESSAGE_DELTA') send('activity:event', e)
+    if (e.type === 'USER_PROMPT_SUBMITTED') time?.user(e.sessionId)
+    if (e.type === 'USER_PROMPT_SUBMITTED' || e.type === 'AGENT_PROGRESS' || e.type === 'TURN_COMPLETED') time?.agent(e.sessionId)
     voice.onEvent(e)
     void eventStore?.record(e).catch(() => undefined)
   })
@@ -252,6 +266,8 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   })
 
   ipcMain.handle('pty:write', (_e, p) => { const a = parse(schemas.ptyWrite, p); return pty.write(a.id, a.data) })
+  ipcMain.handle('time:range', (_e, p) => { const a = parse(schemas.timeRange, p); return timeStore?.range(a.from, a.to) ?? [] })
+  ipcMain.handle('time:presence', (_e, p) => { time?.user(parse(schemas.id, p).id) })
   ipcMain.handle('pty:resize', (_e, p) => { const a = parse(schemas.ptyResize, p); pty.resize(a.id, a.cols, a.rows) })
   ipcMain.handle('pty:attach', (_e, p) => pty.scrollback(parse(schemas.id, p).id))
 
@@ -264,6 +280,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   })
   ipcMain.handle('voice:send', (_e, p) => {
     const a = parse(schemas.send, p)
+    time?.user(a.id)
     return sessions.sendText(requireSession(a.id), a.text, { auto: a.auto, force: a.force })
   })
   ipcMain.handle('voice:stop', () => { voice.queue.cancelAll() })
@@ -357,6 +374,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   ipcMain.handle('commands:run', async (_e, p) => {
     const a = parse(schemas.commandRun, p)
     const c = await commandStore.get(a.id)
+    if (c) time?.user(c.sessionId)
     return c ? sessions.runCommand(c.sessionId, c.command, a.run) : false
   })
   if (settings.sttProvider === 'local') nativeStt?.warm() // load the built-in model in the background
@@ -441,6 +459,9 @@ function createWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
+
+// Linux docks tie a window to its launcher by this name. A development run has its own, or the dock would mistake one app for the other.
+if (process.platform === 'linux' && !app.isPackaged) app.setDesktopName('uterm-dev.desktop')
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)

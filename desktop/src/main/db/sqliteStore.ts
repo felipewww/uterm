@@ -10,12 +10,15 @@ import type { CommandRepository, SavedCommand } from './commandStore'
 import { PERSISTED, type EventRepo, type RecentEvent, type SettingsRepo } from './miscStores'
 import type { NewSession, SessionRepository } from './sessionStore'
 import type { UsageRecord, UsageRepository } from './usageStore'
+import { estimateMinutes } from '../activity/backfill'
+import { folderPath, type MinuteFlags, type MinuteRow, type SessionInfo } from '@shared/minutes'
+import type { TimeRepo } from '../activity/recorder'
 
 /**
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -40,6 +43,11 @@ CREATE INDEX IF NOT EXISTS ix_usage_created ON api_usage(created_at);
 CREATE TABLE IF NOT EXISTS saved_commands (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, label TEXT, command TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_commands_session ON saved_commands(session_id, position);
 CREATE TABLE IF NOT EXISTS settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL);
+-- time statistics: kept when a session is deleted, which is why it carries its own copy of the title and folder
+CREATE TABLE IF NOT EXISTS activity_minutes (
+  minute INTEGER NOT NULL, session_id TEXT NOT NULL, user INTEGER NOT NULL, agent INTEGER NOT NULL, estimated INTEGER NOT NULL,
+  title TEXT NOT NULL, agent_type TEXT NOT NULL, folder_id TEXT, folder_path TEXT NOT NULL, PRIMARY KEY (minute, session_id)
+);
 `
 
 type Row = Record<string, unknown>
@@ -51,7 +59,29 @@ export class LocalDb {
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
     const v = Number((this.db.prepare('PRAGMA user_version').get() as Row).user_version)
-    if (v < SCHEMA_VERSION) { this.db.exec(SCHEMA); this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`) }
+    if (v < SCHEMA_VERSION) this.upgrade(v)
+  }
+  /** Every statement is "if not exists", so an older database only gains what it lacks. All or nothing. */
+  private upgrade(from: number): void {
+    this.db.exec('BEGIN')
+    try {
+      this.db.exec(SCHEMA)
+      if (from < 2) this.estimatePastMinutes()
+      this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+      this.db.exec('COMMIT')
+    } catch (e) { this.db.exec('ROLLBACK'); throw e }
+  }
+  private estimatePastMinutes(): void {
+    const events = this.all('SELECT session_id, event_type, occurred_at FROM agent_events').map((r) => ({ sessionId: r.session_id as string, type: r.event_type as string, at: Number(r.occurred_at) }))
+    const folders = this.all('SELECT id, name, parent_id FROM session_folders').map((r) => ({ id: r.id as string, name: r.name as string, parentId: (r.parent_id as string) ?? null }))
+    const sessions = new Map(this.all('SELECT id, title, agent_type, folder_id FROM sessions').map((r) => [r.id as string, r]))
+    const insert = this.db.prepare('INSERT OR IGNORE INTO activity_minutes (minute, session_id, user, agent, estimated, title, agent_type, folder_id, folder_path) VALUES (?,?,?,?,1,?,?,?,?)')
+    for (const m of estimateMinutes(events)) {
+      const s = sessions.get(m.sessionId)
+      if (!s) continue
+      const folderId = (s.folder_id as string) ?? null
+      insert.run(m.minute, m.sessionId, Number(m.user), Number(m.agent), s.title as string, s.agent_type as string, folderId, JSON.stringify(folderPath(folderId, folders)))
+    }
   }
   all(sql: string, ...p: SQLInputValue[]): Row[] { return this.db.prepare(sql).all(...p) as Row[] }
   one(sql: string, ...p: SQLInputValue[]): Row | undefined { return this.db.prepare(sql).get(...p) as Row | undefined }
@@ -194,4 +224,23 @@ export class SqliteSettings implements SettingsRepo {
     for (const [k, v] of Object.entries(patch)) if (k in DEFAULT_SETTINGS) this.d.run('INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value', k, JSON.stringify(v))
   }
   async remove(keys: string[]) { for (const k of keys) this.d.run('DELETE FROM settings WHERE setting_key = ?', k) }
+}
+
+export class SqliteTimeStore implements TimeRepo {
+  constructor(private d: LocalDb) {}
+  /** What is already true of that minute stays true; a recorded minute is no longer an estimate. */
+  mark(sessionId: string, minute: number, flags: MinuteFlags, info: SessionInfo): void {
+    this.d.run(
+      `INSERT INTO activity_minutes (minute, session_id, user, agent, estimated, title, agent_type, folder_id, folder_path) VALUES (?,?,?,?,0,?,?,?,?)
+       ON CONFLICT(minute, session_id) DO UPDATE SET user = MAX(user, excluded.user), agent = MAX(agent, excluded.agent), estimated = 0,
+         title = excluded.title, folder_id = excluded.folder_id, folder_path = excluded.folder_path`,
+      minute, sessionId, Number(!!flags.user), Number(!!flags.agent), info.title, info.agentType, info.folderId, JSON.stringify(info.folderPath))
+  }
+  /** Rows of [from, to) in minutes since the epoch, oldest first. */
+  range(from: number, to: number): MinuteRow[] {
+    return this.d.all('SELECT * FROM activity_minutes WHERE minute >= ? AND minute < ? ORDER BY minute, session_id', from, to).map((r) => ({
+      minute: Number(r.minute), sessionId: r.session_id as string, user: !!r.user, agent: !!r.agent, estimated: !!r.estimated,
+      title: r.title as string, agentType: r.agent_type as string, folderId: (r.folder_id as string) ?? null, folderPath: JSON.parse(r.folder_path as string)
+    }))
+  }
 }

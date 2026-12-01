@@ -95,6 +95,10 @@ export function ensureTerminal(id: string): Entry {
     }
     return true
   })
+  // time statistics: that you are here, never what you did. At most one note every 20 s per terminal.
+  let noted = 0
+  const present = () => { if (Date.now() - noted > 20_000) { noted = Date.now(); void window.echo.time.presence({ id }) } }
+  for (const type of ['keydown', 'mousedown', 'wheel', 'paste']) el.addEventListener(type, present, { capture: true, passive: true })
   const entry: Entry = { term, fit, el, opened: false }
   entries.set(id, entry)
   void window.echo.pty.attach({ id }).then((buf: string) => { if (buf) term.write(buf) }) // renderer reload: replay

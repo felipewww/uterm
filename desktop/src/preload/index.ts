@@ -63,6 +63,7 @@ const api = {
     reorder: (p: unknown) => call('commands:reorder', p),
     remove: (p: unknown) => call('commands:remove', p), run: (p: unknown) => call('commands:run', p)
   },
+  time: { presence: (p: unknown) => call('time:presence', p), range: (p: unknown) => call('time:range', p) },
   system: { sample: (p: unknown) => call('system:sample', p) },
   docker: { list: () => call('docker:list'), stats: () => call('docker:stats'), action: (p: unknown) => call('docker:action', p), details: (p: unknown) => call('docker:details', p), openFolder: (p: unknown) => call('docker:openFolder', p), remove: (p: unknown) => call('docker:remove', p), logs: (p: unknown) => call('docker:logs', p), logsStop: (p: unknown) => call('docker:logsStop', p), logsExternal: (p: unknown) => call('docker:logsExternal', p) },
   usage: { summary: () => call('usage:summary') },

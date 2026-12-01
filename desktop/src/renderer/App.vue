@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ON_MAC, type SessionView } from '@shared/types'
 import type { AnyAgentEvent } from '@shared/events'
+import LogsView from './components/LogsView.vue'
 import SidePanel from './components/SidePanel.vue'
 import NewSessionDialog from './components/NewSessionDialog.vue'
 import ResizeHandle from './components/ResizeHandle.vue'
@@ -51,7 +52,10 @@ function chimeOnEvent(e: AnyAgentEvent) {
   playChime(kind, store.settings.notifyVolume)
 }
 
+watch(() => store.selectedId, (id) => { if (id) store.showLogs = false })
+
 async function select(id: string | null) {
+  store.showLogs = false
   store.selectedId = id
   await window.echo.sessions.select(id ? { id } : null)
 }
@@ -160,7 +164,8 @@ async function quit() {
         <SessionTabs @select="select" />
         <SessionToolbar @settings="showSessionSettings = true" />
         <TerminalPane v-show="store.selectedId" />
-        <WelcomePanel v-if="!store.selectedId" @create="openNew()" @select="select" />
+        <LogsView v-if="store.logs.length" v-show="store.showLogs" />
+        <WelcomePanel v-if="!store.selectedId && !store.showLogs" @create="openNew()" @select="select" />
       </section>
     </main>
     <template v-if="store.showActivity">

@@ -1,5 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, session, shell } from 'electron'
 import { spawn } from 'node:child_process'
+import { homedir } from 'node:os'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ZodType } from 'zod'
@@ -27,7 +28,8 @@ import { SECRET_NAMES, SecretStore, type SecretName } from './secrets'
 import { ShellAdapter } from './agents/shell'
 import { SystemSampler } from './system'
 import { containerAction, containerDetails, containerStats, listContainers, projectFolder, removeContainers } from './docker'
-import { popOut } from './externalTerminal'
+import { LogStreams } from './dockerLogs'
+import { logsCommand, openTerminalApp, popOut } from './externalTerminal'
 import { readOpenTabs, writeOpenTabs } from './openTabs'
 import { userShell } from './agents/shell'
 import { MemoryCommandStore, type CommandRepository } from './db/commandStore'
@@ -50,6 +52,10 @@ const endedEarly = new Set<string>()
 let speakingSessionId: string | null = null
 
 const send = (channel: string, payload?: unknown) => { if (win && !win.isDestroyed()) win.webContents.send(channel, payload) }
+const dockerLogs = new LogStreams({
+  onData: (stream, data) => send('docker:logData', { stream, data }),
+  onEnd: (stream, failed) => send('docker:logEnd', { stream, failed })
+})
 const pendingNotices: Array<{ level: 'info' | 'warn' | 'error'; message: string }> = []
 // Notices raised during bootstrap (before the window exists) are delivered once the page has loaded.
 const notice = (level: 'info' | 'warn' | 'error', message: string) => {
@@ -363,6 +369,9 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     if (failed) throw new Error(failed)
   })
   ipcMain.handle('docker:stats', () => containerStats())
+  ipcMain.handle('docker:logs', (_e, p) => { const a = parse(schemas.dockerLogs, p); return dockerLogs.open(a.stream, a.name, a.since) })
+  ipcMain.handle('docker:logsExternal', (_e, p) => openTerminalApp({ preferred: settings.externalTerminal, cwd: homedir(), shell: userShell(), inner: logsCommand(parse(schemas.dockerName, p).name) }))
+  ipcMain.handle('docker:logsStop', (_e, p) => dockerLogs.close(parse(schemas.dockerLogsStop, p).stream))
   ipcMain.handle('docker:action', (_e, p) => { const a = parse(schemas.dockerAction, p); return containerAction(a.id, a.action) })
   ipcMain.handle('system:sample', (_e, p) => { const a = parse(schemas.systemSample, p ?? {}); return sampler.sample(a.sessionId ? pty.pidOf(a.sessionId) : null) })
   ipcMain.handle('usage:summary', () => usageStore.summary())
@@ -428,6 +437,7 @@ function createWindow(): void {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
+  win.webContents.on('did-start-loading', () => dockerLogs.closeAll()) // a reloaded page has forgotten its log panels
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
@@ -448,4 +458,5 @@ app.whenReady().then(async () => {
   win?.on('restore', onFocusChange)
 }).catch((err) => { console.error('fatal:', err); app.exit(1) })
 
+app.on('will-quit', () => dockerLogs.closeAll())
 app.on('window-all-closed', () => { if (!quitting) app.quit() })

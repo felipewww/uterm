@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { removalCommands, type DockerAction, type DockerContainer, type DockerDetails, type DockerList, type DockerRemoval, type DockerStats } from '@shared/docker'
 import { assign, bytes, hostPorts, imageSize, matching, parseGroups, shortFolder, removeGroup, runLine, sections, staleness } from '../dockerGroups'
-import { notify } from '../store'
+import { notify, openLogs } from '../store'
 
 const KEY = 'echo-term.docker-groups.v1'
 const read = () => { try { return localStorage.getItem(KEY) } catch { return null } }
@@ -70,6 +70,12 @@ const clearPicked = () => { for (const k of Object.keys(picked)) delete picked[k
 
 async function openFolder(c: DockerContainer) {
   try { await window.echo.docker.openFolder({ id: c.id }) } catch (e) { notify('error', `Could not open the folder: ${clean(e)}`, 8000) }
+}
+
+function showLogs() { openLogs(selected.value.map((c) => c.name)); clearPicked() }
+
+async function logsOutside(c: DockerContainer) {
+  try { notify('info', `Opened in ${await window.echo.docker.logsExternal({ name: c.name })}.`, 4000) } catch (e) { notify('error', `Could not open a terminal: ${clean(e)}`, 8000) }
 }
 
 // deleting: always through a dialog that lists, to the letter, the commands that will run
@@ -194,6 +200,8 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
                   <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 8.25 2.75 2.75L12 5.5" /></svg>
                 </button>
                 <span class="dk-name" :title="c.name">{{ c.name }}</span>
+                <button v-if="isUp(c)" class="cmd-act" title="Logs" :aria-label="`Logs of ${c.name}`" @click="openLogs([c.name])"><svg aria-hidden="true" viewBox="0 0 16 16" class="dk-logs-icon"><path d="M3 4h10M3 6.75h7M3 9.5h10M3 12.25h5" /></svg></button>
+                <button v-if="isUp(c)" class="cmd-act" title="Open the logs in your system terminal" :aria-label="`Logs of ${c.name} in the system terminal`" @click="logsOutside(c)"><svg aria-hidden="true" viewBox="0 0 16 16" class="dk-logs-icon"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg></button>
                 <button class="cmd-act" :class="isUp(c) ? 'danger' : 'run'" :disabled="!!busy[c.id]" :title="isUp(c) ? 'Stop' : 'Start'" :aria-label="`${isUp(c) ? 'Stop' : 'Start'} ${c.name}`" @click="toggle(c)">
                   <svg v-if="isUp(c)" aria-hidden="true" viewBox="0 0 16 16"><rect x="4.5" y="4.5" width="7" height="7" rx="1" /></svg>
                   <svg v-else aria-hidden="true" viewBox="0 0 16 16"><path d="M5.5 3.5v9l7-4.5z" /></svg>
@@ -216,7 +224,10 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
     <!-- stays in sight at the bottom while the list scrolls -->
     <div v-if="selected.length" class="dk-bar">
       <button class="dk-act" aria-haspopup="menu" @click.stop="openMenu">
-        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.25h4l1.5 1.75H14v6.5H2z" /></svg>Move {{ selected.length }} to group
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.25h4l1.5 1.75H14v6.5H2z" /></svg>Group {{ selected.length }}
+      </button>
+      <button class="dk-act" @click="showLogs">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 4h10M3 6.75h7M3 9.5h10M3 12.25h5" /></svg>Logs {{ selected.length }}
       </button>
       <button class="dk-act danger" :disabled="!deletable.length" :title="deletable.length ? (deletable.length < selected.length ? 'Running containers are left alone' : '') : 'Stop a container before deleting it'" @click="askRemove(deletable)">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 5h9M6.5 5V3.5h3V5M5 5l.5 7.5h5L11 5" /></svg>Delete {{ deletable.length || '' }}

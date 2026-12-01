@@ -137,11 +137,12 @@
 .side .dk-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 /* a container card: name and the main button on top; image, folder and figures under the name; age and quiet actions last */
 .side .dk-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 12px; border: 1px solid color-mix(in srgb, var(--text-primary) 9%, transparent); border-radius: var(--radius-lg); }
-.side .dk-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.side .dk-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .side .dk-name { flex: 1; overflow: hidden; font-size: var(--text-base); font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 .side .dk-item:not(.up) .dk-name { color: var(--text-secondary); }
 .side .dk-top .dk-check { margin: 0; }
 .side .dk-item .cmd-act { flex: none; width: 30px; height: 30px; }
+.side .dk-item .cmd-act svg.dk-logs-icon { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .side .dk-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding-left: 28px; }
 .side .dk-image { display: flex; gap: 8px; min-width: 0; color: var(--text-tertiary); font-size: var(--text-xs); white-space: nowrap; }
 .side .dk-image span { overflow: hidden; text-overflow: ellipsis; }
@@ -160,8 +161,8 @@
 .side .dk-totals b { color: var(--text-primary); font-weight: var(--weight-medium); }
 /* actions on the checked containers, pinned to the bottom of the panel */
 .side .dk-bar { position: sticky; bottom: 0; display: flex; flex: none; gap: 8px; margin-top: auto; background: var(--box-bg); box-shadow: 0 14px 0 var(--box-bg), 0 -8px 0 var(--box-bg); }
-.side .dk-act { --tone: var(--text-primary); display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 38px; padding: 0 8px; border: 0; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tone) 9%, var(--box-bg)); color: color-mix(in srgb, var(--tone) 72%, var(--text-primary)); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); white-space: nowrap; cursor: pointer; transition: background var(--dur-fast); }
-.side .dk-act.danger { --tone: var(--danger); flex: 0 1 40%; background: color-mix(in srgb, var(--danger) 17%, var(--box-bg)); }
+.side .dk-act { --tone: var(--text-primary); display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 38px; padding: 0 6px; border: 0; border-radius: var(--radius-lg); background: color-mix(in srgb, var(--tone) 9%, var(--box-bg)); color: color-mix(in srgb, var(--tone) 72%, var(--text-primary)); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); white-space: nowrap; cursor: pointer; transition: background var(--dur-fast); }
+.side .dk-act.danger { --tone: var(--danger); background: color-mix(in srgb, var(--danger) 17%, var(--box-bg)); }
 .side .dk-act:hover:not(:disabled) { background: color-mix(in srgb, var(--tone) 24%, var(--box-bg)); }
 .side .dk-act:disabled { opacity: .4; cursor: default; }
 .side .dk-act svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }

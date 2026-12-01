@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AGENT_LABELS, type SessionView } from '@shared/types'
-import { newTerminal, store } from '../store'
+import { closeLogs, newTerminal, openLogs, store } from '../store'
 import { applyOrder, groupTabs, moveTab } from '../tabOrder'
 import AgentIcon from './AgentIcon.vue'
 
@@ -181,8 +181,13 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
 
 <template>
   <div class="tabbar" @wheel="onWheel">
-    <div class="tab home-tab" :class="{ active: !store.selectedId }" role="tab" :aria-selected="!store.selectedId" title="Home" aria-label="Home" tabindex="0" @click="emit('select', null)" @keydown.enter="emit('select', null)">
+    <div class="tab home-tab" :class="{ active: !store.selectedId && !store.showLogs }" role="tab" :aria-selected="!store.selectedId && !store.showLogs" title="Home" aria-label="Home" tabindex="0" @click="emit('select', null)" @keydown.enter="emit('select', null)">
       <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 7.75 8 3l5.5 4.75M4 6.75V13h8V6.75M6.75 13V9.75h2.5V13" /></svg>
+    </div>
+    <div v-if="store.logs.length" class="tab logs-tab" :class="{ active: store.showLogs }" role="tab" :aria-selected="store.showLogs" title="Container logs" tabindex="0" @click="openLogs([])" @keydown.enter="openLogs([])" @auxclick.middle.prevent="closeLogs()">
+      <svg aria-hidden="true" viewBox="0 0 16 16" class="logs-icon"><path d="M3 4h10M3 6.75h7M3 9.5h10M3 12.25h5" /></svg>
+      <span class="tab-title">Logs · {{ store.logs.length }}</span>
+      <button class="tab-close" title="Close all logs" aria-label="Close all logs" @click.stop="closeLogs()"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg></button>
     </div>
     <button v-if="more.left || more.right" class="tab-scroll left" title="Scroll the tabs left" aria-label="Scroll the tabs left" :disabled="!more.left" @click="page(-1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg></button>
     <div ref="strip" class="tabs" role="tablist" aria-label="Open terminals" @scroll="measure">

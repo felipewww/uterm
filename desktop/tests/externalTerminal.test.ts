@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { innerCommand, macScript, shq, terminalArgv } from '../src/main/externalTerminal'
+import { innerCommand, logsCommand, macScript, shq, terminalArgv } from '../src/main/externalTerminal'
 
 describe('open in system terminal', () => {
   it('quotes safely', () => { expect(shq("a'b; rm -rf /")).toBe(`'a'\\''b; rm -rf /'`) })
@@ -15,6 +15,9 @@ describe('open in system terminal', () => {
     expect(g.args).toEqual(['--working-directory=/p', '--', '/bin/bash', '-ic', "claude --resume 'a'; exec '/bin/bash' -i"])
     expect(terminalArgv('kitty', '/p', null, '/bin/bash').args).toEqual(['--directory', '/p'])
     expect(terminalArgv('konsole', '/p', 'ls', '/bin/zsh').args.slice(0, 3)).toEqual(['--workdir', '/p', '-e'])
+  })
+  it('follows a container’s log', () => {
+    expect(logsCommand('hub-api')).toBe("docker logs --follow --tail 200 'hub-api'")
   })
   it('escapes the macOS script', () => { expect(macScript('/a"b', 'claude')).toContain('\\"') })
 })

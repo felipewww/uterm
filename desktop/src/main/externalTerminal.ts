@@ -54,10 +54,18 @@ export async function pickTerminal(preferred: string, platform = process.platfor
   return null
 }
 
+/** A container's log, followed in the system terminal. The name is validated by the IPC schema and quoted all the same. */
+export const logsCommand = (name: string): string => `docker logs --follow --tail 200 ${shq(name)}`
+
 export async function popOut(opts: { preferred: string; cwd: string; input: PopOutInput; shell: string }): Promise<string> {
+  return openTerminalApp({ preferred: opts.preferred, cwd: opts.cwd, shell: opts.shell, inner: innerCommand(opts.input) })
+}
+
+/** Opens the user's terminal app in a folder, running `inner` there (or just a shell). Returns the app's name. */
+export async function openTerminalApp(opts: { preferred: string; cwd: string; inner: string | null; shell: string }): Promise<string> {
   const term = await pickTerminal(opts.preferred)
   if (!term) throw new Error('No terminal app was found. Install one (gnome-terminal, konsole, kitty…) or pick it in Settings.')
-  const inner = innerCommand(opts.input)
+  const { inner } = opts
   const spec = term === 'mac'
     ? { file: 'osascript', args: ['-e', macScript(opts.cwd, inner), '-e', 'tell application "Terminal" to activate'] }
     : terminalArgv(term, opts.cwd, inner, opts.shell)

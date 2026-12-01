@@ -22,6 +22,9 @@ export const store = reactive({
   sessions: [] as SessionView[],
   folders: [] as FolderRecord[],
   selectedId: null as string | null,
+  /** containers with a panel in the Logs tab (not remembered between runs), and whether that tab is the one on screen */
+  logs: [] as string[],
+  showLogs: false,
   activity: {} as Record<string, ActivityItem[]>,
   currentOp: {} as Record<string, string>,
   settings: { ...DEFAULT_SETTINGS } as AppSettings,
@@ -189,4 +192,21 @@ export async function newTerminal(): Promise<string | undefined> {
     notify('error', `Could not open a terminal: ${(err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`)
     return undefined
   }
+}
+
+export const MAX_LOG_PANELS = 6
+/** Adds panels to the Logs tab and goes to it. No session is selected meanwhile, so voice and keys never reach a hidden terminal. */
+export function openLogs(names: string[]): void {
+  const added = names.filter((n) => !store.logs.includes(n))
+  const room = MAX_LOG_PANELS - store.logs.length
+  if (added.length > room) notify('warn', `The Logs tab shows up to ${MAX_LOG_PANELS} containers at once.`, 6000)
+  store.logs.push(...added.slice(0, Math.max(0, room)))
+  if (!store.logs.length) return
+  store.selectedId = null
+  void window.echo.sessions.select(null)
+  store.showLogs = true
+}
+export function closeLogs(name?: string): void {
+  store.logs = name ? store.logs.filter((n) => n !== name) : []
+  if (!store.logs.length) store.showLogs = false
 }

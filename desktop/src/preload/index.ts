@@ -64,13 +64,15 @@ const api = {
     remove: (p: unknown) => call('commands:remove', p), run: (p: unknown) => call('commands:run', p)
   },
   system: { sample: (p: unknown) => call('system:sample', p) },
-  docker: { list: () => call('docker:list'), stats: () => call('docker:stats'), action: (p: unknown) => call('docker:action', p), details: (p: unknown) => call('docker:details', p), openFolder: (p: unknown) => call('docker:openFolder', p), remove: (p: unknown) => call('docker:remove', p) },
+  docker: { list: () => call('docker:list'), stats: () => call('docker:stats'), action: (p: unknown) => call('docker:action', p), details: (p: unknown) => call('docker:details', p), openFolder: (p: unknown) => call('docker:openFolder', p), remove: (p: unknown) => call('docker:remove', p), logs: (p: unknown) => call('docker:logs', p), logsStop: (p: unknown) => call('docker:logsStop', p), logsExternal: (p: unknown) => call('docker:logsExternal', p) },
   usage: { summary: () => call('usage:summary') },
   secrets: { set: (p: unknown) => call('secrets:set', p), remove: (p: unknown) => call('secrets:remove', p) },
   engine: { testChatterbox: (p: unknown) => call('engine:testChatterbox', p) },
   openUrl: (p: unknown) => call('app:openUrl', p),
   clipboard: { read: () => call('clipboard:read'), write: (p: unknown) => call('clipboard:write', p) },
   events: {
+    onDockerLogData: (cb: (p: { stream: string; data: string }) => void) => on('docker:logData', cb),
+    onDockerLogEnd: (cb: (p: { stream: string; failed: boolean }) => void) => on('docker:logEnd', cb),
     onPtyData: (cb: (p: { id: string; data: string }) => void) => on('pty:data', cb),
     onPtyExit: (cb: (p: { id: string }) => void) => on('pty:exit', cb),
     onSessionRemoved: (cb: (p: { id: string }) => void) => on('session:removed', cb),

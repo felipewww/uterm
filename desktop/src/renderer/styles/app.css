@@ -563,3 +563,19 @@
 .color-dot { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; outline-offset: 2px; } .color-dot[aria-checked='true'] { outline: 2px solid var(--text-primary); }
 .color-custom { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; color: var(--text-secondary); font-size: var(--text-xs); cursor: pointer; }
 .color-custom input { width: 28px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+
+/* container logs: read-only terminals side by side, separated by hairlines */
+.logs-view { display: grid; flex: 1; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 1px; min-height: 0; border-top: 1px solid var(--divider); background: var(--divider); }
+.logs-view.three > .log-panel:last-child { grid-column: 1 / -1; }
+.log-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--terminal-surface, var(--term-bg)); }
+.log-head { display: flex; flex: none; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; }
+.log-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-tertiary); }
+.log-dot.live { background: var(--success); }
+.log-name { overflow: hidden; font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.log-note { flex: none; color: var(--text-tertiary); font-size: var(--text-xs); }
+.log-tools { display: flex; flex: none; gap: 2px; margin-left: auto; }
+.log-btn { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-tertiary); cursor: pointer; }
+.log-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.log-btn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.log-body { position: relative; flex: 1; min-height: 0; }
+.log-term { position: absolute; inset: 0 0 6px 12px; }

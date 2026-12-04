@@ -70,8 +70,8 @@ const api = {
   },
   databases: {
     list: () => call('databases:list'), create: (p: unknown) => call('databases:create', p), update: (p: unknown) => call('databases:update', p), remove: (p: unknown) => call('databases:remove', p),
-    test: (p: unknown) => call('databases:test', p), schemas: (p: unknown) => call('databases:schemas', p), columns: (p: unknown) => call('databases:columns', p),
-    query: (p: unknown) => call('databases:query', p), cancel: (p: unknown) => call('databases:cancel', p)
+    test: (p: unknown) => call('databases:test', p), schemas: (p: unknown) => call('databases:schemas', p), columns: (p: unknown) => call('databases:columns', p), allColumns: (p: unknown) => call('databases:allColumns', p),
+    query: (p: unknown) => call('databases:query', p), updateRows: (p: unknown) => call('databases:updateRows', p), history: (p: unknown) => call('databases:history', p), historyClear: (p: unknown) => call('databases:historyClear', p), cancel: (p: unknown) => call('databases:cancel', p)
   },
   time: { presence: (p: unknown) => call('time:presence', p), range: (p: unknown) => call('time:range', p) },
   system: { sample: (p: unknown) => call('system:sample', p) },

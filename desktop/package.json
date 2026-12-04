@@ -26,6 +26,7 @@
     "package:mac": "npm run build && MAC_ARCH=arm64 electron-builder --mac --config build/mac-config.cjs && MAC_ARCH=x64 electron-builder --mac --config build/mac-config.cjs"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-sql": "^6.10.0",
     "@codemirror/language": "^6.13.1",

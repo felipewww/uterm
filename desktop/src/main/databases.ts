@@ -1,6 +1,6 @@
 import { Client as PgClient, types as pgTypes } from 'pg'
 import { createConnection as mysqlConnect, type Connection as MyConnection } from 'mysql2/promise'
-import { MAX_ROWS, QUERY_SECONDS, type DbColumn, type DbDriver, type DbResult, type DbSchema } from '@shared/databases'
+import { QUERY_SECONDS, rowCap, quoteIdent, type DbColumn, type DbDriver, type DbResult, type DbRowChange, type DbSchema } from '@shared/databases'
 
 /** Everything needed to open one connection. The password comes from the key store, never from the renderer's records. */
 export interface DbTarget { driver: DbDriver; host: string; port: number; database: string; user: string; ssl: boolean; readOnly: boolean; password: string }
@@ -21,6 +21,16 @@ export function plain(v: unknown): unknown {
 /** Dates and times come back as the server wrote them: parsed into a JavaScript Date they would shift with the time zone of this computer. */
 const AS_TEXT = new Set([1082, 1083, 1114, 1184, 1266])
 const pgParsers = { getTypeParser: ((oid: number, format?: 'text' | 'binary') => (AS_TEXT.has(oid) ? (v: string) => v : pgTypes.getTypeParser(oid, format as 'text'))) as typeof pgTypes.getTypeParser }
+
+/** The UPDATE of one changed row, with its values apart from the text (`$1` for PostgreSQL, `?` for MySQL): nothing typed in a cell is ever part of the SQL. */
+export function buildUpdate(driver: DbDriver, schema: string, table: string, c: DbRowChange): { text: string; values: Array<string | number | boolean | null> } {
+  const q = (n: string) => quoteIdent(driver, n)
+  const values: Array<string | number | boolean | null> = []
+  const ph = (v: string | number | boolean | null) => { values.push(v); return driver === 'postgres' ? `$${values.length}` : '?' }
+  const set = Object.entries(c.set).map(([k, v]) => `${q(k)} = ${ph(v)}`).join(', ')
+  const where = Object.entries(c.key).map(([k, v]) => `${q(k)} = ${ph(v)}`).join(' AND ')
+  return { text: `UPDATE ${q(schema)}.${q(table)} SET ${set} WHERE ${where}`, values }
+}
 
 const SYSTEM_PG = ['pg_catalog', 'information_schema']
 const SYSTEM_MY = ['mysql', 'information_schema', 'performance_schema', 'sys']
@@ -56,7 +66,7 @@ const close = async (l: Live): Promise<void> => { try { if (l.pg) await l.pg.end
 
 /**
  * The open connections of the database module (one per saved connection, opened when first needed) and the queries running on them.
- * Light on purpose: a query stops after QUERY_SECONDS, and at most MAX_ROWS rows come back.
+ * Light on purpose: a query stops after QUERY_SECONDS, and at most 100 rows come back (1000 with a LIMIT of its own).
  */
 export class DbManager {
   private live = new Map<string, Live>()
@@ -115,6 +125,19 @@ export class DbManager {
     })
   }
 
+  /** Every column of every table, in one go, for the editor's completion: `schema.table` -> column names. Capped, so a huge database stays light. */
+  async allColumns(id: string, t: DbTarget): Promise<Record<string, string[]>> {
+    const CAP = 20_000
+    return this.withLive(id, t, async (l) => {
+      let rows: Array<[string, string, string]>
+      if (l.pg) rows = (await l.pg.query({ text: `SELECT table_schema, table_name, column_name FROM information_schema.columns WHERE table_schema <> ALL($1) AND table_schema NOT LIKE 'pg\\_toast%' AND table_schema NOT LIKE 'pg\\_temp%' ORDER BY table_schema, table_name, ordinal_position LIMIT ${CAP}`, values: [SYSTEM_PG], rowMode: 'array' })).rows as Array<[string, string, string]>
+      else rows = (await l.my!.query({ sql: `SELECT table_schema, table_name, column_name FROM information_schema.columns WHERE table_schema NOT IN (${SYSTEM_MY.map(() => '?').join(',')}) ORDER BY table_schema, table_name, ordinal_position LIMIT ${CAP}`, values: SYSTEM_MY, rowsAsArray: true }))[0] as Array<[string, string, string]>
+      const out: Record<string, string[]> = {}
+      for (const [s, n, c] of rows) (out[`${s}.${n}`] ??= []).push(String(c))
+      return out
+    })
+  }
+
   async columns(id: string, t: DbTarget, schema: string, table: string): Promise<DbColumn[]> {
     return this.withLive(id, t, async (l) => {
       if (l.pg) {
@@ -126,6 +149,41 @@ export class DbManager {
       }
       const [r] = await l.my!.query({ sql: 'SELECT column_name, column_type, is_nullable = \'YES\', column_key = \'PRI\' FROM information_schema.columns WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position', values: [schema, table], rowsAsArray: true })
       return (r as Array<[string, string, number, number]>).map(([name, type, nullable, pk]) => ({ name, type: String(type), nullable: !!Number(nullable), pk: !!Number(pk) }))
+    })
+  }
+
+  /**
+   * Changes cells of one table: one UPDATE per row, all in one transaction. The table's own primary key decides which row (checked here, not trusted
+   * from the window), and every UPDATE must touch exactly one row, otherwise nothing is kept.
+   */
+  async updateRows(id: string, t: DbTarget, schema: string, table: string, changes: DbRowChange[]): Promise<{ rows: number }> {
+    const cols = await this.columns(id, t, schema, table)
+    if (!cols.length) throw new Error(`The table ${schema}.${table} was not found.`)
+    const pk = cols.filter((c) => c.pk).map((c) => c.name)
+    if (!pk.length) throw new Error('This table has no primary key, so a row cannot be told apart from the others.')
+    const names = new Set(cols.map((c) => c.name))
+    for (const c of changes) {
+      const keys = Object.keys(c.key)
+      if (keys.length !== pk.length || !pk.every((k) => keys.includes(k))) throw new Error(`A change must name the whole primary key (${pk.join(', ')}).`)
+      const sets = Object.keys(c.set)
+      if (!sets.length) throw new Error('A change has nothing to set.')
+      for (const k of sets) { if (!names.has(k)) throw new Error(`The table has no column ${k}.`); if (pk.includes(k)) throw new Error(`The primary key (${k}) cannot be changed here.`) }
+    }
+    return this.withLive(id, t, async (l) => {
+      const begin = l.pg ? 'BEGIN' : 'START TRANSACTION'
+      const exec = async (text: string, values: unknown[] = []): Promise<number> => (l.pg ? (await l.pg.query(text, values as never[])).rowCount ?? 0 : Number(((await l.my!.query(text, values))[0] as { affectedRows?: number }).affectedRows ?? 0))
+      await exec(begin)
+      try {
+        let done = 0
+        for (const c of changes) {
+          const u = buildUpdate(l.driver, schema, table, c)
+          const n = await exec(u.text, u.values)
+          if (n !== 1) throw new Error(`A change would have touched ${n} rows instead of 1, so nothing was saved.`)
+          done += n
+        }
+        await exec('COMMIT')
+        return { rows: done }
+      } catch (e) { await exec('ROLLBACK').catch(() => undefined); throw e }
     })
   }
 
@@ -151,13 +209,15 @@ export class DbManager {
       const r = Array.isArray(res) ? res[res.length - 1]! : res // several statements: the last one's result
       const columns = (r.fields ?? []).map((f: { name: string }) => f.name)
       const isRows = columns.length > 0
-      return { columns, rows: isRows ? (r.rows as unknown[][]).slice(0, MAX_ROWS).map((row) => row.map(plain)) : [], truncated: isRows && r.rows.length > MAX_ROWS, ms: Date.now() - at, affected: isRows ? null : r.rowCount, command: r.command ?? '' }
+      const cap = rowCap(sql)
+      return { columns, cap, rows: isRows ? (r.rows as unknown[][]).slice(0, cap).map((row) => row.map(plain)) : [], truncated: isRows && r.rows.length > cap, ms: Date.now() - at, affected: isRows ? null : r.rowCount, command: r.command ?? '' }
     }
     const [out, fields] = await l.my!.query({ sql, rowsAsArray: true, timeout: QUERY_SECONDS * 1000 })
     if (Array.isArray(out)) {
       const rows = out as unknown[][]
       const columns = ((fields ?? []) as Array<{ name: string }>).map((f) => f.name)
-      return { columns, rows: rows.slice(0, MAX_ROWS).map((row) => (Array.isArray(row) ? row.map(plain) : [plain(row)])), truncated: rows.length > MAX_ROWS, ms: Date.now() - at, affected: null, command: 'SELECT' }
+      const cap = rowCap(sql)
+      return { columns, cap, rows: rows.slice(0, cap).map((row) => (Array.isArray(row) ? row.map(plain) : [plain(row)])), truncated: rows.length > cap, ms: Date.now() - at, affected: null, command: 'SELECT' }
     }
     const h = out as { affectedRows?: number }
     return { columns: [], rows: [], truncated: false, ms: Date.now() - at, affected: Number(h.affectedRows ?? 0), command: 'OK' }

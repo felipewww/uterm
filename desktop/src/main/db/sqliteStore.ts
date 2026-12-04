@@ -13,14 +13,14 @@ import type { UsageRecord, UsageRepository } from './usageStore'
 import { estimateMinutes } from '../activity/backfill'
 import { folderPath, type MinuteFlags, type MinuteRow, type SessionInfo } from '@shared/minutes'
 import { emptyDoc, subtree, type DiagramDoc, type DiagramKind, type DiagramMeta, type ErDoc, type LibraryEntry } from '@shared/diagrams'
-import type { DbConnection } from '@shared/databases'
+import { HISTORY_PER_CONNECTION, type DbConnection, type DbHistoryItem } from '@shared/databases'
 import type { TimeRepo } from '../activity/recorder'
 
 /**
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 6
+const SCHEMA_VERSION = 7
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -58,6 +58,10 @@ CREATE TABLE IF NOT EXISTS diagrams (
   doc TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_diagrams_parent ON diagrams(parent_id);
+CREATE TABLE IF NOT EXISTS db_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, conn_id TEXT NOT NULL, sql TEXT NOT NULL, ran_at INTEGER NOT NULL, ms INTEGER, rows INTEGER, error TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_db_history_conn ON db_history(conn_id, ran_at DESC);
 CREATE TABLE IF NOT EXISTS db_connections (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, driver TEXT NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL, database TEXT NOT NULL, user TEXT NOT NULL,
   ssl INTEGER NOT NULL DEFAULT 0, read_only INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
@@ -311,6 +315,24 @@ export class SqliteDbConnections {
     this.d.run('UPDATE db_connections SET name = ?, driver = ?, host = ?, port = ?, database = ?, user = ?, ssl = ?, read_only = ? WHERE id = ?', c.name, c.driver, c.host, c.port, c.database, c.user, c.ssl ? 1 : 0, c.readOnly ? 1 : 0, id)
   }
   remove(id: string): void { this.d.run('DELETE FROM db_connections WHERE id = ?', id) }
+}
+
+/** What was run on each connection, newest first. Running the same text again just moves its line up; each connection keeps its last HISTORY_PER_CONNECTION. */
+export class SqliteDbHistory {
+  constructor(private d: LocalDb) {}
+  add(connId: string, sql: string, r: { ms: number | null; rows: number | null; error: string | null }): void {
+    const text = sql.trim().slice(0, 20_000)
+    if (!text) return
+    const last = this.d.one('SELECT id, sql FROM db_history WHERE conn_id = ? ORDER BY ran_at DESC, id DESC LIMIT 1', connId)
+    if (last && last.sql === text) this.d.run('UPDATE db_history SET ran_at = ?, ms = ?, rows = ?, error = ? WHERE id = ?', Date.now(), r.ms, r.rows, r.error?.slice(0, 400) ?? null, last.id as number)
+    else this.d.run('INSERT INTO db_history (conn_id, sql, ran_at, ms, rows, error) VALUES (?,?,?,?,?,?)', connId, text, Date.now(), r.ms, r.rows, r.error?.slice(0, 400) ?? null)
+    this.d.run('DELETE FROM db_history WHERE conn_id = ? AND id NOT IN (SELECT id FROM db_history WHERE conn_id = ? ORDER BY ran_at DESC, id DESC LIMIT ?)', connId, connId, HISTORY_PER_CONNECTION)
+  }
+  list(connId: string, limit = 100): DbHistoryItem[] {
+    return this.d.all('SELECT id, sql, ran_at, ms, rows, error FROM db_history WHERE conn_id = ? ORDER BY ran_at DESC, id DESC LIMIT ?', connId, limit)
+      .map((r) => ({ id: Number(r.id), sql: r.sql as string, at: Number(r.ran_at), ms: r.ms === null ? null : Number(r.ms), rows: r.rows === null ? null : Number(r.rows), error: (r.error as string) ?? null }))
+  }
+  clear(connId: string): void { this.d.run('DELETE FROM db_history WHERE conn_id = ?', connId) }
 }
 
 export class SqliteDiagramStore {

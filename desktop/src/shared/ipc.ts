@@ -96,6 +96,13 @@ export const schemas = {
   }),
   dbColumns: z.object({ id: Id, schema: z.string().min(1).max(256), table: z.string().min(1).max(256) }),
   dbQuery: z.object({ id: Id, sql: z.string().trim().min(1).max(200_000), runId: z.string().min(1).max(64) }),
+  dbRows: z.object({
+    id: Id, schema: z.string().min(1).max(256), table: z.string().min(1).max(256),
+    changes: z.array(z.object({
+      key: z.record(z.string().min(1).max(256), z.union([z.string().max(2000), z.number(), z.boolean()])).refine((k) => Object.keys(k).length >= 1 && Object.keys(k).length <= 16),
+      set: z.record(z.string().min(1).max(256), z.string().max(100_000).nullable()).refine((k) => Object.keys(k).length >= 1 && Object.keys(k).length <= 100)
+    })).min(1).max(500)
+  }),
   dbCancel: z.object({ runId: z.string().min(1).max(64) }),
   diagramDuplicate: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),
   timeRange: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }),

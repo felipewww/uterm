@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { DRIVER_LABEL, type DbConnection, type DbSchema } from '@shared/databases'
-import { columnsOf, dbs, loadColumns, loadSchemas, openQuery, openTable, refreshConnections, removeConnection } from '../databases'
+import { columnsOf, dbs, loadColumns, loadSchemas, openQuery, openTable, refreshConnections, reloadConnection, removeConnection } from '../databases'
 import { inDatabases } from '../store'
 
 /**
@@ -47,7 +47,7 @@ function openMenu(e: MouseEvent, c: DbConnection) { menu.value = { x: Math.min(e
 const closeMenu = () => { menu.value = null }
 async function act(fn: () => unknown) { const done = fn(); closeMenu(); await done }
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMenu() }
-const refreshAll = () => { for (const c of dbs.connections) if (open[c.id]) void loadSchemas(c.id, true) }
+const refreshAll = () => { for (const c of dbs.connections) if (open[c.id]) void reloadConnection(c.id) }
 
 onMounted(() => { void refreshConnections(); window.addEventListener('click', closeMenu); window.addEventListener('blur', closeMenu); window.addEventListener('keydown', onKey) })
 onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.removeEventListener('blur', closeMenu); window.removeEventListener('keydown', onKey) })
@@ -99,7 +99,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
             <p v-if="treeOf(c.id)?.loading && !treeOf(c.id)?.schemas" class="db-note"><i class="spin"></i>Connecting…</p>
             <div v-else-if="treeOf(c.id)?.error" class="db-fail" role="alert">
               <span>{{ treeOf(c.id)!.error }}</span>
-              <span class="db-fail-acts"><button class="btn small" @click="loadSchemas(c.id, true)">Try again</button><button class="btn small" @click="emit('edit', c)">Edit</button></span>
+              <span class="db-fail-acts"><button class="btn small" @click="reloadConnection(c.id)">Try again</button><button class="btn small" @click="emit('edit', c)">Edit</button></span>
             </div>
             <template v-else-if="treeOf(c.id)?.schemas">
               <p v-if="!visible(c.id).length" class="db-note">{{ filtering ? 'No table matches.' : 'No tables here.' }}</p>
@@ -142,7 +142,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
 
     <div v-if="menu" class="menu" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop @contextmenu.prevent>
       <button class="menu-item" role="menuitem" @click="act(() => openQuery(menu!.c.id))">New SQL tab</button>
-      <button class="menu-item" role="menuitem" @click="act(() => { open[menu!.c.id] = true; return loadSchemas(menu!.c.id, true) })">Reload tables</button>
+      <button class="menu-item" role="menuitem" @click="act(() => { open[menu!.c.id] = true; return reloadConnection(menu!.c.id) })">Reload tables</button>
       <button class="menu-item" role="menuitem" @click="act(() => emit('edit', menu!.c))">Edit connection</button>
       <div class="menu-sep"></div>
       <button v-if="!menu.sure" class="menu-item danger" role="menuitem" @click="menu.sure = true">Delete…</button>

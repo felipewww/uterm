@@ -16,6 +16,7 @@ import ConnectionDialog from './components/ConnectionDialog.vue'
 import DatabaseSidebar from './components/DatabaseSidebar.vue'
 import DatabaseTabs from './components/DatabaseTabs.vue'
 import DatabasesView from './components/DatabasesView.vue'
+import ResultsDock from './components/ResultsDock.vue'
 import SessionToolbar from './components/SessionToolbar.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import TerminalPane from './components/TerminalPane.vue'
@@ -234,29 +235,34 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
         <svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1" /><path d="M6.57 3.31 L6.85 1.50 L9.15 1.50 L9.43 3.31 L10.30 3.67 L11.79 2.59 L13.41 4.21 L12.33 5.70 L12.69 6.57 L14.50 6.85 L14.50 9.15 L12.69 9.43 L12.33 10.30 L13.41 11.79 L11.79 13.41 L10.30 12.33 L9.43 12.69 L9.15 14.50 L6.85 14.50 L6.57 12.69 L5.70 12.33 L4.21 13.41 L2.59 11.79 L3.67 10.30 L3.31 9.43 L1.50 9.15 L1.50 6.85 L3.31 6.57 L3.67 5.70 L2.59 4.21 L4.21 2.59 L5.70 3.67Z" /></svg>
       </button>
     </nav>
-    <template v-if="store.showSessions">
-      <DiagramSidebar v-if="inDiagrams" @create="openNew" @home="store.diagramId = null" />
-      <DatabaseSidebar v-else-if="inDatabases" @create="newConnection" @edit="editConnection" @home="dbs.current = null" />
-      <SessionSidebar v-else @select="select" @home="select(null)" @create="openNew" @settings="(p) => { settingsPane = p; showSettings = true }" @usage="settingsPane = 'usage'; showSettings = true" />
-      <ResizeHandle label="Resize sessions panel" @resize="resizeSidebar" @reset="resetSidebar" />
-    </template>
-    <main class="center">
-      <section class="terminal-card">
-        <DatabaseTabs v-if="inDatabases" @create="newConnection" />
-        <SessionTabs v-else @select="select" @create="openNew()" />
-        <SessionToolbar v-if="inSessions" @settings="showSessionSettings = true" />
-        <TerminalPane v-show="store.selectedId" />
-        <LogsView v-if="store.logs.length" v-show="store.page === 'logs'" />
-        <PersonalTab v-if="store.page === 'personal'" />
-        <DiagramsView v-if="inDiagrams" @create="(k) => openNew(undefined, k)" />
-        <DatabasesView v-if="inDatabases" @create="newConnection" />
-        <WelcomePanel v-if="!store.selectedId && !store.page" @create="(k) => openNew(undefined, k)" @select="select" />
-      </section>
-    </main>
-    <template v-if="store.showActivity">
-      <ResizeHandle label="Resize activity panel" @resize="resizeActivity" @reset="resetActivity" />
-      <SidePanel />
-    </template>
+    <div class="stage">
+      <div class="stage-top">
+      <template v-if="store.showSessions">
+        <DiagramSidebar v-if="inDiagrams" @create="openNew" @home="store.diagramId = null" />
+        <DatabaseSidebar v-else-if="inDatabases" @create="newConnection" @edit="editConnection" @home="dbs.current = null" />
+        <SessionSidebar v-else @select="select" @home="select(null)" @create="openNew" @settings="(p) => { settingsPane = p; showSettings = true }" @usage="settingsPane = 'usage'; showSettings = true" />
+        <ResizeHandle label="Resize sessions panel" @resize="resizeSidebar" @reset="resetSidebar" />
+      </template>
+      <main class="center">
+        <section class="terminal-card">
+          <DatabaseTabs v-if="inDatabases" @create="newConnection" />
+          <SessionTabs v-else @select="select" @create="openNew()" />
+          <SessionToolbar v-if="inSessions" @settings="showSessionSettings = true" />
+          <TerminalPane v-show="store.selectedId" />
+          <LogsView v-if="store.logs.length" v-show="store.page === 'logs'" />
+          <PersonalTab v-if="store.page === 'personal'" />
+          <DiagramsView v-if="inDiagrams" @create="(k) => openNew(undefined, k)" />
+          <DatabasesView v-if="inDatabases" @create="newConnection" />
+          <WelcomePanel v-if="!store.selectedId && !store.page" @create="(k) => openNew(undefined, k)" @select="select" />
+        </section>
+      </main>
+      <template v-if="store.showActivity">
+        <ResizeHandle label="Resize activity panel" @resize="resizeActivity" @reset="resetActivity" />
+        <SidePanel />
+      </template>
+      </div>
+      <ResultsDock v-if="inDatabases" />
+    </div>
     <nav class="edgebar right" aria-label="Side panels">
       <button v-for="t in shownTools" :key="t.id" class="tool" :class="{ on: store.showActivity && sideTabNow === t.id }" :aria-pressed="store.showActivity && sideTabNow === t.id" :disabled="t.id === 'activity' ? isShell : t.id === 'commands' ? !isShell : false" :title="t.label" :aria-label="t.label" @click="toggleTool(t.id)">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path :d="t.icon" /></svg>

@@ -12,7 +12,7 @@ import { CodexAdapter } from './agents/codex'
 import { KiroAdapter } from './agents/kiro'
 import { findRepoRoot, readEnvFiles, readLegacyKeys, socketPath } from './config'
 import type { EventRepo, SettingsRepo } from './db/miscStores'
-import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteDbConnections, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
+import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteDbConnections, SqliteDbHistory, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
 import type { LibraryEntry } from '@shared/diagrams'
 import { folderPath } from '@shared/minutes'
 import { TimeRecorder } from './activity/recorder'
@@ -118,6 +118,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   const timeStore = localDb ? new SqliteTimeStore(localDb) : null
   const diagramStore = localDb ? new SqliteDiagramStore(localDb) : null
   const dbConnections = localDb ? new SqliteDbConnections(localDb) : null
+  const dbHistory = localDb ? new SqliteDbHistory(localDb) : null
   const diagramLib = localDb ? new SqliteDiagramLibrary(localDb) : null
   const pty = new PtyManager(nodePtyFactory, {
     onData: (id, data) => { time?.sawOutput(id); send('pty:data', { id, data }) },
@@ -293,14 +294,30 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     await dbManager.forget(id)
     return dbs().get(id, hasPass)
   })
-  ipcMain.handle('databases:remove', async (_e, p) => { const { id } = parse(schemas.id, p); dbs().remove(id); secrets.remove(`db:${id}`); await dbManager.forget(id) })
+  ipcMain.handle('databases:remove', async (_e, p) => { const { id } = parse(schemas.id, p); dbs().remove(id); dbHistory?.clear(id); secrets.remove(`db:${id}`); await dbManager.forget(id) })
   ipcMain.handle('databases:test', (_e, p) => {
     const a = parse(schemas.dbTest, p)
     return dbManager.test(targetOf(a, a.password !== undefined ? a.password : a.id ? secrets.get(`db:${a.id}`) : null))
   })
   ipcMain.handle('databases:schemas', (_e, p) => { const { id } = parse(schemas.id, p); return dbManager.schemas(id, savedTarget(id)) })
   ipcMain.handle('databases:columns', (_e, p) => { const a = parse(schemas.dbColumns, p); return dbManager.columns(a.id, savedTarget(a.id), a.schema, a.table) })
-  ipcMain.handle('databases:query', (_e, p) => { const a = parse(schemas.dbQuery, p); return dbManager.run(a.id, savedTarget(a.id), a.sql, a.runId) })
+  ipcMain.handle('databases:allColumns', (_e, p) => { const { id } = parse(schemas.id, p); return dbManager.allColumns(id, savedTarget(id)) })
+  ipcMain.handle('databases:query', async (_e, p) => {
+    const a = parse(schemas.dbQuery, p)
+    try {
+      const r = await dbManager.run(a.id, savedTarget(a.id), a.sql, a.runId)
+      dbHistory?.add(a.id, a.sql, { ms: r.ms, rows: r.affected ?? r.rows.length, error: null })
+      return r
+    } catch (e) { dbHistory?.add(a.id, a.sql, { ms: null, rows: null, error: (e as Error).message }); throw e }
+  })
+  ipcMain.handle('databases:updateRows', async (_e, p) => {
+    const a = parse(schemas.dbRows, p)
+    const r = await dbManager.updateRows(a.id, savedTarget(a.id), a.schema, a.table, a.changes)
+    dbHistory?.add(a.id, `-- edited in the results grid: ${a.changes.length} ${a.changes.length === 1 ? 'row' : 'rows'} of ${a.schema}.${a.table}`, { ms: null, rows: r.rows, error: null })
+    return r
+  })
+  ipcMain.handle('databases:history', (_e, p) => dbHistory?.list(parse(schemas.id, p).id) ?? [])
+  ipcMain.handle('databases:historyClear', (_e, p) => dbHistory?.clear(parse(schemas.id, p).id))
   ipcMain.handle('databases:cancel', (_e, p) => dbManager.cancel(parse(schemas.dbCancel, p).runId))
   ipcMain.handle('diagrams:list', () => diagramStore?.list() ?? [])
   ipcMain.handle('diagrams:get', (_e, p) => diagrams().get(parse(schemas.id, p).id))

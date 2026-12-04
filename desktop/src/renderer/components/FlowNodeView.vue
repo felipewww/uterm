@@ -49,7 +49,7 @@ const SIDES = [[Position.Top, 'top'], [Position.Right, 'right'], [Position.Botto
       <div class="fn-tile" :class="{ 'is-diamond': item.shape === 'diamond' }" @dblclick.stop="startEdit">
         <img v-if="item.img" :src="item.img" class="fn-img" alt="">
         <svg v-else aria-hidden="true" viewBox="0 0 24 24"><path v-for="(d, i) in item.icon" :key="i" :d="d" /></svg>
-        <button v-if="canZoom" class="fn-zoom nodrag" :title="data.hasChild ? 'Open the diagram inside this' : 'Create a diagram inside this'" :aria-label="data.hasChild ? 'Open zoom' : 'Create zoom'" @click.stop="zoom(id)" @dblclick.stop>
+        <button v-if="canZoom" class="fn-zoom nodrag" :title="data.hasChild ? 'Open the sub-diagram of this' : 'Create a sub-diagram inside this'" :aria-label="data.hasChild ? 'Open sub-diagram' : 'Create sub-diagram'" @click.stop="zoom(id)" @dblclick.stop>
           <svg aria-hidden="true" viewBox="0 0 16 16"><path v-if="data.hasChild" d="M6.5 3H3v3.5M9.5 3H13v3.5M6.5 13H3V9.5M9.5 13H13V9.5" /><path v-else d="M8 3.5v9M3.5 8h9" /></svg>
         </button>
         <Handle v-for="[pos, name] in SIDES" :id="name" :key="name" :position="pos" type="source" class="fn-handle" />
@@ -64,7 +64,7 @@ const SIDES = [[Position.Top, 'top'], [Position.Right, 'right'], [Position.Botto
         <textarea v-if="editing" ref="field" v-model="text" class="fn-edit nodrag nopan nowheel" rows="2" maxlength="400" aria-label="Box text" @keydown.enter.exact.prevent="commit" @keydown.esc.stop.prevent="editing = false" @blur="commit" @mousedown.stop @dblclick.stop />
         <span v-else class="fn-label">{{ shown }}</span>
       </div>
-      <button v-if="canZoom" class="fn-zoom nodrag" :title="data.hasChild ? 'Open the diagram inside this' : 'Create a diagram inside this'" :aria-label="data.hasChild ? 'Open zoom' : 'Create zoom'" @click.stop="zoom(id)" @dblclick.stop>
+      <button v-if="canZoom" class="fn-zoom nodrag" :title="data.hasChild ? 'Open the sub-diagram of this' : 'Create a sub-diagram inside this'" :aria-label="data.hasChild ? 'Open sub-diagram' : 'Create sub-diagram'" @click.stop="zoom(id)" @dblclick.stop>
         <svg aria-hidden="true" viewBox="0 0 16 16"><path v-if="data.hasChild" d="M6.5 3H3v3.5M9.5 3H13v3.5M6.5 13H3V9.5M9.5 13H13V9.5" /><path v-else d="M8 3.5v9M3.5 8h9" /></svg>
       </button>
       <Handle v-for="[pos, name] in SIDES" :id="name" :key="name" :position="pos" type="source" class="fn-handle" />

@@ -464,3 +464,11 @@
 .fn-card.fx-spin .fn-tile { animation: fx-spin var(--fx-s, 1s) linear var(--fx-n, 1); }
 .fn-card.fx-pulse .fn-tile { animation: fx-pulse var(--fx-s, 1s) ease-in-out var(--fx-n, 1); }
 @media (prefers-reduced-motion: reduce) { .fn-card.fx-spin .fn-tile, .fn-card.fx-pulse .fn-tile { animation: none; } }
+
+/* deleting the zoom you are in: next to Play and undo, red, and it asks twice */
+.dc-zoomdel { gap: 6px; padding: 3px 12px; border: 0; color: var(--danger, #ef5350); font: inherit; font-size: var(--text-xs); cursor: pointer; background: color-mix(in srgb, var(--danger, #ef5350) 10%, var(--surface-raised)); }
+.dc-zoomdel svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.dc-zoomdel:hover { background: color-mix(in srgb, var(--danger, #ef5350) 20%, var(--surface-raised)); }
+.dc-zoomdel.armed { color: #fff; background: var(--danger, #ef5350); animation: zd-shake .35s ease-in-out; }
+@keyframes zd-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .dc-zoomdel.armed { animation: none; } }

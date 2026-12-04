@@ -215,7 +215,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
     <div v-if="dmenu" class="menu" role="menu" :style="{ left: dmenu.x + 'px', top: dmenu.y + 'px' }" @click.stop @contextmenu.prevent>
       <button class="menu-item" role="menuitem" @click="act(() => openDiagram(dmenu!.d.id))">Open</button>
       <button class="menu-item" role="menuitem" @click="act(() => startRenameDiagram(dmenu!.d))">Rename</button>
-      <button class="menu-item" role="menuitem" @click="act(() => duplicateDiagram(dmenu!.d))">Duplicate<small class="menu-hint">with its zooms</small></button>
+      <button class="menu-item" role="menuitem" @click="act(() => duplicateDiagram(dmenu!.d))">Duplicate<small class="menu-hint">with its sub-diagrams</small></button>
       <div class="menu-sep"></div>
       <div class="menu-label">Move to group</div>
       <button v-for="f in folderOptions()" :key="f.id" class="menu-item" role="menuitem" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveDiagram(dmenu!.d.id, f.id))">{{ f.name }}<span v-if="dmenu.d.folderId === f.id" class="menu-check">✓</span></button>

@@ -24,7 +24,7 @@ const ago = (t: number) => {
       <div class="welcome-actions two">
         <button class="start-btn primary" @click="$emit('create', 'diagram')">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
-          <span><strong>New diagram</strong><small>A flow you can zoom into</small></span>
+          <span><strong>New diagram</strong><small>A flow with diagrams inside its steps</small></span>
         </button>
         <button class="start-btn" @click="$emit('create', 'model')">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6.5h12M6.5 6.5V13" /></svg>

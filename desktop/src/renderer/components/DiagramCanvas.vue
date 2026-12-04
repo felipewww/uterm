@@ -13,7 +13,17 @@ import FlowEdgeView from './FlowEdgeView.vue'
 import FlowNodeView from './FlowNodeView.vue'
 
 const props = defineProps<{ id: string; all: DiagramMeta[] }>()
-const emit = defineEmits<{ open: [id: string]; changed: [] }>()
+const emit = defineEmits<{ open: [id: string]; changed: []; remove: [id: string, parentId: string] }>()
+/** Two clicks to delete the zoom you are in: the first arms the button, which disarms itself after a few seconds. */
+const armed = ref(false)
+let disarm: number | undefined
+function dropZoom(): void {
+  if (!me.value?.parentId) return
+  if (!armed.value) { armed.value = true; clearTimeout(disarm); disarm = window.setTimeout(() => { armed.value = false }, 3500); return }
+  clearTimeout(disarm); armed.value = false
+  emit('remove', props.id, me.value.parentId)
+}
+onBeforeUnmount(() => clearTimeout(disarm))
 
 const FLOW = `flow-${props.id}`
 const { screenToFlowCoordinate, fitView, addNodes, removeNodes, removeEdges, updateNodeInternals } = useVueFlow(FLOW)
@@ -281,6 +291,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </template>
       </div>
         <span class="dc-grow"></span>
+      <button v-if="me?.parentId" class="dc-zoomdel dc-pill" :class="{ armed }" :title="armed ? 'Last chance to change your mind' : 'Delete this sub-diagram and everything inside it'" @click="dropZoom">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 4.75h10M6 4.75V3.25h4v1.5M4.5 4.75l.55 8.25h5.9l.55-8.25M6.75 7v3.75M9.25 7v3.75" /></svg>{{ armed ? 'Really? Click again!' : 'Delete sub-diagram' }}
+      </button>
       <button class="dc-play dc-pill" :class="{ on: playing }" :aria-pressed="playing" :title="playing ? 'Pause the motion' : 'Play the motion: dots along the arrows, elements that move'" @click="playing = !playing">
         <svg v-if="!playing" aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" /></svg>
         <svg v-else aria-hidden="true" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg>{{ playing ? 'Pause' : 'Play' }}

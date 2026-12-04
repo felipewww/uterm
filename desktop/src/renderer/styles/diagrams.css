@@ -440,3 +440,27 @@
 .dc-lines { gap: 8px; padding: 3px 8px; color: var(--text-secondary); font-size: var(--text-xs); }
 .dc-lines input[type='color'], .dc-color input[type='color'] { flex: none; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; cursor: pointer; }
 .dc-color { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+
+/* motion: the Play button, the panel, and what the elements do */
+.dc-play { gap: 6px; padding: 3px 12px; border: 0; color: var(--text-secondary); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.dc-play svg { width: 13px; height: 13px; fill: currentColor; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.dc-play:hover { color: var(--text-primary); } .dc-play.on { color: var(--success); background: color-mix(in srgb, var(--success) 16%, var(--surface-raised)); }
+.ds-num { width: 64px; padding: 3px 6px; border: 0; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--text-primary); font: inherit; font-size: var(--text-xs); }
+.ds-note { color: var(--text-tertiary); }
+.fn, .en { transform-origin: 50% 50%; }
+.fx-spin { animation: fx-spin var(--fx-s, 1s) linear var(--fx-n, 1); }
+.fx-bounce { animation: fx-bounce var(--fx-s, 1s) ease-in-out var(--fx-n, 1); }
+.fx-pulse { animation: fx-pulse var(--fx-s, 1s) ease-in-out var(--fx-n, 1); }
+.fx-shake { animation: fx-shake var(--fx-s, 1s) ease-in-out var(--fx-n, 1); }
+.fx-blink { animation: fx-blink var(--fx-s, 1s) ease-in-out var(--fx-n, 1); }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+@keyframes fx-bounce { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-14px); } 50% { transform: translateY(0); } 70% { transform: translateY(-6px); } 85% { transform: translateY(0); } }
+@keyframes fx-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+@keyframes fx-shake { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(-5deg); } 35% { transform: rotate(5deg); } 55% { transform: rotate(-4deg); } 75% { transform: rotate(3deg); } }
+@keyframes fx-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .fx-spin, .fx-bounce, .fx-pulse, .fx-shake, .fx-blink { animation: none; } .fe-dots { display: none; } }
+/* an icon element is a 60px tile with its name below: spin and pulse turn the tile around its own center, and the name stays put */
+.fn-card.fx-spin, .fn-card.fx-pulse { animation: none; }
+.fn-card.fx-spin .fn-tile { animation: fx-spin var(--fx-s, 1s) linear var(--fx-n, 1); }
+.fn-card.fx-pulse .fn-tile { animation: fx-pulse var(--fx-s, 1s) ease-in-out var(--fx-n, 1); }
+@media (prefers-reduced-motion: reduce) { .fn-card.fx-spin .fn-tile, .fn-card.fx-pulse .fn-tile { animation: none; } }

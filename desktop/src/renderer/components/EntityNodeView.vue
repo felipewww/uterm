@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
-import type { Column, NodeStyle } from '@shared/diagrams'
+import type { Column, NodeFx, NodeStyle } from '@shared/diagrams'
+import { useFx } from '../composables/useFx'
 import { styleVars } from '../diagramStyle'
 import { itemOf } from '../diagramCatalog'
 
@@ -9,7 +10,8 @@ import { itemOf } from '../diagramCatalog'
  * A table: a name and its columns. Double-click the name to rename it, a column to edit it; the key mark cycles none, PK, FK.
  * Every column has a dot on each side, so relations are drawn from one column to another.
  */
-const props = defineProps<{ id: string; selected?: boolean; data: { kind: string; label: string; color?: string | null; columns?: Column[]; style?: NodeStyle } }>()
+const props = defineProps<{ id: string; selected?: boolean; data: { kind: string; label: string; color?: string | null; columns?: Column[]; style?: NodeStyle; fx?: NodeFx | null } }>()
+const { fxClass, fxStyle } = useFx(() => props.data.fx)
 const setColumns = inject<(nodeId: string, columns: Column[]) => void>('diagram-columns', () => undefined)
 const rename = inject<(nodeId: string, text: string) => void>('diagram-rename', () => undefined)
 
@@ -56,7 +58,7 @@ const remove = (id: string) => setColumns(props.id, columns.value.filter((c) => 
 </script>
 
 <template>
-  <div class="en" :class="[`c-${color}`, `ls-${data.style?.line ?? 'auto'}`, { sel: selected }]" :style="vars">
+  <div class="en" :class="[`c-${color}`, `ls-${data.style?.line ?? 'auto'}`, { sel: selected }, fxClass]" :style="[vars, fxStyle]">
     <div class="en-head" @dblclick.stop="startTitle">
       <input v-if="titling" ref="titleBox" v-model="title" class="en-title-edit nodrag nopan" maxlength="80" aria-label="Table name" @keydown.enter.prevent="commitTitle" @keydown.esc.stop.prevent="titling = false" @blur="commitTitle" @mousedown.stop @dblclick.stop>
       <span v-else class="en-title">{{ data.label || 'table' }}</span>

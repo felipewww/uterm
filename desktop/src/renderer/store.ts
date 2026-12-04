@@ -257,9 +257,9 @@ export function openDiagram(id: string): void {
   store.diagramId = id
   openPage('diagrams')
 }
-/** Going into a zoom, or back up, changes what the tab shows; if that diagram is already open in another tab, that tab is shown instead. */
+/** Going into a zoom, or back up, opens that diagram in a tab next to this one (this one stays open); if it is already open, that tab is shown. */
 export function showDiagram(from: string, to: string): void {
-  if (!store.diagramTabs.includes(to)) { const i = store.diagramTabs.indexOf(from); if (i >= 0) store.diagramTabs[i] = to; else store.diagramTabs.push(to) }
+  if (!store.diagramTabs.includes(to)) { const i = store.diagramTabs.indexOf(from); if (i >= 0) store.diagramTabs.splice(i + 1, 0, to); else store.diagramTabs.push(to) }
   store.diagramId = to
 }
 export function closeDiagram(id: string): void {

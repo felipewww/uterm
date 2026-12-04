@@ -271,6 +271,16 @@ describe('arrow shapes', () => {
     expect((s.get(m.id)!.doc as { edges: Array<{ shape?: string }> }).edges[0]!.shape).toBe('round')
   })
 
+  it('keep the stroke of an arrow, and refuse an unknown one', () => {
+    const base = doc()
+    expect(schemas.diagramSave.safeParse({ id, doc: { ...base, edges: [{ ...base.edges[0]!, stroke: 'dotted' }] } }).success).toBe(true)
+    expect(schemas.diagramSave.safeParse({ id, doc: { ...base, edges: [{ ...base.edges[0]!, stroke: 'wavy' }] } }).success).toBe(false)
+  })
+  it('keep the chosen ends of an arrow, and refuse an unknown one', () => {
+    const base = doc()
+    expect(schemas.diagramSave.safeParse({ id, doc: { ...base, edges: [{ ...base.edges[0]!, tail: 'circle', head: 'square' }] } }).success).toBe(true)
+    expect(schemas.diagramSave.safeParse({ id, doc: { ...base, edges: [{ ...base.edges[0]!, head: 'diamond' }] } }).success).toBe(false)
+  })
   it('keep an arrow color and the diagram line color, and refuse a malformed one', () => {
     const base = doc()
     const ok = { ...base, lineColor: '#ff8800', edges: [{ ...base.edges[0]!, color: '#33aaff' }] }
@@ -281,5 +291,21 @@ describe('arrow shapes', () => {
     s.save(m.id, ok as never)
     const got = s.get(m.id)!.doc as { lineColor?: string; edges: Array<{ color?: string }> }
     expect(got.lineColor).toBe('#ff8800'); expect(got.edges[0]!.color).toBe('#33aaff')
+  })
+})
+
+describe('motion', () => {
+  const id = '00000000-0000-4000-8000-000000000005'
+  const doc = (node: object, edge: object) => ({ nodes: [{ id: 'a', kind: 'step', x: 0, y: 0, label: 'A', ...node }, { id: 'b', kind: 'step', x: 100, y: 0, label: 'B' }], edges: [{ id: 'e', source: 'a', target: 'b', label: '', ...edge }] })
+  it('keep an element effect and an arrow flow, and refuse nonsense', () => {
+    const ok = doc({ fx: { type: 'bounce', seconds: 1.5, every: 4 } }, { flow: { dir: 'both', seconds: 2, every: 0, dots: 3, color: '#33aaff' } })
+    expect(schemas.diagramSave.safeParse({ id, doc: ok }).success).toBe(true)
+    expect(schemas.diagramSave.safeParse({ id, doc: doc({ fx: { type: 'explode', seconds: 1, every: 0 } }, {}) }).success).toBe(false)
+    expect(schemas.diagramSave.safeParse({ id, doc: doc({}, { flow: { dir: 'forward', seconds: 2, every: 0, dots: 9 } }) }).success).toBe(false)
+    expect(schemas.diagramSave.safeParse({ id, doc: doc({ fx: { type: 'spin', seconds: 0, every: 0 } }, {}) }).success).toBe(false)
+    const s = store(); const m = s.create({ name: 'Flow', folderId: null })
+    s.save(m.id, ok as never)
+    const got = s.get(m.id)!.doc as { nodes: Array<{ fx?: { type: string } }>; edges: Array<{ flow?: { dots: number } }> }
+    expect(got.nodes[0]!.fx!.type).toBe('bounce'); expect(got.edges[0]!.flow!.dots).toBe(3)
   })
 })

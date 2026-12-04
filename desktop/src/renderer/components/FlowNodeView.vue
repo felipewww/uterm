@@ -2,15 +2,17 @@
 import { computed, inject, nextTick, ref } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import { NodeResizer } from '@vue-flow/node-resizer'
-import type { NodeStyle } from '@shared/diagrams'
+import type { NodeFx, NodeStyle } from '@shared/diagrams'
 import { styleVars } from '../diagramStyle'
 import { itemOf } from '../diagramCatalog'
+import { useFx } from '../composables/useFx'
 
 /**
  * One element of a flow. Its look comes from the catalog (shape, icon) and its colour; the corner button on anything but a note or a
  * terminal opens the diagram inside it (the zoom). Double-click edits the text in place.
  */
-const props = defineProps<{ id: string; selected?: boolean; data: { kind: string; label: string; color?: string | null; hasChild?: boolean; style?: NodeStyle; width?: number | null } }>()
+const props = defineProps<{ id: string; selected?: boolean; data: { kind: string; label: string; color?: string | null; hasChild?: boolean; style?: NodeStyle; width?: number | null; fx?: NodeFx | null } }>()
+const { fxClass, fxStyle } = useFx(() => props.data.fx)
 const zoom = inject<(nodeId: string) => void>('diagram-zoom', () => undefined)
 const rename = inject<(nodeId: string, text: string) => void>('diagram-rename', () => undefined)
 const resized = inject<(nodeId: string, width: number, height: number, x: number, y: number) => void>('diagram-size', () => undefined)
@@ -41,7 +43,7 @@ const SIDES = [[Position.Top, 'top'], [Position.Right, 'right'], [Position.Botto
 </script>
 
 <template>
-  <div class="fn" :class="[`fn-${item.shape}`, `c-${color}`, `ls-${data.style?.line ?? 'auto'}`, { sel: selected, zoomed: data.hasChild, sized }]" :style="vars">
+  <div class="fn" :class="[`fn-${item.shape}`, `c-${color}`, `ls-${data.style?.line ?? 'auto'}`, { sel: selected, zoomed: data.hasChild, sized }, fxClass]" :style="[vars, fxStyle]">
     <NodeResizer v-if="resizable" :is-visible="!!selected" :min-width="110" :min-height="48" @resize-end="onResized" />
     <template v-if="item.shape === 'card' || item.shape === 'diamond'">
       <div class="fn-tile" :class="{ 'is-diamond': item.shape === 'diamond' }" @dblclick.stop="startEdit">

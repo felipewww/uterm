@@ -10,13 +10,27 @@ export type NodeColor = string
 export interface NodeStyle { fill?: string | null; stroke?: string | null; width?: number | null; line?: 'none' | 'solid' | 'dashed' | 'dotted' | null; ink?: string | null; text?: string | null }
 /** A column of a table element (the ER side of the diagrams). */
 export interface Column { id: string; name: string; type: string; key?: 'pk' | 'fk' | null }
-export interface FlowNode { id: string; kind: NodeKind; x: number; y: number; label: string; color?: string | null; columns?: Column[]; style?: NodeStyle; width?: number | null; height?: number | null }
+export interface FlowNode { fx?: NodeFx | null; id: string; kind: NodeKind; x: number; y: number; label: string; color?: string | null; columns?: Column[]; style?: NodeStyle; width?: number | null; height?: number | null }
 /** How many of each end an arrow stands for, as drawn at that end: `1`, `N`, `0..1`, `0..N`; empty for a plain arrow. */
 export const CARDINALITIES = ['1', 'N', '0..1', '0..N'] as const
+/** What an element does while the diagram plays: `seconds` long, then `every` seconds of rest (0 = no rest, it keeps going). */
+export const FX_TYPES = ['spin', 'bounce', 'pulse', 'shake', 'blink'] as const
+export type FxType = (typeof FX_TYPES)[number]
+export interface NodeFx { type: FxType; seconds: number; every: number }
+/** A dot that travels along an arrow while the diagram plays: one way, back, or both. `seconds` is one trip, `every` the rest after a run. */
+export const FLOW_DIRS = ['forward', 'back', 'both'] as const
+export type FlowDir = (typeof FLOW_DIRS)[number]
+export interface EdgeFlow { dir: FlowDir; seconds: number; every: number; dots: number; color?: string | null }
+/** What an arrow has at one end. The usual arrow has `tail: 'none'` and `head: 'arrow'`; only other choices are saved. */
+export const EDGE_ENDS = ['none', 'arrow', 'square', 'circle'] as const
+export type EdgeEnd = (typeof EDGE_ENDS)[number]
+/** The stroke of an arrow: a full line (the default), dashes, or dots. Only the other two are saved. */
+export const EDGE_STROKES = ['solid', 'dashed', 'dotted'] as const
+export type EdgeStroke = (typeof EDGE_STROKES)[number]
 /** How an arrow is drawn: square corners (the default), rounded corners, one smooth curve, or a straight line. */
 export const EDGE_SHAPES = ['step', 'round', 'curve', 'straight'] as const
 export type EdgeShape = (typeof EDGE_SHAPES)[number]
-export interface FlowEdge { id: string; source: string; target: string; label: string; shape?: EdgeShape | null; /** `#rrggbb`; absent = the diagram's line color */ color?: string | null; sourceHandle?: string | null; targetHandle?: string | null; from?: string | null; to?: string | null }
+export interface FlowEdge { id: string; source: string; target: string; label: string; shape?: EdgeShape | null; tail?: EdgeEnd; head?: EdgeEnd; stroke?: EdgeStroke; flow?: EdgeFlow | null; /** `#rrggbb`; absent = the diagram's line color */ color?: string | null; sourceHandle?: string | null; targetHandle?: string | null; from?: string | null; to?: string | null }
 /** `lineColor` is the color of every arrow that has none of its own; absent = the theme's. */
 export interface DiagramDoc { nodes: FlowNode[]; edges: FlowEdge[]; lineColor?: string | null }
 

@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, ty
 import { ConnectionMode, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
-import { CARDINALITIES, EDGE_SHAPES, cloneSelection, migrateNode, trail, type Column, type DiagramDoc, type DiagramMeta, type EdgeShape, type NodeStyle } from '@shared/diagrams'
+import { EDGE_ENDS, EDGE_SHAPES, EDGE_STROKES, FLOW_DIRS, FX_TYPES, cloneSelection, migrateNode, trail, type Column, type DiagramDoc, type DiagramMeta, type EdgeEnd, type EdgeFlow, type EdgeShape, type EdgeStroke, type NodeFx, type NodeStyle } from '@shared/diagrams'
 import { diagramClipboard as clip } from '../diagramClipboard'
 import { isPlain } from '../diagramStyle'
 import { COLORS, itemOf, type CatalogItem } from '../diagramCatalog'
@@ -35,6 +35,9 @@ const zoomed = computed(() => new Set(props.all.filter((d) => d.parentId === pro
 
 /** The color of the arrows that have none of their own (null: the theme's). Each arrow draws its own head, in its color. */
 const lineColor = ref<string | null>(null)
+/** Playing: the dots run along the arrows and the elements do their motion. Editing stays still until you press Play. */
+const playing = ref(false)
+provide('dc-playing', playing)
 provide('dc-line-color', lineColor)
 const toNode = (raw: DiagramDoc['nodes'][number]): Box => {
   const n = migrateNode(raw)
@@ -42,14 +45,14 @@ const toNode = (raw: DiagramDoc['nodes'][number]): Box => {
   return {
     id: n.id, type: itemOf(n.kind).shape === 'entity' ? 'entity' : 'flow', position: { x: n.x, y: n.y },
     ...(sized ? { style: { width: `${n.width}px`, height: `${n.height}px` } } : {}),
-    data: { kind: n.kind, label: n.label, color: n.color ?? null, columns: n.columns, style: n.style, width: n.width ?? null, height: n.height ?? null, hasChild: zoomed.value.has(n.id) }
+    data: { kind: n.kind, label: n.label, color: n.color ?? null, fx: n.fx ?? null, columns: n.columns, style: n.style, width: n.width ?? null, height: n.height ?? null, hasChild: zoomed.value.has(n.id) }
   }
 }
-const toEdge = (e: DiagramDoc['edges'][number]): Edge => ({ id: e.id, source: e.source, target: e.target, label: e.label || undefined, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined, type: 'rel', data: { from: e.from ?? null, to: e.to ?? null, shape: e.shape ?? null, color: e.color ?? null } })
+const toEdge = (e: DiagramDoc['edges'][number]): Edge => ({ id: e.id, source: e.source, target: e.target, label: e.label || undefined, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined, type: 'rel', data: { from: e.from ?? null, to: e.to ?? null, shape: e.shape ?? null, color: e.color ?? null, flow: e.flow ?? null, tail: e.tail, head: e.head, stroke: e.stroke } })
 function toDoc(): DiagramDoc {
   return {
-    nodes: nodes.value.map((n) => ({ id: n.id, kind: String(n.data.kind), x: Math.round(n.position.x), y: Math.round(n.position.y), label: String(n.data.label ?? ''), color: n.data.color ?? null, ...(n.data.columns ? { columns: n.data.columns as Column[] } : {}), ...(isPlain(n.data.style as NodeStyle | undefined) ? {} : { style: n.data.style as NodeStyle }), ...(n.data.width != null ? { width: Math.round(Number(n.data.width)), height: Math.round(Number(n.data.height)) } : {}) })),
-    edges: edges.value.map((e) => ({ id: e.id, source: e.source, target: e.target, label: typeof e.label === 'string' ? e.label : '', sourceHandle: e.sourceHandle ?? null, targetHandle: e.targetHandle ?? null, from: e.data?.from ?? null, to: e.data?.to ?? null, ...(e.data?.shape ? { shape: e.data.shape as EdgeShape } : {}), ...(e.data?.color ? { color: e.data.color as string } : {}) })),
+    nodes: nodes.value.map((n) => ({ id: n.id, kind: String(n.data.kind), x: Math.round(n.position.x), y: Math.round(n.position.y), label: String(n.data.label ?? ''), color: n.data.color ?? null, ...(n.data.fx ? { fx: n.data.fx as NodeFx } : {}), ...(n.data.columns ? { columns: n.data.columns as Column[] } : {}), ...(isPlain(n.data.style as NodeStyle | undefined) ? {} : { style: n.data.style as NodeStyle }), ...(n.data.width != null ? { width: Math.round(Number(n.data.width)), height: Math.round(Number(n.data.height)) } : {}) })),
+    edges: edges.value.map((e) => ({ id: e.id, source: e.source, target: e.target, label: typeof e.label === 'string' ? e.label : '', sourceHandle: e.sourceHandle ?? null, targetHandle: e.targetHandle ?? null, from: e.data?.from ?? null, to: e.data?.to ?? null, ...(e.data?.shape ? { shape: e.data.shape as EdgeShape } : {}), ...(e.data?.color ? { color: e.data.color as string } : {}), ...(e.data?.flow ? { flow: e.data.flow as EdgeFlow } : {}), ...(e.data?.tail && e.data.tail !== 'none' ? { tail: e.data.tail as EdgeEnd } : {}), ...(e.data?.head && e.data.head !== 'arrow' ? { head: e.data.head as EdgeEnd } : {}), ...(e.data?.stroke && e.data.stroke !== 'solid' ? { stroke: e.data.stroke as EdgeStroke } : {}) })),
     ...(lineColor.value ? { lineColor: lineColor.value } : {})
   }
 }
@@ -125,6 +128,22 @@ const selEdge = computed(() => (selNode.value ? null : edges.value.find((e) => e
 const labelInput = ref<HTMLInputElement | null>(null)
 // the look beyond the colour: fill, border, icon and text
 const showStyle = ref(false)
+const showMotion = ref(false)
+const clampTo = (v: string, min: number, max: number, whole = false): number => { const n = Number(v); const c = Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min; return whole ? Math.round(c) : Math.round(c * 10) / 10 }
+const fxNow = computed(() => (selNode.value?.data.fx as NodeFx | null | undefined) ?? null)
+function setFx(patch: Partial<NodeFx> | null): void {
+  const n = selNode.value
+  if (!n) return
+  n.data = { ...n.data, fx: patch === null ? null : { ...(fxNow.value ?? { type: 'pulse', seconds: 1, every: 2 }), ...patch } }
+}
+const flowNow = computed(() => (selEdge.value?.data as { flow?: EdgeFlow | null } | undefined)?.flow ?? null)
+function setFlow(patch: Partial<EdgeFlow> | null): void {
+  const e = selEdge.value
+  if (!e) return
+  e.data = { ...(e.data as object), flow: patch === null ? null : { ...(flowNow.value ?? { dir: 'forward', seconds: 3, every: 0, dots: 1 }), ...patch } }
+}
+const FX_LABEL: Record<NodeFx['type'], string> = { spin: 'Spin', bounce: 'Bounce', pulse: 'Pulse', shake: 'Shake', blink: 'Blink' }
+const DIR_LABEL: Record<EdgeFlow['dir'], string> = { forward: 'Forward', back: 'Backward', both: 'Back and forth' }
 const selStyle = computed<NodeStyle>(() => (selNode.value?.data.style as NodeStyle | undefined) ?? {})
 function setStyle(patch: Partial<NodeStyle>): void {
   const n = selNode.value
@@ -139,20 +158,25 @@ const LINES = [['', 'auto'], ['none', 'none'], ['solid', 'solid'], ['dashed', 'd
 const selColor = computed(() => (selNode.value ? String(selNode.value.data.color ?? itemOf(String(selNode.value.data.kind)).color) : ''))
 const paint = (id: string) => { if (selNode.value) selNode.value.data = { ...selNode.value.data, color: id } }
 const nodeLabel = computed({ get: () => String(selNode.value?.data.label ?? ''), set: (v: string) => { if (selNode.value) selNode.value.data = { ...selNode.value.data, label: v } } })
-const edgeLabel = computed({ get: () => (typeof selEdge.value?.label === 'string' ? selEdge.value.label : ''), set: (v: string) => { if (selEdge.value) selEdge.value.label = v || undefined } })
 function editEdge({ edge }: { edge: { id: string } }): void {
   for (const n of nodes.value) n.selected = false
   for (const e of edges.value) e.selected = e.id === edge.id
-  void nextTick(() => { edgeInput.value?.focus(); edgeInput.value?.select() })
 }
-const edgeInput = ref<HTMLInputElement | null>(null)
-const endOf = (side: 'from' | 'to') => String((selEdge.value?.data as { from?: string | null; to?: string | null } | undefined)?.[side] ?? '')
+const endOf = (side: 'tail' | 'head'): EdgeEnd => {
+  const d = selEdge.value?.data as { tail?: EdgeEnd; head?: EdgeEnd; from?: string | null; to?: string | null } | undefined
+  return d?.[side] ?? (side === 'head' && !d?.from && !d?.to ? 'arrow' : 'none') // an older arrow with 1 / N labels had no head
+}
+const strokeOf = (): EdgeStroke => ((selEdge.value?.data as { stroke?: EdgeStroke } | undefined)?.stroke ?? 'solid')
+function setStroke(v: string): void { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), stroke: v } }
+const STROKE_LABEL: Record<EdgeStroke, string> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' }
+const END_LABEL: Record<EdgeEnd, string> = { none: 'None', arrow: 'Arrow', square: 'Square', circle: 'Circle' }
 const arrowColor = () => String((selEdge.value?.data as { color?: string | null } | undefined)?.color ?? '')
 function setArrowColor(v: string | null) { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), color: v } }
 const SHAPE_LABEL: Record<EdgeShape, string> = { step: 'Square', round: 'Rounded', curve: 'Curved', straight: 'Straight' }
 const shapeOf = () => String((selEdge.value?.data as { shape?: string | null } | undefined)?.shape ?? 'step')
 function setShape(v: string) { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), shape: v === 'step' ? null : v } }
-function setEnd(side: 'from' | 'to', v: string) { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), [side]: v || null } }
+/** Choosing an end also drops the old 1 / N labels of an arrow that had them: this replaces them. */
+function setEnd(side: 'tail' | 'head', v: string): void { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), from: null, to: null, [side]: v } }
 const removeSelected = () => { if (selNode.value) removeNodes([selNode.value.id]); else if (selEdge.value) removeEdges([selEdge.value.id]) }
 
 async function zoomInto(nodeId: string): Promise<void> {
@@ -242,19 +266,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span class="dc-swatches" role="radiogroup" aria-label="Colour">
             <button v-for="c in COLORS" :key="c.id" class="dc-swatch" :class="[`c-${c.id}`, { on: selColor === c.id }]" role="radio" :aria-checked="selColor === c.id" :title="c.label" :aria-label="c.label" @click="paint(c.id)" />
           </span>
-          <button class="dc-btn" :class="{ on: showStyle }" :aria-pressed="showStyle" title="Fill, border, icon and text colours" @click="showStyle = !showStyle"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 2.5c3 3 4.5 5 4.5 7a4.5 4.5 0 0 1-9 0c0-2 1.500-4 4.500-7z" /></svg>Style</button>
+          <button class="dc-btn" :class="{ on: showMotion }" :aria-pressed="showMotion" title="Make it move while playing" @click="showMotion = !showMotion; showStyle = false"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 9-3M13 8a5 5 0 0 1-9 3M12 2v3h-3M4 14v-3h3" /></svg>Motion</button>
+          <button class="dc-btn" :class="{ on: showStyle }" :aria-pressed="showStyle" title="Fill, border, icon and text colours" @click="showStyle = !showStyle; showMotion = false"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 2.5c3 3 4.5 5 4.5 7a4.5 4.5 0 0 1-9 0c0-2 1.500-4 4.500-7z" /></svg>Style</button>
           <button class="dc-btn danger" title="Delete (Delete key)" @click="removeSelected">Delete</button>
         </template>
         <template v-else-if="selEdge">
-          <input ref="edgeInput" v-model="edgeLabel" class="dc-input" type="text" maxlength="200" placeholder="Label the arrow (yes, no, on error…)" aria-label="Arrow label" @keydown.enter="($event.target as HTMLInputElement).blur()">
-          <label class="dc-end">From<select :value="endOf('from')" aria-label="Start of the arrow" @change="setEnd('from', ($event.target as HTMLSelectElement).value)"><option value="">arrow</option><option v-for="c in CARDINALITIES" :key="c" :value="c">{{ c }}</option></select></label>
-          <label class="dc-end">To<select :value="endOf('to')" aria-label="End of the arrow" @change="setEnd('to', ($event.target as HTMLSelectElement).value)"><option value="">arrow</option><option v-for="c in CARDINALITIES" :key="c" :value="c">{{ c }}</option></select></label>
+          <label class="dc-end">Start<select :value="endOf('tail')" aria-label="Start of the arrow" @change="setEnd('tail', ($event.target as HTMLSelectElement).value)"><option v-for="k in EDGE_ENDS" :key="k" :value="k">{{ END_LABEL[k] }}</option></select></label>
+          <label class="dc-end">End<select :value="endOf('head')" aria-label="End of the arrow" @change="setEnd('head', ($event.target as HTMLSelectElement).value)"><option v-for="k in EDGE_ENDS" :key="k" :value="k">{{ END_LABEL[k] }}</option></select></label>
+          <label class="dc-end">Stroke<select :value="strokeOf()" aria-label="Line pattern" @change="setStroke(($event.target as HTMLSelectElement).value)"><option v-for="k in EDGE_STROKES" :key="k" :value="k">{{ STROKE_LABEL[k] }}</option></select></label>
           <label class="dc-end">Line<select :value="shapeOf()" aria-label="Line style" @change="setShape(($event.target as HTMLSelectElement).value)"><option v-for="k in EDGE_SHAPES" :key="k" :value="k">{{ SHAPE_LABEL[k] }}</option></select></label>
+          <button class="dc-btn" :class="{ on: showMotion }" :aria-pressed="showMotion" title="Send a dot along this arrow while playing" @click="showMotion = !showMotion"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 9-3M13 8a5 5 0 0 1-9 3M12 2v3h-3M4 14v-3h3" /></svg>Motion</button>
           <span class="dc-color" title="Color of this arrow"><input type="color" aria-label="Arrow color" :value="arrowColor() || lineColor || '#b9bfcb'" @input="setArrowColor(($event.target as HTMLInputElement).value)"><button v-if="arrowColor()" class="ds-auto" @click="setArrowColor(null)">reset</button></span>
           <button class="dc-btn danger" title="Delete the arrow (Delete key)" @click="removeSelected">Delete</button>
         </template>
       </div>
         <span class="dc-grow"></span>
+      <button class="dc-play dc-pill" :class="{ on: playing }" :aria-pressed="playing" :title="playing ? 'Pause the motion' : 'Play the motion: dots along the arrows, elements that move'" @click="playing = !playing">
+        <svg v-if="!playing" aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z" /></svg>
+        <svg v-else aria-hidden="true" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg>{{ playing ? 'Pause' : 'Play' }}
+      </button>
       <div class="dc-lines dc-pill" title="The color of every arrow that has none of its own">
         <span>Lines</span>
         <input type="color" aria-label="Default arrow color" :value="lineColor || '#b9bfcb'" @input="lineColor = ($event.target as HTMLInputElement).value">
@@ -266,6 +296,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </div>
         <span class="dc-status dc-pill" :class="status" role="status" :title="status === 'error' ? failure : undefined">{{ status === 'saving' ? 'Saving…' : status === 'error' ? 'Could not save' : 'Saved' }}</span>
       </div>
+    <div v-if="showMotion && selNode" class="dc-style" role="group" aria-label="Motion">
+      <label class="ds-row"><span>Effect</span>
+        <select aria-label="Effect" :value="fxNow?.type ?? ''" @change="setFx(($event.target as HTMLSelectElement).value ? { type: ($event.target as HTMLSelectElement).value as NodeFx['type'] } : null)"><option value="">None</option><option v-for="k in FX_TYPES" :key="k" :value="k">{{ FX_LABEL[k] }}</option></select>
+      </label>
+      <template v-if="fxNow">
+        <label class="ds-row"><span>Lasts</span><input class="ds-num" type="number" min="0.2" max="20" step="0.1" aria-label="Seconds it lasts" :value="fxNow.seconds" @change="setFx({ seconds: clampTo(($event.target as HTMLInputElement).value, 0.2, 20) })"><small>seconds</small></label>
+        <label class="ds-row"><span>Rest</span><input class="ds-num" type="number" min="0" max="120" step="1" aria-label="Seconds of rest between runs" :value="fxNow.every" @change="setFx({ every: clampTo(($event.target as HTMLInputElement).value, 0, 120) })"><small>{{ fxNow.every ? 'seconds between runs' : 'none: keeps going' }}</small></label>
+      </template>
+      <small class="ds-note">Runs while you press Play.</small>
+    </div>
+    <div v-if="showMotion && selEdge" class="dc-style" role="group" aria-label="Motion">
+      <label class="ds-row"><span>Dot</span>
+        <select aria-label="Direction" :value="flowNow?.dir ?? ''" @change="setFlow(($event.target as HTMLSelectElement).value ? { dir: ($event.target as HTMLSelectElement).value as EdgeFlow['dir'] } : null)"><option value="">Off</option><option v-for="d in FLOW_DIRS" :key="d" :value="d">{{ DIR_LABEL[d] }}</option></select>
+      </label>
+      <template v-if="flowNow">
+        <label class="ds-row"><span>Trip</span><input class="ds-num" type="number" min="0.3" max="60" step="0.1" aria-label="Seconds per trip" :value="flowNow.seconds" @change="setFlow({ seconds: clampTo(($event.target as HTMLInputElement).value, 0.3, 60) })"><small>seconds</small></label>
+        <label class="ds-row"><span>Rest</span><input class="ds-num" type="number" min="0" max="120" step="1" aria-label="Seconds of rest between runs" :value="flowNow.every" @change="setFlow({ every: clampTo(($event.target as HTMLInputElement).value, 0, 120) })"><small>{{ flowNow.every ? 'seconds between runs' : 'none: continuous' }}</small></label>
+        <label class="ds-row"><span>Dots</span><input class="ds-num" type="number" min="1" max="5" step="1" aria-label="How many dots" :value="flowNow.dots" @change="setFlow({ dots: clampTo(($event.target as HTMLInputElement).value, 1, 5, true) })"></label>
+        <label class="ds-row"><span>Color</span><input type="color" :value="flowNow.color || '#3b9dff'" @input="setFlow({ color: ($event.target as HTMLInputElement).value })"><button v-if="flowNow.color" class="ds-auto" @click="setFlow({ color: null })">reset</button><small v-else>auto</small></label>
+      </template>
+      <small class="ds-note">Runs while you press Play.</small>
+    </div>
     <div v-if="showStyle && selNode" class="dc-style" role="group" aria-label="Style">
       <label class="ds-row"><span>Fill</span><input type="color" :value="fieldColor(selStyle.fill, '#8b919c')" @input="setStyle({ fill: ($event.target as HTMLInputElement).value })"><button v-if="selStyle.fill" class="ds-auto" @click="setStyle({ fill: null })">reset</button><small v-else>auto</small></label>
       <div class="ds-row">

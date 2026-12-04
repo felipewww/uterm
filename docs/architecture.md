@@ -40,6 +40,11 @@ screen scraping is used for semantics.
   when recording started. Nothing ever answers a permission prompt.
 - **Persistence:** runtime state (`STARTING…CLOSED`) is memory-only, so a restart can't show dead processes as running. If the SQLite file
   cannot be opened the app falls back to an in-memory repository, shows a warning, and terminals keep working. Complete conversations are not stored.
+- **Databases module (2.0):** the `pg` and `mysql2` drivers live only in the main process (`src/main/databases.ts`); the window talks to them through
+  zod-validated IPC and never sees a password (it is in the encrypted key store under `db:<id>`). Light on purpose: 30 s per query, 100 rows shown
+  (1000 with the query's own LIMIT), Stop cancels on the server, read-only connections are read-only on the server too. Editing a cell sends the table,
+  the key and the new text; the main process checks the real primary key and runs one parameterized UPDATE per row in a single transaction, undoing
+  everything if any touches other than one row. Query tabs persist (name and SQL only, never results) and history is per connection.
 - **Recording shortcut** is an in-app (focused-window) shortcut; a global OS-level shortcut is a later option.
 - **Audio is optional:** STT/TTS failures surface as toasts/status-bar state and never touch terminals.
 

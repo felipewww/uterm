@@ -13,8 +13,12 @@ export interface Column { id: string; name: string; type: string; key?: 'pk' | '
 export interface FlowNode { id: string; kind: NodeKind; x: number; y: number; label: string; color?: string | null; columns?: Column[]; style?: NodeStyle; width?: number | null; height?: number | null }
 /** How many of each end an arrow stands for, as drawn at that end: `1`, `N`, `0..1`, `0..N`; empty for a plain arrow. */
 export const CARDINALITIES = ['1', 'N', '0..1', '0..N'] as const
-export interface FlowEdge { id: string; source: string; target: string; label: string; sourceHandle?: string | null; targetHandle?: string | null; from?: string | null; to?: string | null }
-export interface DiagramDoc { nodes: FlowNode[]; edges: FlowEdge[] }
+/** How an arrow is drawn: square corners (the default), rounded corners, one smooth curve, or a straight line. */
+export const EDGE_SHAPES = ['step', 'round', 'curve', 'straight'] as const
+export type EdgeShape = (typeof EDGE_SHAPES)[number]
+export interface FlowEdge { id: string; source: string; target: string; label: string; shape?: EdgeShape | null; /** `#rrggbb`; absent = the diagram's line color */ color?: string | null; sourceHandle?: string | null; targetHandle?: string | null; from?: string | null; to?: string | null }
+/** `lineColor` is the color of every arrow that has none of its own; absent = the theme's. */
+export interface DiagramDoc { nodes: FlowNode[]; edges: FlowEdge[]; lineColor?: string | null }
 
 export interface DiagramMeta {
   id: string

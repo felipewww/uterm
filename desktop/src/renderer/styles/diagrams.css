@@ -37,12 +37,10 @@
 .dv-blank { margin: auto; }
 
 .dc { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; outline: none; }
-.dc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px 0; }
 .dc-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--text-sm); }
 .dc-crumb { padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; } .dc-crumb:hover { color: var(--text-primary); text-decoration: underline; }
 .dc-sep { color: var(--text-tertiary); } .dc-here { overflow: hidden; font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
 .dc-status { flex: none; color: var(--text-tertiary); font-size: var(--text-xs); } .dc-status.error { color: var(--danger); }
-.dc-bar { display: flex; align-items: center; gap: 14px; padding: 8px 14px 10px; }
 .dc-add, .dc-undo { display: flex; flex: none; gap: 2px; }
 .dc-btn { padding: 4px 9px; font-size: var(--text-xs); }
 .dc-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text-primary) 9%, transparent); color: var(--text-primary); }
@@ -62,7 +60,7 @@
 
 /* the Vue Flow canvas, on this app's colours */
 .dc-canvas .vue-flow { --vf-handle: var(--text-tertiary); background: transparent; }
-.dc-canvas .vue-flow__edge-path { stroke: #8b919c; stroke-width: 1.5; }
+.dc-canvas .vue-flow__edge-path { stroke: var(--fe, var(--edge-default)); stroke-width: 1.5; }
 .dc-canvas .vue-flow__edge.selected .vue-flow__edge-path { stroke: var(--accent); stroke-width: 2; }
 .dc-canvas .vue-flow__connection-path { stroke: var(--accent); stroke-width: 1.5; }
 .dc-canvas .vue-flow__edge-text { fill: var(--text-secondary); font-size: 11px; }
@@ -72,14 +70,13 @@
 .dc-canvas .vue-flow__controls-button:hover { background: var(--surface-hover); }
 
 /* colours an element can wear, per theme; an element's own colour is --nc */
-.dc { --nc-gray: #8b919c; --nc-blue: #338ced; --nc-teal: #00a888; --nc-green: #3ba776; --nc-amber: #d28e05; --nc-orange: #e76624; --nc-red: #e5484d; --nc-pink: #e24d8b; --nc-purple: #9887ef; }
-:root[data-theme='islands-light'] .dc { --nc-gray: #6b7280; --nc-blue: #257de0; --nc-teal: #00936f; --nc-green: #1f7f56; --nc-amber: #b97d00; --nc-orange: #d9561a; --nc-red: #d13438; --nc-pink: #d6336c; --nc-purple: #6a4ce2; }
-.dc .c-gray { --nc: var(--nc-gray); } .dc .c-blue { --nc: var(--nc-blue); } .dc .c-teal { --nc: var(--nc-teal); } .dc .c-green { --nc: var(--nc-green); } .dc .c-amber { --nc: var(--nc-amber); }
+.dc { --edge-default: #b9bfcb; --nc-gray: #8b919c; --nc-sky: #86cbff; --nc-blue: #338ced; --nc-cyan: #16c1d8; --nc-teal: #14b394; --nc-green: #3fcb5c; --nc-amber: #d28e05; --nc-orange: #f2792a; --nc-red: #e5484d; --nc-pink: #e24d8b; --nc-purple: #9887ef; }
+:root[data-theme='islands-light'] .dc { --edge-default: #596070; --nc-gray: #6b7280; --nc-sky: #3d9de6; --nc-blue: #257de0; --nc-cyan: #0a9fb4; --nc-teal: #0b9a80; --nc-green: #2f9e44; --nc-amber: #b97d00; --nc-orange: #d9561a; --nc-red: #d13438; --nc-pink: #d6336c; --nc-purple: #6a4ce2; }
+.dc .c-gray { --nc: var(--nc-gray); } .dc .c-sky { --nc: var(--nc-sky); --k: 1.2; } .dc .c-green { --k: 1.25; } .dc .c-teal { --k: 1.15; } .dc .c-blue { --nc: var(--nc-blue); } .dc .c-cyan { --nc: var(--nc-cyan); } .dc .c-teal { --nc: var(--nc-teal); } .dc .c-green { --nc: var(--nc-green); } .dc .c-amber { --nc: var(--nc-amber); }
 .dc .c-orange { --nc: var(--nc-orange); } .dc .c-red { --nc: var(--nc-red); } .dc .c-pink { --nc: var(--nc-pink); } .dc .c-purple { --nc: var(--nc-purple); }
 
-.dc-body { display: flex; flex: 1; min-height: 0; gap: 8px; margin: 0 8px 8px; }
+.dc-body { display: flex; flex: 1; min-height: 0; gap: 8px; margin: 8px 8px 8px; }
 .dc-body .dc-canvas { margin: 0; }
-.dc-pal-toggle[aria-pressed='true'] { color: var(--text-primary); }
 .dc-swatches { display: flex; flex: none; gap: 5px; align-items: center; }
 .dc-swatch { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--nc); cursor: pointer; opacity: .85; }
 .dc-swatch:hover { opacity: 1; } .dc-swatch.on { opacity: 1; box-shadow: 0 0 0 2px var(--surface-island), 0 0 0 3.5px var(--nc); }
@@ -107,12 +104,12 @@
 
 /* elements on the canvas */
 .fn { --nc: var(--nc-gray); position: relative; max-width: 240px; font-size: var(--text-sm); color: var(--text-primary); }
-.fn-body { box-sizing: border-box; min-width: 120px; padding: 12px 18px; border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 10px; text-align: center; color: var(--tx, inherit); background: var(--fill, color-mix(in srgb, var(--nc) 16%, var(--surface-raised))); box-shadow: 0 1px 2px rgb(0 0 0 / .22); line-height: 1.35; overflow-wrap: anywhere; }
+.fn-body { box-sizing: border-box; min-width: 120px; padding: 12px 18px; border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 10px; text-align: center; color: var(--tx, inherit); background: var(--fill, color-mix(in oklab, var(--nc) calc(38% * var(--k, 1)), var(--surface-raised))); box-shadow: inset 0 0 0 1.5px var(--stroke, color-mix(in srgb, var(--nc) 55%, transparent)), 0 1px 2px rgb(0 0 0 / .22); line-height: 1.35; overflow-wrap: anywhere; }
 .fn-label { white-space: pre-wrap; }
 .fn.sel .fn-body, .fn.sel .fn-tile { outline: 1.5px solid var(--accent); }
-.fn-pill .fn-body { border-radius: 999px; padding: 9px 22px; font-weight: var(--weight-medium); background: var(--fill, color-mix(in srgb, var(--nc) 34%, var(--surface-raised))); }
+.fn-pill .fn-body { border-radius: 999px; padding: 9px 22px; font-weight: var(--weight-medium); background: var(--fill, color-mix(in oklab, var(--nc) calc(46% * var(--k, 1)), var(--surface-raised))); }
 .fn-tile.is-diamond { background: transparent; border: 0; box-shadow: none; }
-.fn-tile.is-diamond::before { content: ''; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 42px; height: 42px; transform: translate(-50%, -50%) rotate(45deg); border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 12px; background: var(--fill, color-mix(in srgb, var(--nc) 26%, var(--surface-raised))); box-shadow: 0 1px 2px rgb(0 0 0 / .22); }
+.fn-tile.is-diamond::before { content: ''; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 42px; height: 42px; transform: translate(-50%, -50%) rotate(45deg); border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 12px; background: var(--fill, color-mix(in oklab, var(--nc) calc(36% * var(--k, 1)), var(--surface-raised))); box-shadow: 0 1px 2px rgb(0 0 0 / .22); }
 .fn.sel .fn-tile.is-diamond { outline: 0; } .fn.sel .fn-tile.is-diamond::before { outline: 1.5px solid var(--accent); }
 .fn-tile.is-diamond > svg { position: relative; z-index: 1; width: 26px; height: 26px; }
 .fn-note { width: 100%; height: 100%; max-width: none; }
@@ -123,7 +120,7 @@
 .fn.sized:not(.fn-note) .fn-body { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 100%; }
 .fn-note.sel .fn-body { outline: 1.5px solid var(--accent); }
 .fn-card { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 96px; max-width: 150px; }
-.fn-tile { position: relative; box-sizing: border-box; display: grid; place-items: center; width: 60px; height: 60px; border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 16px; background: var(--fill, color-mix(in srgb, var(--nc) 17%, var(--surface-raised))); box-shadow: 0 1px 2px rgb(0 0 0 / .22); }
+.fn-tile { position: relative; box-sizing: border-box; display: grid; place-items: center; width: 60px; height: 60px; border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 16px; background: var(--fill, color-mix(in oklab, var(--nc) calc(38% * var(--k, 1)), var(--surface-raised))); box-shadow: inset 0 0 0 1.5px var(--stroke, color-mix(in srgb, var(--nc) 55%, transparent)), 0 1px 2px rgb(0 0 0 / .22); }
 .fn-tile > svg { width: 32px; height: 32px; fill: none; stroke: var(--ink, var(--nc)); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .fn-name { color: var(--tx, inherit); max-width: 150px; text-align: center; font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .fn-zoom { position: absolute; right: -8px; bottom: -8px; z-index: 2; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-sunken); color: var(--text-secondary); cursor: pointer; opacity: 0; transition: opacity .12s; }
@@ -140,7 +137,7 @@
 /* tables */
 .en { --nc: var(--nc-teal); position: relative; box-sizing: border-box; width: 224px; border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 10px; background: var(--surface-raised); color: var(--tx, var(--text-primary)); box-shadow: 0 1px 2px rgb(0 0 0 / .22); font-size: 12.5px; color: var(--text-primary); }
 .en.sel { outline: 1.5px solid var(--accent); }
-.en-head { position: relative; padding: 9px 12px; border-radius: 10px 10px 0 0; background: var(--fill, color-mix(in srgb, var(--nc) 30%, var(--surface-raised))); font-weight: var(--weight-semibold); }
+.en-head { position: relative; padding: 9px 12px; border-radius: 10px 10px 0 0; background: var(--fill, color-mix(in oklab, var(--nc) calc(36% * var(--k, 1)), var(--surface-raised))); font-weight: var(--weight-semibold); }
 .en-title-edit, .en-input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 .en-row { position: relative; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; }
 .en-row + .en-row { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-primary) 6%, transparent); }
@@ -169,7 +166,7 @@
 /* style panel */
 .dc { position: relative; }
 .dc-btn.on { background: color-mix(in srgb, var(--text-primary) 9%, transparent); color: var(--text-primary); }
-.dc-style { position: absolute; top: 76px; right: 18px; z-index: 5; display: flex; flex-direction: column; gap: 8px; width: 272px; padding: 12px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-pop); font-size: var(--text-xs); }
+.dc-style { position: absolute; top: 58px; left: 12px; z-index: 5; display: flex; flex-direction: column; gap: 8px; width: 272px; padding: 12px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-pop); font-size: var(--text-xs); }
 .ds-row { display: flex; align-items: center; gap: 8px; } .ds-row > span { width: 44px; flex: none; color: var(--text-secondary); }
 .ds-row input[type='color'] { flex: none; width: 30px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; cursor: pointer; }
 .ds-row select { padding: 3px 4px; border: 0; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--text-primary); font: inherit; font-size: var(--text-xs); }
@@ -427,3 +424,19 @@
 .ep-act:has(.ep-act-warn) .ep-act-sel { margin-left: 0; }
 .er-warn { margin: 0; color: #ff8a00; font-size: 11.5px; line-height: 1.4; }
 
+
+/* the tools float inside the diagram's own box: what is selected, undo and redo, and whether it is saved */
+.dc-tools { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 4; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.dc-tools > * { pointer-events: auto; }
+.dc-grow { flex: 1; pointer-events: none; }
+.dc-pill { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 6px; border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-pop); }
+.dc-pill.dc-crumbs { padding: 3px 12px; }
+.dc-pill.dc-status { padding: 3px 12px; }
+.dc-inspect.dc-pill { flex: 0 1 auto; padding-left: 6px; }
+.dc-inspect.dc-pill .dc-input { width: 220px; max-width: 30vw; background: var(--surface-sunken); }
+.dc-undo.dc-pill { padding: 3px; gap: 2px; }
+
+/* arrow and default line colors, in the toolbar */
+.dc-lines { gap: 8px; padding: 3px 8px; color: var(--text-secondary); font-size: var(--text-xs); }
+.dc-lines input[type='color'], .dc-color input[type='color'] { flex: none; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: none; cursor: pointer; }
+.dc-color { display: inline-flex; flex: none; align-items: center; gap: 6px; }

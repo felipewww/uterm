@@ -259,3 +259,27 @@ describe('domain tables', () => {
     expect(schemas.diagramSave.safeParse({ id, doc: long }).success).toBe(false)
   })
 })
+
+describe('arrow shapes', () => {
+  const id = '00000000-0000-4000-8000-000000000004'
+  const doc = (shape?: string) => ({ nodes: [{ id: 'a', kind: 'step', x: 0, y: 0, label: 'A' }, { id: 'b', kind: 'step', x: 100, y: 0, label: 'B' }], edges: [{ id: 'e', source: 'a', target: 'b', label: '', ...(shape ? { shape } : {}) }] })
+  it('keep the chosen line style, and refuse an unknown one', () => {
+    const s = store(); const m = s.create({ name: 'Flow', folderId: null })
+    expect(schemas.diagramSave.safeParse({ id, doc: doc('curve') }).success).toBe(true)
+    expect(schemas.diagramSave.safeParse({ id, doc: doc('zigzag') }).success).toBe(false)
+    s.save(m.id, doc('round') as never)
+    expect((s.get(m.id)!.doc as { edges: Array<{ shape?: string }> }).edges[0]!.shape).toBe('round')
+  })
+
+  it('keep an arrow color and the diagram line color, and refuse a malformed one', () => {
+    const base = doc()
+    const ok = { ...base, lineColor: '#ff8800', edges: [{ ...base.edges[0]!, color: '#33aaff' }] }
+    expect(schemas.diagramSave.safeParse({ id, doc: ok }).success).toBe(true)
+    expect(schemas.diagramSave.safeParse({ id, doc: { ...base, lineColor: 'orange' } }).success).toBe(false)
+    expect(schemas.diagramSave.safeParse({ id, doc: { ...base, edges: [{ ...base.edges[0]!, color: 'red' }] } }).success).toBe(false)
+    const s = store(); const m = s.create({ name: 'Flow', folderId: null })
+    s.save(m.id, ok as never)
+    const got = s.get(m.id)!.doc as { lineColor?: string; edges: Array<{ color?: string }> }
+    expect(got.lineColor).toBe('#ff8800'); expect(got.edges[0]!.color).toBe('#33aaff')
+  })
+})

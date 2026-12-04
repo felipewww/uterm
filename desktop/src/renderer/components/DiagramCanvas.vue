@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type Ref } from 'vue'
-import { ConnectionMode, MarkerType, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
+import { ConnectionMode, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
-import { CARDINALITIES, cloneSelection, migrateNode, trail, type Column, type DiagramDoc, type DiagramMeta, type NodeStyle } from '@shared/diagrams'
+import { CARDINALITIES, EDGE_SHAPES, cloneSelection, migrateNode, trail, type Column, type DiagramDoc, type DiagramMeta, type EdgeShape, type NodeStyle } from '@shared/diagrams'
 import { diagramClipboard as clip } from '../diagramClipboard'
 import { isPlain } from '../diagramStyle'
 import { COLORS, itemOf, type CatalogItem } from '../diagramCatalog'
@@ -33,7 +33,9 @@ const crumbs = computed(() => trail(props.id, props.all))
 /** Steps of this diagram that have a diagram inside them. A removed step keeps its zoom, which comes back if the removal is undone. */
 const zoomed = computed(() => new Set(props.all.filter((d) => d.parentId === props.id && d.parentNodeId).map((d) => d.parentNodeId as string)))
 
-const marker = { type: MarkerType.ArrowClosed, color: '#8b919c', width: 18, height: 18 }
+/** The color of the arrows that have none of their own (null: the theme's). Each arrow draws its own head, in its color. */
+const lineColor = ref<string | null>(null)
+provide('dc-line-color', lineColor)
 const toNode = (raw: DiagramDoc['nodes'][number]): Box => {
   const n = migrateNode(raw)
   const sized = n.width != null && n.height != null
@@ -43,14 +45,15 @@ const toNode = (raw: DiagramDoc['nodes'][number]): Box => {
     data: { kind: n.kind, label: n.label, color: n.color ?? null, columns: n.columns, style: n.style, width: n.width ?? null, height: n.height ?? null, hasChild: zoomed.value.has(n.id) }
   }
 }
-const toEdge = (e: DiagramDoc['edges'][number]): Edge => ({ id: e.id, source: e.source, target: e.target, label: e.label || undefined, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined, type: 'rel', markerEnd: marker, data: { from: e.from ?? null, to: e.to ?? null } })
+const toEdge = (e: DiagramDoc['edges'][number]): Edge => ({ id: e.id, source: e.source, target: e.target, label: e.label || undefined, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined, type: 'rel', data: { from: e.from ?? null, to: e.to ?? null, shape: e.shape ?? null, color: e.color ?? null } })
 function toDoc(): DiagramDoc {
   return {
     nodes: nodes.value.map((n) => ({ id: n.id, kind: String(n.data.kind), x: Math.round(n.position.x), y: Math.round(n.position.y), label: String(n.data.label ?? ''), color: n.data.color ?? null, ...(n.data.columns ? { columns: n.data.columns as Column[] } : {}), ...(isPlain(n.data.style as NodeStyle | undefined) ? {} : { style: n.data.style as NodeStyle }), ...(n.data.width != null ? { width: Math.round(Number(n.data.width)), height: Math.round(Number(n.data.height)) } : {}) })),
-    edges: edges.value.map((e) => ({ id: e.id, source: e.source, target: e.target, label: typeof e.label === 'string' ? e.label : '', sourceHandle: e.sourceHandle ?? null, targetHandle: e.targetHandle ?? null, from: e.data?.from ?? null, to: e.data?.to ?? null }))
+    edges: edges.value.map((e) => ({ id: e.id, source: e.source, target: e.target, label: typeof e.label === 'string' ? e.label : '', sourceHandle: e.sourceHandle ?? null, targetHandle: e.targetHandle ?? null, from: e.data?.from ?? null, to: e.data?.to ?? null, ...(e.data?.shape ? { shape: e.data.shape as EdgeShape } : {}), ...(e.data?.color ? { color: e.data.color as string } : {}) })),
+    ...(lineColor.value ? { lineColor: lineColor.value } : {})
   }
 }
-function apply(doc: DiagramDoc): void { nodes.value = doc.nodes.map(toNode); edges.value = doc.edges.map(toEdge) }
+function apply(doc: DiagramDoc): void { lineColor.value = doc.lineColor ?? null; nodes.value = doc.nodes.map(toNode); edges.value = doc.edges.map(toEdge) }
 
 // ---- history and saving. One serialised copy per settled change; undo and redo walk the list.
 let history: string[] = []
@@ -68,7 +71,7 @@ function settle(): void {
   if (json !== history[at]) { history = history.slice(0, at + 1); history.push(json); at++; if (history.length > 200) { history.shift(); at-- } }
   void persist(json)
 }
-watch([nodes, edges], () => { clearTimeout(timer); timer = window.setTimeout(settle, 450) }, { deep: true })
+watch([nodes, edges, lineColor], () => { clearTimeout(timer); timer = window.setTimeout(settle, 450) }, { deep: true })
 function step(dir: -1 | 1): void {
   clearTimeout(timer); settle()
   const to = at + dir
@@ -135,8 +138,6 @@ const fieldColor = (v: string | null | undefined, fallback: string) => v ?? fall
 const LINES = [['', 'auto'], ['none', 'none'], ['solid', 'solid'], ['dashed', 'dashed'], ['dotted', 'dotted']] as const
 const selColor = computed(() => (selNode.value ? String(selNode.value.data.color ?? itemOf(String(selNode.value.data.kind)).color) : ''))
 const paint = (id: string) => { if (selNode.value) selNode.value.data = { ...selNode.value.data, color: id } }
-const showPalette = ref(localStorage.getItem('echo-term.diagram-palette') !== '0')
-watch(showPalette, (v) => { try { localStorage.setItem('echo-term.diagram-palette', v ? '1' : '0') } catch { /* storage unavailable */ } })
 const nodeLabel = computed({ get: () => String(selNode.value?.data.label ?? ''), set: (v: string) => { if (selNode.value) selNode.value.data = { ...selNode.value.data, label: v } } })
 const edgeLabel = computed({ get: () => (typeof selEdge.value?.label === 'string' ? selEdge.value.label : ''), set: (v: string) => { if (selEdge.value) selEdge.value.label = v || undefined } })
 function editEdge({ edge }: { edge: { id: string } }): void {
@@ -146,6 +147,11 @@ function editEdge({ edge }: { edge: { id: string } }): void {
 }
 const edgeInput = ref<HTMLInputElement | null>(null)
 const endOf = (side: 'from' | 'to') => String((selEdge.value?.data as { from?: string | null; to?: string | null } | undefined)?.[side] ?? '')
+const arrowColor = () => String((selEdge.value?.data as { color?: string | null } | undefined)?.color ?? '')
+function setArrowColor(v: string | null) { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), color: v } }
+const SHAPE_LABEL: Record<EdgeShape, string> = { step: 'Square', round: 'Rounded', curve: 'Curved', straight: 'Straight' }
+const shapeOf = () => String((selEdge.value?.data as { shape?: string | null } | undefined)?.shape ?? 'step')
+function setShape(v: string) { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), shape: v === 'step' ? null : v } }
 function setEnd(side: 'from' | 'to', v: string) { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), [side]: v || null } }
 const removeSelected = () => { if (selNode.value) removeNodes([selNode.value.id]); else if (selEdge.value) removeEdges([selEdge.value.id]) }
 
@@ -218,21 +224,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <div class="dc" tabindex="-1">
-    <div class="dc-top">
-      <nav class="dc-crumbs" aria-label="Where you are">
-        <template v-for="(c, i) in crumbs" :key="c.id">
-          <span v-if="i" class="dc-sep" aria-hidden="true">›</span>
-          <button v-if="c.id !== id" class="dc-crumb" @click="emit('open', c.id)">{{ c.name }}</button>
-          <strong v-else class="dc-here">{{ c.name }}</strong>
-        </template>
-      </nav>
-      <span class="dc-status" :class="status" role="status" :title="status === 'error' ? failure : undefined">{{ status === 'saving' ? 'Saving…' : status === 'error' ? 'Could not save' : 'Saved' }}</span>
-    </div>
-    <div class="dc-bar">
-      <button class="dc-btn dc-pal-toggle" :aria-pressed="showPalette" :title="showPalette ? 'Hide the elements' : 'Show the elements'" @click="showPalette = !showPalette">
-        <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6 3v10" /></svg>Elements
-      </button>
-      <div class="dc-inspect">
+    <div class="dc-body">
+    <DiagramPalette @add="(i) => add(i)" />
+    <div ref="wrap" class="dc-canvas" @dragover.prevent @drop="onDrop">
+      <p v-if="failed" class="dc-fail">{{ failed }}</p>
+      <div class="dc-tools">
+        <nav v-if="crumbs.length > 1" class="dc-crumbs dc-pill" aria-label="Where you are">
+          <template v-for="(c, i) in crumbs" :key="c.id">
+            <span v-if="i" class="dc-sep" aria-hidden="true">›</span>
+            <button v-if="c.id !== id" class="dc-crumb" @click="emit('open', c.id)">{{ c.name }}</button>
+            <strong v-else class="dc-here">{{ c.name }}</strong>
+          </template>
+        </nav>
+      <div v-if="selNode || selEdge" class="dc-inspect dc-pill">
         <template v-if="selNode">
           <input ref="labelInput" v-model="nodeLabel" class="dc-input" type="text" maxlength="400" placeholder="Name it" aria-label="Name" @keydown.enter="($event.target as HTMLInputElement).blur()">
           <span class="dc-swatches" role="radiogroup" aria-label="Colour">
@@ -245,15 +249,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <input ref="edgeInput" v-model="edgeLabel" class="dc-input" type="text" maxlength="200" placeholder="Label the arrow (yes, no, on error…)" aria-label="Arrow label" @keydown.enter="($event.target as HTMLInputElement).blur()">
           <label class="dc-end">From<select :value="endOf('from')" aria-label="Start of the arrow" @change="setEnd('from', ($event.target as HTMLSelectElement).value)"><option value="">arrow</option><option v-for="c in CARDINALITIES" :key="c" :value="c">{{ c }}</option></select></label>
           <label class="dc-end">To<select :value="endOf('to')" aria-label="End of the arrow" @change="setEnd('to', ($event.target as HTMLSelectElement).value)"><option value="">arrow</option><option v-for="c in CARDINALITIES" :key="c" :value="c">{{ c }}</option></select></label>
+          <label class="dc-end">Line<select :value="shapeOf()" aria-label="Line style" @change="setShape(($event.target as HTMLSelectElement).value)"><option v-for="k in EDGE_SHAPES" :key="k" :value="k">{{ SHAPE_LABEL[k] }}</option></select></label>
+          <span class="dc-color" title="Color of this arrow"><input type="color" aria-label="Arrow color" :value="arrowColor() || lineColor || '#b9bfcb'" @input="setArrowColor(($event.target as HTMLInputElement).value)"><button v-if="arrowColor()" class="ds-auto" @click="setArrowColor(null)">reset</button></span>
           <button class="dc-btn danger" title="Delete the arrow (Delete key)" @click="removeSelected">Delete</button>
         </template>
-        <span v-else class="dc-hint">Pick an element on the left. Double-click to write on it, drag from a dot to connect. The corner button opens a diagram inside it.</span>
       </div>
-      <div class="dc-undo">
+        <span class="dc-grow"></span>
+      <div class="dc-lines dc-pill" title="The color of every arrow that has none of its own">
+        <span>Lines</span>
+        <input type="color" aria-label="Default arrow color" :value="lineColor || '#b9bfcb'" @input="lineColor = ($event.target as HTMLInputElement).value">
+        <button v-if="lineColor" class="ds-auto" @click="lineColor = null">reset</button>
+      </div>
+      <div class="dc-undo dc-pill">
         <button class="dc-btn" title="Undo (Ctrl+Z)" aria-label="Undo" :disabled="at <= 0" @click="step(-1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M6 4 3 7l3 3M3 7h6a4 4 0 0 1 0 8H7" /></svg></button>
         <button class="dc-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" :disabled="at >= history.length - 1" @click="step(1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m10 4 3 3-3 3M13 7H7a4 4 0 0 0 0 8h2" /></svg></button>
       </div>
-    </div>
+        <span class="dc-status dc-pill" :class="status" role="status" :title="status === 'error' ? failure : undefined">{{ status === 'saving' ? 'Saving…' : status === 'error' ? 'Could not save' : 'Saved' }}</span>
+      </div>
     <div v-if="showStyle && selNode" class="dc-style" role="group" aria-label="Style">
       <label class="ds-row"><span>Fill</span><input type="color" :value="fieldColor(selStyle.fill, '#8b919c')" @input="setStyle({ fill: ($event.target as HTMLInputElement).value })"><button v-if="selStyle.fill" class="ds-auto" @click="setStyle({ fill: null })">reset</button><small v-else>auto</small></label>
       <div class="ds-row">
@@ -267,11 +279,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <label class="ds-row"><span>Text</span><input type="color" :value="fieldColor(selStyle.text, '#8b919c')" @input="setStyle({ text: ($event.target as HTMLInputElement).value })"><button v-if="selStyle.text" class="ds-auto" @click="setStyle({ text: null })">reset</button><small v-else>auto</small></label>
       <button class="ds-reset" @click="resetStyle">Back to the colour's own look</button>
     </div>
-    <div class="dc-body">
-    <DiagramPalette v-if="showPalette" @add="(i) => add(i)" />
-    <div ref="wrap" class="dc-canvas" @dragover.prevent @drop="onDrop">
-      <p v-if="failed" class="dc-fail">{{ failed }}</p>
-      <VueFlow v-else :id="FLOW" v-model:nodes="nodes" v-model:edges="edges" :connection-mode="ConnectionMode.Loose" :delete-key-code="['Delete', 'Backspace']" :min-zoom="0.2" :max-zoom="2" :snap-to-grid="true" :snap-grid="[12, 12]" :zoom-on-double-click="false" @connect="onConnect" @edge-double-click="editEdge">
+      <VueFlow v-if="!failed" :id="FLOW" v-model:nodes="nodes" v-model:edges="edges" :connection-mode="ConnectionMode.Loose" :delete-key-code="['Delete', 'Backspace']" :min-zoom="0.2" :max-zoom="2" :snap-to-grid="true" :snap-grid="[12, 12]" :zoom-on-double-click="false" @connect="onConnect" @edge-double-click="editEdge">
         <template #node-flow="p"><FlowNodeView v-bind="p" /></template>
         <template #node-entity="p"><EntityNodeView v-bind="p" /></template>
         <template #edge-rel="p"><FlowEdgeView v-bind="p" /></template>

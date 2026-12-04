@@ -42,7 +42,7 @@ import { galleryIcon } from './diagramIcons'
 import { importedName, importedUrl } from './diagramLibrary'
 
 export const COLORS = [
-  { id: 'gray', label: 'Grey' }, { id: 'blue', label: 'Blue' }, { id: 'teal', label: 'Teal' }, { id: 'green', label: 'Green' },
+  { id: 'gray', label: 'Grey' }, { id: 'sky', label: 'Baby blue' }, { id: 'blue', label: 'Blue' }, { id: 'cyan', label: 'Pool blue' }, { id: 'teal', label: 'Teal' }, { id: 'green', label: 'Green' },
   { id: 'amber', label: 'Amber' }, { id: 'orange', label: 'Orange' }, { id: 'red', label: 'Red' }, { id: 'pink', label: 'Pink' }, { id: 'purple', label: 'Purple' }
 ] as const
 

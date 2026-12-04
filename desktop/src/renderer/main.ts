@@ -5,6 +5,7 @@ import { initTerminalBackground, initTheme } from './design/theme'
 import '@xterm/xterm/css/xterm.css'
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/controls/dist/style.css'
+import '@vue-flow/node-resizer/dist/style.css'
 
 initTheme()
 initTerminalBackground()

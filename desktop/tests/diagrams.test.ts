@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LocalDb, SqliteDiagramStore } from '../src/main/db/sqliteStore'
-import { subtree, trail } from '../src/shared/diagrams'
+import { cloneSelection, migrateNode, subtree, trail } from '../src/shared/diagrams'
+import { schemas } from '../src/shared/ipc'
 
 const store = () => new SqliteDiagramStore(new LocalDb(':memory:'))
 const doc = { nodes: [{ id: 'a', kind: 'step' as const, x: 1, y: 2, label: 'Receive event' }], edges: [] }
@@ -47,5 +48,66 @@ describe('diagram store', () => {
     const d = new LocalDb(':memory:'); const s = new SqliteDiagramStore(d); const m = s.create({ name: 'A', folderId: null })
     d.run('UPDATE diagrams SET doc = ? WHERE id = ?', '{oops', m.id)
     expect(s.get(m.id)?.doc).toEqual({ nodes: [], edges: [] })
+  })
+})
+
+describe('elements', () => {
+  it('old start and end become the terminal element, told apart by colour', () => {
+    expect(migrateNode({ id: 'a', kind: 'start', x: 0, y: 0, label: 'Go' })).toMatchObject({ kind: 'terminal', color: 'green' })
+    expect(migrateNode({ id: 'b', kind: 'end', x: 0, y: 0, label: 'Stop' })).toMatchObject({ kind: 'terminal', color: 'gray' })
+    expect(migrateNode({ id: 'c', kind: 'end', x: 0, y: 0, label: 'Boom', color: 'red' })).toMatchObject({ kind: 'terminal', color: 'red' })
+    expect(migrateNode({ id: 'd', kind: 'aws-ec2', x: 0, y: 0, label: 'EC2' }).kind).toBe('aws-ec2')
+  })
+  it('a saved document keeps colours, columns and the ends of arrows', () => {
+    const s = store(); const d = s.create({ name: 'ER', folderId: null })
+    const doc = {
+      nodes: [{ id: 'a', kind: 'table', x: 1, y: 2, label: 'users', color: 'teal', columns: [{ id: 'c1', name: 'id', type: 'uuid', key: 'pk' as const }] }],
+      edges: [{ id: 'e', source: 'a', target: 'a', label: 'has', sourceHandle: 'c:c1:r', targetHandle: 'top', from: '1', to: '0..N' }]
+    }
+    s.save(d.id, doc)
+    expect(s.get(d.id)?.doc).toEqual(doc)
+    expect(schemas.diagramSave.safeParse({ id: d.id, doc }).success).toBe(true)
+  })
+  it('keeps the look and the size of an element, and only takes real colours', () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const node = { id: 'a', kind: 'note', x: 0, y: 0, label: 'hi', width: 200, height: 100, style: { fill: '#112233', stroke: '#ff00aa', width: 2, line: 'dashed' as const } }
+    expect(schemas.diagramSave.safeParse({ id, doc: { nodes: [node], edges: [] } }).success).toBe(true)
+    expect(schemas.diagramSave.safeParse({ id, doc: { nodes: [{ ...node, style: { fill: 'url(javascript:1)' } }], edges: [] } }).success).toBe(false)
+    expect(schemas.diagramSave.safeParse({ id, doc: { nodes: [{ ...node, width: 99999 }], edges: [] } }).success).toBe(false)
+  })
+  it('rejects ids and cardinalities that are not ours', () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const node = { id: 'a', kind: 'bad kind!', x: 0, y: 0, label: '' }
+    expect(schemas.diagramSave.safeParse({ id, doc: { nodes: [node], edges: [] } }).success).toBe(false)
+    const edge = { id: 'e', source: 'a', target: 'b', label: '', from: '5' }
+    expect(schemas.diagramSave.safeParse({ id, doc: { nodes: [], edges: [edge] } }).success).toBe(false)
+  })
+})
+
+describe('copy and paste', () => {
+  const doc = {
+    nodes: [
+      { id: 'a', kind: 'table', x: 10, y: 20, label: 'users', columns: [{ id: 'c1', name: 'id', type: 'uuid', key: 'pk' as const }] },
+      { id: 'b', kind: 'aws-lambda', x: 100, y: 20, label: 'Lambda', style: { fill: '#112233' } },
+      { id: 'z', kind: 'step', x: 300, y: 300, label: 'left out' }
+    ],
+    edges: [
+      { id: 'e1', source: 'a', target: 'b', label: 'calls', sourceHandle: 'c:c1:r', targetHandle: 'left', from: '1', to: 'N' },
+      { id: 'e2', source: 'b', target: 'z', label: 'outside' }
+    ]
+  }
+  let n = 0
+  const fresh = (p: 'n' | 'e') => `${p}-new${n++}`
+  it('copies the chosen elements and only the arrows between them, with new ids', () => {
+    const c = cloneSelection(doc, new Set(['a', 'b']), fresh, 24, 24)
+    expect(c.nodes.map((x) => [x.id, x.x, x.y])).toEqual([['n-new0', 34, 44], ['n-new1', 124, 44]])
+    expect(c.edges).toHaveLength(1)
+    expect(c.edges[0]).toMatchObject({ source: 'n-new0', target: 'n-new1', label: 'calls', sourceHandle: 'c:c1:r', from: '1', to: 'N' })
+    expect(c.edges[0]!.id).not.toBe('e1')
+  })
+  it('the copy is its own: changing it leaves the original alone', () => {
+    const c = cloneSelection(doc, new Set(['a']), fresh, 0, 0)
+    c.nodes[0]!.columns![0]!.name = 'changed'
+    expect(doc.nodes[0]!.columns![0]!.name).toBe('id')
   })
 })

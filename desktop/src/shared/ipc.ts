@@ -59,8 +59,11 @@ export const schemas = {
   diagramSave: z.object({
     id: Id,
     doc: z.object({
-      nodes: z.array(z.object({ id: z.string().min(1).max(64), kind: z.enum(['start', 'step', 'decision', 'end', 'note']), x: z.number().finite(), y: z.number().finite(), label: z.string().max(400) })).max(2000),
-      edges: z.array(z.object({ id: z.string().min(1).max(64), source: z.string().min(1).max(64), target: z.string().min(1).max(64), label: z.string().max(200), sourceHandle: z.string().max(16).nullable().optional(), targetHandle: z.string().max(16).nullable().optional() })).max(4000)
+      nodes: z.array(z.object({ id: z.string().min(1).max(64), kind: z.string().regex(/^[a-z0-9-]{1,40}$/), x: z.number().finite(), y: z.number().finite(), label: z.string().max(400), color: z.string().regex(/^[a-z0-9-]{1,16}$/).nullable().optional(),
+        style: z.object({ fill: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), stroke: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), ink: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), text: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), width: z.number().min(0).max(12).nullable().optional(), line: z.enum(['none', 'solid', 'dashed', 'dotted']).nullable().optional() }).optional(),
+        width: z.number().min(40).max(4000).nullable().optional(), height: z.number().min(24).max(4000).nullable().optional(),
+        columns: z.array(z.object({ id: z.string().min(1).max(40), name: z.string().max(80), type: z.string().max(40), key: z.enum(['pk', 'fk']).nullable().optional() })).max(200).optional() })).max(2000),
+      edges: z.array(z.object({ id: z.string().min(1).max(64), source: z.string().min(1).max(64), target: z.string().min(1).max(64), label: z.string().max(200), sourceHandle: z.string().max(60).nullable().optional(), targetHandle: z.string().max(60).nullable().optional(), from: z.enum(['1', 'N', '0..1', '0..N']).nullable().optional(), to: z.enum(['1', 'N', '0..1', '0..N']).nullable().optional() })).max(4000)
     })
   }),
   diagramRename: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),

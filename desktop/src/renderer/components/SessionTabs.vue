@@ -26,7 +26,8 @@ const ORDER_KEY = 'echo-term.tab-order.v1'
 const order = ref<string[]>((() => { try { const v = JSON.parse(localStorage.getItem(ORDER_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [] } catch { return [] } })())
 watch(order, (o) => { try { localStorage.setItem(ORDER_KEY, JSON.stringify(o.slice(-60))) } catch { /* storage unavailable */ } }, { deep: true })
 
-const isTab = (s: SessionView) => s.running || store.restoredTabs.includes(s.id)
+// a terminal in a group keeps its tab (shown as closed) until you take it out of the group: groups are yours, they do not come and go with what is running
+const isTab = (s: SessionView) => s.running || store.restoredTabs.includes(s.id) || !!groupOfId(s.id)
 const tabs = computed(() => {
   const natural = store.sessions.filter(isTab).sort((a, b) => (openedAt[a.id] ?? 0) - (openedAt[b.id] ?? 0))
   const open = applyOrder(natural, order.value)
@@ -47,22 +48,28 @@ const gs = reactive<{ groups: TabGroup[]; members: Record<string, string>; hidde
   return { groups: [], members: {}, hidden: {} }
 })())
 watch(gs, (v) => { try { localStorage.setItem(GROUPS_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ } }, { deep: true })
-const groupOfTab = (s: SessionView) => { const g = gs.members[s.id]; return g && gs.groups.some((x) => x.id === g) ? g : null }
-const grouped = computed(() => groupTabs(tabs.value, groupOfTab))
+const groupOfId = (id: string) => { const g = gs.members[id]; return g && gs.groups.some((x) => x.id === g) ? g : null }
+const groupOfTab = (s: SessionView) => groupOfId(s.id)
+// Terminals and diagrams share one strip, so both can be dragged into a group.
+interface Slot { id: string; diagram: boolean }
+const slots = computed<Slot[]>(() => applyOrder<Slot>([...tabs.value.map((s) => ({ id: s.id, diagram: false })), ...store.diagramTabs.map((id) => ({ id, diagram: true }))], order.value))
+const grouped = computed(() => groupTabs(slots.value, (t) => groupOfId(t.id)))
+const sessionOf = (id: string) => store.sessions.find((x) => x.id === id) ?? null
+const needsYou = (g: { tabs: Slot[] }) => g.tabs.some((t) => { const s = sessionOf(t.id); return !!s && ['answer', 'approve', 'error'].includes(flag(s)?.kind ?? '') })
 const groupById = (id: string) => gs.groups.find((g) => g.id === id)!
 // The strip as one flat list (a group's label, then its tabs unless folded), so each cell can animate in and out on its own.
 const cells = computed(() => grouped.value.flatMap((g) => [
-  ...(g.group ? [{ key: `group:${g.group}`, g, s: null as SessionView | null }] : []),
-  ...(!g.group || !gs.hidden[g.group] ? g.tabs.map((s) => ({ key: s.id, g, s: s as SessionView | null })) : [])
-]))
-// forget sessions that no longer exist, and groups nobody is in
-watch(() => store.sessions.map((x) => x.id).join('|'), () => {
-  const ids = new Set(store.sessions.map((x) => x.id))
+  ...(g.group ? [{ key: `group:${g.group}`, g, s: null as SessionView | null, d: null as string | null }] : []),
+  ...(!g.group || !gs.hidden[g.group] ? g.tabs.map((t) => ({ key: t.id, g, s: (t.diagram ? null : sessionOf(t.id)) as SessionView | null, d: t.diagram ? t.id : null })) : [])
+]).concat(gs.groups.filter((x) => !grouped.value.some((g) => g.group === x.id)).map((x) => ({ key: `group:${x.id}`, g: { group: x.id as string | null, tabs: [] as Slot[] }, s: null as SessionView | null, d: null as string | null }))))
+// forget the membership of sessions and diagrams that no longer exist (not while the lists are still loading). A group itself stays until you ungroup it, even with nobody in it.
+watch(() => [...store.sessions.map((x) => x.id), ...store.diagrams.map((x) => x.id)].join('|'), () => {
+  if (!store.sessions.length || !store.diagrams.length) return
+  const ids = new Set([...store.sessions.map((x) => x.id), ...store.diagrams.map((x) => x.id)])
   for (const k of Object.keys(gs.members)) if (!ids.has(k)) delete gs.members[k]
-  const used = new Set(Object.values(gs.members))
-  gs.groups = gs.groups.filter((g) => used.has(g.id))
 })
 // selecting a tab inside a hidden group (from the list, a notification…) shows the group again
+watch(() => store.diagramId, (id) => { const g = id ? gs.members[id] : null; if (g && gs.hidden[g]) gs.hidden[g] = false })
 watch(() => store.selectedId, (id) => { const g = id ? gs.members[id] : null; if (g && gs.hidden[g]) gs.hidden[g] = false })
 function newGroupWith(s: SessionView) {
   const id = crypto.randomUUID()
@@ -108,30 +115,29 @@ const tip = (s: SessionView) => `${s.title}\n${label(s)} · ${s.workingDirectory
 // drag and drop: drop on the left half of a tab to go before it, on the right half to go after it
 const dragId = ref<string | null>(null)
 const drop = ref<{ id: string; after: boolean } | null>(null)
-function onDragStart(e: DragEvent, s: SessionView) {
-  e.dataTransfer?.setData('text/plain', s.id)
+function onDragStart(e: DragEvent, id: string) {
+  e.dataTransfer?.setData('text/plain', id)
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
   // Mark it as dragged only after the browser has taken its drag image: changing the dragged element during dragstart can cancel the drag,
   // and agent tabs re-render constantly (state, speaking, flags) while a terminal's never does.
-  setTimeout(() => { dragId.value = s.id }, 0)
+  setTimeout(() => { dragId.value = id }, 0)
 }
-function onDragOver(e: DragEvent, s: SessionView) {
-  if (!dragId.value || !isTab(s)) return
+function onDragOver(e: DragEvent, id: string, ok = true) {
+  if (!dragId.value || !ok) return
   e.preventDefault() // accept the drop everywhere on a tab (also on itself), so the drag is never refused mid-way
-  if (dragId.value === s.id) { drop.value = null; return }
+  if (dragId.value === id) { drop.value = null; return }
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  drop.value = { id: s.id, after: e.clientX > r.left + r.width / 2 }
+  drop.value = { id, after: e.clientX > r.left + r.width / 2 }
 }
 function onDrop(e: DragEvent) {
   e.preventDefault()
   const d = drop.value; const id = dragId.value
   onDragEnd()
   if (!d || !id) return
-  const current = tabs.value.filter(isTab).map((t) => t.id) // materialise what is on screen, then move
+  const current = slots.value.filter((t) => t.diagram || isTab(sessionOf(t.id)!)).map((t) => t.id) // materialise what is on screen, then move
   order.value = moveTab(current, id, d.id, d.after)
-  const target = tabs.value.find((t) => t.id === d.id)
-  const g = target ? groupOfTab(target) : null // like Chrome: dropping between tabs joins (or leaves) the group of its neighbour
+  const g = groupOfId(d.id) // like Chrome: dropping between tabs joins (or leaves) the group of its neighbour
   if (g) gs.members[id] = g; else delete gs.members[id]
 }
 function onDropOnGroup(e: DragEvent, g: string) { e.preventDefault(); const id = dragId.value; onDragEnd(); if (id) { gs.members[id] = g; gs.hidden[g] = false } }
@@ -193,19 +199,14 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
       <span class="tab-title">Logs · {{ store.logs.length }}</span>
       <button class="tab-close" title="Close all logs" aria-label="Close all logs" @click.stop="closeLogs()"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg></button>
     </div>
-    <div v-for="d in store.diagramTabs" :key="d" class="tab diagram-tab" :class="{ active: store.page === 'diagrams' && store.diagramId === d }" role="tab" :aria-selected="store.page === 'diagrams' && store.diagramId === d" :title="diagramName(d)" tabindex="0" @click="showDiagramTab(d)" @keydown.enter="showDiagramTab(d)" @auxclick.middle.prevent="closeDiagram(d)">
-      <svg aria-hidden="true" viewBox="0 0 16 16" class="diagram-icon"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
-      <span class="tab-title">{{ diagramName(d) }}</span>
-      <button class="tab-close" title="Close this diagram" aria-label="Close this diagram" @click.stop="closeDiagram(d)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg></button>
-    </div>
     <button v-if="more.left || more.right" class="tab-scroll left" title="Scroll the tabs left" aria-label="Scroll the tabs left" :disabled="!more.left" @click="page(-1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg></button>
     <div ref="strip" class="tabs" role="tablist" aria-label="Open terminals" @scroll="measure">
     <TransitionGroup name="tabfx" @after-enter="settled" @after-leave="settled">
-    <template v-for="{ key, g, s } in cells" :key="key">
+    <template v-for="{ key, g, s, d } in cells" :key="key">
     <div
-      v-if="!s && g.group" class="tab-group" :style="{ '--g': colorCss(groupById(g.group).color) }"
-      :class="{ collapsed: gs.hidden[g.group], needs: gs.hidden[g.group] && g.tabs.some((t) => ['answer', 'approve', 'error'].includes(flag(t)?.kind ?? '')) }"
-      role="button" tabindex="0" :aria-expanded="!gs.hidden[g.group]" :title="gs.hidden[g.group] ? `Show ${g.tabs.length} terminals` : 'Click to hide this group · double-click to rename · right-click for options'"
+      v-if="!s && !d && g.group" class="tab-group" :style="{ '--g': colorCss(groupById(g.group).color) }"
+      :class="{ collapsed: gs.hidden[g.group], needs: gs.hidden[g.group] && needsYou(g) }"
+      role="button" tabindex="0" :aria-expanded="!gs.hidden[g.group]" :title="gs.hidden[g.group] ? `Show ${g.tabs.length} tabs` : 'Click to hide this group · double-click to rename · right-click for options'"
       @click="gs.hidden[g.group!] = !gs.hidden[g.group!]" @dblclick.stop="startRename(g.group)" @keydown.enter="gs.hidden[g.group!] = !gs.hidden[g.group!]"
       @contextmenu.prevent.stop="openGroupMenu($event, g.group)" @dragover.prevent @drop="onDropOnGroup($event, g.group!)"
     >
@@ -213,10 +214,21 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
       <template v-else>{{ groupById(g.group).name }}</template>
     </div>
     <div
+      v-else-if="d" class="tab diagram-tab" role="tab" :aria-selected="store.page === 'diagrams' && store.diagramId === d" :data-tab="d" :title="diagramName(d)" tabindex="0"
+      :style="groupOfId(d) ? { '--g': colorCss(groupById(groupOfId(d)!).color) } : undefined"
+      :class="{ grouped: !!groupOfId(d), active: store.page === 'diagrams' && store.diagramId === d, dragging: dragId === d, 'drop-before': drop?.id === d && !drop.after, 'drop-after': drop?.id === d && drop.after }"
+      draggable="true" @dragstart="onDragStart($event, d)" @dragover="onDragOver($event, d)" @dragleave="drop = null" @drop="onDrop" @dragend="onDragEnd"
+      @click="showDiagramTab(d)" @keydown.enter="showDiagramTab(d)" @auxclick.middle.prevent="closeDiagram(d)"
+    >
+      <svg aria-hidden="true" viewBox="0 0 16 16" class="diagram-icon"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
+      <span class="tab-title">{{ diagramName(d) }}</span>
+      <button class="tab-close" title="Close this diagram" aria-label="Close this diagram" @click.stop="closeDiagram(d)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg></button>
+    </div>
+    <div
       v-else-if="s" class="tab" role="tab" :aria-selected="s.id === store.selectedId" :data-tab="s.id" :title="tip(s)" tabindex="0"
       :style="groupOfTab(s) ? { '--g': colorCss(groupById(groupOfTab(s)!).color) } : undefined"
       :class="[s.agentType, 'st-' + s.runtimeState.toLowerCase(), { grouped: !!groupOfTab(s) }, flag(s) ? 'flag-' + flag(s)!.kind : '', { active: s.id === store.selectedId, busy: s.busy, preview: !s.running, attention: s.needsAttention, dragging: dragId === s.id, 'drop-before': drop?.id === s.id && !drop.after, 'drop-after': drop?.id === s.id && drop.after }]"
-      :draggable="isTab(s)" @dragstart="onDragStart($event, s)" @dragover="onDragOver($event, s)" @dragleave="drop = null" @drop="onDrop" @dragend="onDragEnd"
+      :draggable="isTab(s)" @dragstart="onDragStart($event, s.id)" @dragover="onDragOver($event, s.id, isTab(s))" @dragleave="drop = null" @drop="onDrop" @dragend="onDragEnd"
       @click="emit('select', s.id)" @contextmenu.prevent.stop="openTabMenu($event, s)" @auxclick.middle.prevent="close(s)" @keydown.enter="emit('select', s.id)"
     >
       <i class="tab-dot"></i>
@@ -254,7 +266,7 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
         <div class="menu-label">Color</div>
         <div class="menu-swatches"><button v-for="c in COLORS" :key="c.id" class="swatch" :class="{ on: groupById(groupMenu.id).color === c.id }" :style="{ background: c.css }" :aria-label="c.id" @click="groupById(groupMenu!.id).color = c.id"></button></div>
         <div class="menu-sep"></div>
-        <button class="menu-item" role="menuitem" @click="act(() => ungroup(groupMenu!.id))">Ungroup (keeps the terminals)</button>
+        <button class="menu-item" role="menuitem" @click="act(() => ungroup(groupMenu!.id))">Delete group (keeps the tabs)</button>
       </div>
     </Teleport>
   </div>

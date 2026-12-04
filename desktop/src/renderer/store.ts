@@ -222,9 +222,25 @@ export function closeLogs(name?: string): void {
   if (!store.logs.length && store.page === 'logs') store.page = null
 }
 
+// which diagrams were open as tabs is kept between runs (only their ids; the diagrams themselves are in the database)
+const TABS_KEY = 'echo-term.diagram-tabs'
+let tabsRestored = false
+watch(() => [store.diagramTabs.slice(), store.diagramId], ([tabs, current]) => {
+  if (!tabsRestored) return
+  try { localStorage.setItem(TABS_KEY, JSON.stringify({ tabs, current })) } catch { /* ignore */ }
+}, { deep: true })
 export async function refreshDiagrams(): Promise<void> {
   try {
     store.diagrams = await window.echo.diagrams.list() as DiagramMeta[]
+    if (!tabsRestored) {
+      tabsRestored = true
+      try {
+        const r = JSON.parse(localStorage.getItem(TABS_KEY) ?? '{}') as { tabs?: unknown; current?: unknown }
+        const known = new Set(store.diagrams.map((d) => d.id))
+        for (const t of Array.isArray(r.tabs) ? r.tabs : []) if (typeof t === 'string' && known.has(t) && !store.diagramTabs.includes(t)) store.diagramTabs.push(t)
+        if (!store.diagramId) store.diagramId = typeof r.current === 'string' && store.diagramTabs.includes(r.current) ? r.current : store.diagramTabs[0] ?? null
+      } catch { /* nothing to restore */ }
+    }
     // a diagram deleted elsewhere takes its tab with it
     const alive = new Set(store.diagrams.map((d) => d.id))
     for (const id of store.diagramTabs.filter((t) => !alive.has(t))) closeDiagram(id)

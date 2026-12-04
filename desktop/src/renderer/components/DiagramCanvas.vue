@@ -3,14 +3,20 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, ty
 import { ConnectionMode, MarkerType, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
-import { trail, type DiagramDoc, type DiagramMeta, type NodeKind } from '@shared/diagrams'
+import { CARDINALITIES, cloneSelection, migrateNode, trail, type Column, type DiagramDoc, type DiagramMeta, type NodeStyle } from '@shared/diagrams'
+import { diagramClipboard as clip } from '../diagramClipboard'
+import { isPlain } from '../diagramStyle'
+import { CATALOG, COLORS, itemOf, type CatalogItem } from '../diagramCatalog'
+import DiagramPalette from './DiagramPalette.vue'
+import EntityNodeView from './EntityNodeView.vue'
+import FlowEdgeView from './FlowEdgeView.vue'
 import FlowNodeView from './FlowNodeView.vue'
 
 const props = defineProps<{ id: string; all: DiagramMeta[] }>()
 const emit = defineEmits<{ open: [id: string]; changed: [] }>()
 
 const FLOW = `flow-${props.id}`
-const { screenToFlowCoordinate, fitView, addNodes, removeNodes, removeEdges } = useVueFlow(FLOW)
+const { screenToFlowCoordinate, fitView, addNodes, removeNodes, removeEdges, updateNodeInternals } = useVueFlow(FLOW)
 // Vue Flow's own types are too deep for ref() to unwrap, so the refs carry the shape this file uses.
 type Box = Node & { selected?: boolean }
 type Arrow = Edge & { selected?: boolean }
@@ -19,6 +25,7 @@ const edges = ref([]) as Ref<Arrow[]>
 const ready = ref(false)
 const failed = ref('')
 const status = ref<'saved' | 'saving' | 'error'>('saved')
+const failure = ref('')
 const wrap = ref<HTMLElement | null>(null)
 
 const me = computed(() => props.all.find((d) => d.id === props.id) ?? null)
@@ -27,12 +34,20 @@ const crumbs = computed(() => trail(props.id, props.all))
 const zoomed = computed(() => new Set(props.all.filter((d) => d.parentId === props.id && d.parentNodeId).map((d) => d.parentNodeId as string)))
 
 const marker = { type: MarkerType.ArrowClosed, color: '#8b919c', width: 18, height: 18 }
-const toNode = (n: DiagramDoc['nodes'][number]): Box => ({ id: n.id, type: 'flow', position: { x: n.x, y: n.y }, data: { kind: n.kind, label: n.label, hasChild: zoomed.value.has(n.id) } })
-const toEdge = (e: DiagramDoc['edges'][number]): Edge => ({ id: e.id, source: e.source, target: e.target, label: e.label || undefined, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined, type: 'smoothstep', markerEnd: marker })
+const toNode = (raw: DiagramDoc['nodes'][number]): Box => {
+  const n = migrateNode(raw)
+  const sized = n.width != null && n.height != null
+  return {
+    id: n.id, type: itemOf(n.kind).shape === 'entity' ? 'entity' : 'flow', position: { x: n.x, y: n.y },
+    ...(sized ? { style: { width: `${n.width}px`, height: `${n.height}px` } } : {}),
+    data: { kind: n.kind, label: n.label, color: n.color ?? null, columns: n.columns, style: n.style, width: n.width ?? null, height: n.height ?? null, hasChild: zoomed.value.has(n.id) }
+  }
+}
+const toEdge = (e: DiagramDoc['edges'][number]): Edge => ({ id: e.id, source: e.source, target: e.target, label: e.label || undefined, sourceHandle: e.sourceHandle ?? undefined, targetHandle: e.targetHandle ?? undefined, type: 'rel', markerEnd: marker, data: { from: e.from ?? null, to: e.to ?? null } })
 function toDoc(): DiagramDoc {
   return {
-    nodes: nodes.value.map((n) => ({ id: n.id, kind: n.data.kind as NodeKind, x: Math.round(n.position.x), y: Math.round(n.position.y), label: String(n.data.label ?? '') })),
-    edges: edges.value.map((e) => ({ id: e.id, source: e.source, target: e.target, label: typeof e.label === 'string' ? e.label : '', sourceHandle: e.sourceHandle ?? null, targetHandle: e.targetHandle ?? null }))
+    nodes: nodes.value.map((n) => ({ id: n.id, kind: String(n.data.kind), x: Math.round(n.position.x), y: Math.round(n.position.y), label: String(n.data.label ?? ''), color: n.data.color ?? null, ...(n.data.columns ? { columns: n.data.columns as Column[] } : {}), ...(isPlain(n.data.style as NodeStyle | undefined) ? {} : { style: n.data.style as NodeStyle }), ...(n.data.width != null ? { width: Math.round(Number(n.data.width)), height: Math.round(Number(n.data.height)) } : {}) })),
+    edges: edges.value.map((e) => ({ id: e.id, source: e.source, target: e.target, label: typeof e.label === 'string' ? e.label : '', sourceHandle: e.sourceHandle ?? null, targetHandle: e.targetHandle ?? null, from: e.data?.from ?? null, to: e.data?.to ?? null }))
   }
 }
 function apply(doc: DiagramDoc): void { nodes.value = doc.nodes.map(toNode); edges.value = doc.edges.map(toEdge) }
@@ -45,7 +60,7 @@ let timer: number | undefined
 async function persist(json: string): Promise<void> {
   if (json === saved) return
   status.value = 'saving'
-  try { await window.echo.diagrams.save({ id: props.id, doc: JSON.parse(json) }); saved = json; status.value = 'saved' } catch { status.value = 'error' }
+  try { await window.echo.diagrams.save({ id: props.id, doc: JSON.parse(json) }); saved = json; status.value = 'saved' } catch (e) { status.value = 'error'; failure.value = (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '').slice(0, 300) }
 }
 function settle(): void {
   if (!ready.value) return
@@ -78,15 +93,26 @@ watch(zoomed, (z) => { for (const n of nodes.value) n.data = { ...n.data, hasChi
 // ---- editing
 let counter = 0
 const uid = (p: string) => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`
-function add(kind: NodeKind): void {
+function add(item: CatalogItem, at?: { x: number; y: number }): void {
   const r = wrap.value?.getBoundingClientRect()
-  const c = r ? screenToFlowCoordinate({ x: r.left + r.width / 2 + (counter % 5) * 24, y: r.top + r.height / 2 + (counter % 5) * 24 }) : { x: 0, y: 0 }
-  const label = kind === 'start' ? 'Start' : kind === 'end' ? 'End' : ''
-  const node = toNode({ id: uid('n'), kind, x: Math.round(c.x - 70), y: Math.round(c.y - 24), label })
+  const c = at ?? (r ? screenToFlowCoordinate({ x: r.left + r.width / 2 + (counter % 5) * 24, y: r.top + r.height / 2 + (counter % 5) * 24 }) : { x: 0, y: 0 })
+  const columns = item.columns?.map((k) => ({ id: uid('c'), name: k.name, type: k.type, key: k.key ?? null }))
+  const size = item.shape === 'note' ? { width: 200, height: 100 } : {}
+  const node = toNode({ id: uid('n'), kind: item.kind, x: Math.round(c.x - 70), y: Math.round(c.y - 24), label: item.name ?? '', color: item.color, ...(columns ? { columns } : {}), ...size })
   for (const n of nodes.value) n.selected = false
   node.selected = true
   addNodes([node])
-  void nextTick(() => labelInput.value?.focus())
+}
+/** An element dragged from the palette lands where it is dropped. */
+function onDrop(e: DragEvent): void {
+  const raw = e.dataTransfer?.getData('application/x-uterm-element')
+  if (!raw) return
+  e.preventDefault()
+  try {
+    const { kind, label } = JSON.parse(raw) as { kind: string; label: string }
+    const item = CATALOG.flatMap((g) => g.items).find((i) => i.kind === kind && i.label === label)
+    if (item) add(item, screenToFlowCoordinate({ x: e.clientX, y: e.clientY }))
+  } catch { /* not ours */ }
 }
 function onConnect(c: { source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null }): void {
   if (c.source === c.target && c.sourceHandle === c.targetHandle) return
@@ -95,8 +121,33 @@ function onConnect(c: { source: string; target: string; sourceHandle?: string | 
 const selNode = computed(() => nodes.value.find((n) => n.selected) ?? null)
 const selEdge = computed(() => (selNode.value ? null : edges.value.find((e) => e.selected) ?? null))
 const labelInput = ref<HTMLInputElement | null>(null)
+// the look beyond the colour: fill, border, icon and text
+const showStyle = ref(false)
+const selStyle = computed<NodeStyle>(() => (selNode.value?.data.style as NodeStyle | undefined) ?? {})
+function setStyle(patch: Partial<NodeStyle>): void {
+  const n = selNode.value
+  if (!n) return
+  const next = { ...selStyle.value, ...patch } as Record<string, unknown>
+  for (const k of Object.keys(next)) if (next[k] === null || next[k] === undefined || next[k] === '') delete next[k]
+  n.data = { ...n.data, style: next }
+}
+const resetStyle = () => { if (selNode.value) selNode.value.data = { ...selNode.value.data, style: undefined } }
+const fieldColor = (v: string | null | undefined, fallback: string) => v ?? fallback
+const LINES = [['', 'auto'], ['none', 'none'], ['solid', 'solid'], ['dashed', 'dashed'], ['dotted', 'dotted']] as const
+const selColor = computed(() => (selNode.value ? String(selNode.value.data.color ?? itemOf(String(selNode.value.data.kind)).color) : ''))
+const paint = (id: string) => { if (selNode.value) selNode.value.data = { ...selNode.value.data, color: id } }
+const showPalette = ref(localStorage.getItem('echo-term.diagram-palette') !== '0')
+watch(showPalette, (v) => { try { localStorage.setItem('echo-term.diagram-palette', v ? '1' : '0') } catch { /* storage unavailable */ } })
 const nodeLabel = computed({ get: () => String(selNode.value?.data.label ?? ''), set: (v: string) => { if (selNode.value) selNode.value.data = { ...selNode.value.data, label: v } } })
 const edgeLabel = computed({ get: () => (typeof selEdge.value?.label === 'string' ? selEdge.value.label : ''), set: (v: string) => { if (selEdge.value) selEdge.value.label = v || undefined } })
+function editEdge({ edge }: { edge: { id: string } }): void {
+  for (const n of nodes.value) n.selected = false
+  for (const e of edges.value) e.selected = e.id === edge.id
+  void nextTick(() => { edgeInput.value?.focus(); edgeInput.value?.select() })
+}
+const edgeInput = ref<HTMLInputElement | null>(null)
+const endOf = (side: 'from' | 'to') => String((selEdge.value?.data as { from?: string | null; to?: string | null } | undefined)?.[side] ?? '')
+function setEnd(side: 'from' | 'to', v: string) { if (selEdge.value) selEdge.value.data = { ...(selEdge.value.data as object), [side]: v || null } }
 const removeSelected = () => { if (selNode.value) removeNodes([selNode.value.id]); else if (selEdge.value) removeEdges([selEdge.value.id]) }
 
 async function zoomInto(nodeId: string): Promise<void> {
@@ -109,19 +160,65 @@ async function zoomInto(nodeId: string): Promise<void> {
     emit('changed'); emit('open', made.id)
   } catch (e) { failed.value = (e as Error).message }
 }
+provide('diagram-rename', (nodeId: string, text: string) => {
+  const n = nodes.value.find((x) => x.id === nodeId)
+  if (n) n.data = { ...n.data, label: text }
+})
+provide('diagram-size', (nodeId: string, width: number, height: number, x: number, y: number) => {
+  const n = nodes.value.find((v) => v.id === nodeId)
+  if (!n) return
+  n.data = { ...n.data, width, height }
+  n.style = { width: `${width}px`, height: `${height}px` }
+  n.position = { x, y }
+})
+provide('diagram-columns', (nodeId: string, columns: Column[]) => {
+  const n = nodes.value.find((x) => x.id === nodeId)
+  if (!n) return
+  n.data = { ...n.data, columns }
+  // an arrow that was on a column that is gone goes with it
+  const gone = (handle: string | null | undefined) => { const m = /^c:([^:]+):/.exec(handle ?? ''); return !!m && !columns.some((c) => c.id === m[1]) }
+  edges.value = edges.value.filter((e) => !((e.source === nodeId && gone(e.sourceHandle)) || (e.target === nodeId && gone(e.targetHandle))))
+  void nextTick(() => updateNodeInternals([nodeId]))
+})
 provide('diagram-zoom', (nodeId: string) => { void zoomInto(nodeId) })
 
+// ---- copy, cut, paste, duplicate: the selected elements and the arrows between them
+function copy(): boolean {
+  const ids = new Set(nodes.value.filter((n) => n.selected).map((n) => n.id))
+  if (!ids.size) return false
+  clip.doc = toDoc(); clip.ids = ids; clip.from = props.id; clip.pastes = 0
+  return true
+}
+function paste(): void {
+  if (!clip.doc || !clip.ids.size) return
+  clip.pastes++
+  // a copy beside the original would hide it, so each paste into the same diagram steps down and right
+  const offset = (clip.from === props.id ? clip.pastes : clip.pastes - 1) * 24
+  const part = cloneSelection(clip.doc, clip.ids, uid, offset, offset)
+  for (const n of nodes.value) n.selected = false
+  for (const e of edges.value) e.selected = false
+  const fresh = part.nodes.map(toNode)
+  for (const n of fresh) n.selected = true
+  nodes.value = [...nodes.value, ...fresh]
+  edges.value = [...edges.value, ...part.edges.map(toEdge)]
+}
 function onKey(e: KeyboardEvent): void {
   const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || typing) return
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || typing || !ready.value) return
   const k = e.key.toLowerCase()
   if (k === 'z') { e.preventDefault(); step(e.shiftKey ? 1 : -1) } else if (k === 'y') { e.preventDefault(); step(1) }
+  else if (k === 'c') { if (copy()) e.preventDefault() }
+  else if (k === 'x') { if (copy()) { e.preventDefault(); removeNodes([...clip.ids]) } }
+  else if (k === 'v') { if (clip.doc) { e.preventDefault(); paste() } }
+  else if (k === 'd') { if (copy()) { e.preventDefault(); paste() } }
 }
-const KINDS: { kind: NodeKind; label: string }[] = [{ kind: 'start', label: 'Start' }, { kind: 'step', label: 'Step' }, { kind: 'decision', label: 'Decision' }, { kind: 'end', label: 'End' }, { kind: 'note', label: 'Note' }]
+// the page shows one diagram at a time, so the keys can be listened for on the window: focus is often on the canvas, not on this box
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <div class="dc" tabindex="-1" @keydown="onKey">
+  <div class="dc" tabindex="-1">
     <div class="dc-top">
       <nav class="dc-crumbs" aria-label="Where you are">
         <template v-for="(c, i) in crumbs" :key="c.id">
@@ -130,36 +227,60 @@ const KINDS: { kind: NodeKind; label: string }[] = [{ kind: 'start', label: 'Sta
           <strong v-else class="dc-here">{{ c.name }}</strong>
         </template>
       </nav>
-      <span class="dc-status" :class="status" role="status">{{ status === 'saving' ? 'Saving…' : status === 'error' ? 'Could not save' : 'Saved' }}</span>
+      <span class="dc-status" :class="status" role="status" :title="status === 'error' ? failure : undefined">{{ status === 'saving' ? 'Saving…' : status === 'error' ? 'Could not save' : 'Saved' }}</span>
     </div>
     <div class="dc-bar">
-      <div class="dc-add" role="group" aria-label="Add to the diagram">
-        <button v-for="k in KINDS" :key="k.kind" class="dc-btn" :disabled="!ready" @click="add(k.kind)"><span class="dc-glyph" :class="`g-${k.kind}`" aria-hidden="true" />{{ k.label }}</button>
-      </div>
+      <button class="dc-btn dc-pal-toggle" :aria-pressed="showPalette" :title="showPalette ? 'Hide the elements' : 'Show the elements'" @click="showPalette = !showPalette">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M6 3v10" /></svg>Elements
+      </button>
       <div class="dc-inspect">
         <template v-if="selNode">
-          <input ref="labelInput" v-model="nodeLabel" class="dc-input" type="text" maxlength="400" placeholder="Name this box" aria-label="Box text" @keydown.enter="($event.target as HTMLInputElement).blur()">
-          <button class="dc-btn danger" title="Delete the box (Delete key)" @click="removeSelected">Delete</button>
+          <input ref="labelInput" v-model="nodeLabel" class="dc-input" type="text" maxlength="400" placeholder="Name it" aria-label="Name" @keydown.enter="($event.target as HTMLInputElement).blur()">
+          <span class="dc-swatches" role="radiogroup" aria-label="Colour">
+            <button v-for="c in COLORS" :key="c.id" class="dc-swatch" :class="[`c-${c.id}`, { on: selColor === c.id }]" role="radio" :aria-checked="selColor === c.id" :title="c.label" :aria-label="c.label" @click="paint(c.id)" />
+          </span>
+          <button class="dc-btn" :class="{ on: showStyle }" :aria-pressed="showStyle" title="Fill, border, icon and text colours" @click="showStyle = !showStyle"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 2.5c3 3 4.5 5 4.5 7a4.5 4.5 0 0 1-9 0c0-2 1.500-4 4.500-7z" /></svg>Style</button>
+          <button class="dc-btn danger" title="Delete (Delete key)" @click="removeSelected">Delete</button>
         </template>
         <template v-else-if="selEdge">
-          <input v-model="edgeLabel" class="dc-input" type="text" maxlength="200" placeholder="Label the arrow (yes, no, on error…)" aria-label="Arrow label" @keydown.enter="($event.target as HTMLInputElement).blur()">
+          <input ref="edgeInput" v-model="edgeLabel" class="dc-input" type="text" maxlength="200" placeholder="Label the arrow (yes, no, on error…)" aria-label="Arrow label" @keydown.enter="($event.target as HTMLInputElement).blur()">
+          <label class="dc-end">From<select :value="endOf('from')" aria-label="Start of the arrow" @change="setEnd('from', ($event.target as HTMLSelectElement).value)"><option value="">arrow</option><option v-for="c in CARDINALITIES" :key="c" :value="c">{{ c }}</option></select></label>
+          <label class="dc-end">To<select :value="endOf('to')" aria-label="End of the arrow" @change="setEnd('to', ($event.target as HTMLSelectElement).value)"><option value="">arrow</option><option v-for="c in CARDINALITIES" :key="c" :value="c">{{ c }}</option></select></label>
           <button class="dc-btn danger" title="Delete the arrow (Delete key)" @click="removeSelected">Delete</button>
         </template>
-        <span v-else class="dc-hint">Drag from a dot to another box to connect. The corner button on a step opens a diagram inside it.</span>
+        <span v-else class="dc-hint">Pick an element on the left. Double-click to write on it, drag from a dot to connect. The corner button opens a diagram inside it.</span>
       </div>
       <div class="dc-undo">
         <button class="dc-btn" title="Undo (Ctrl+Z)" aria-label="Undo" :disabled="at <= 0" @click="step(-1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M6 4 3 7l3 3M3 7h6a4 4 0 0 1 0 8H7" /></svg></button>
         <button class="dc-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" :disabled="at >= history.length - 1" @click="step(1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m10 4 3 3-3 3M13 7H7a4 4 0 0 0 0 8h2" /></svg></button>
       </div>
     </div>
-    <div ref="wrap" class="dc-canvas">
+    <div v-if="showStyle && selNode" class="dc-style" role="group" aria-label="Style">
+      <label class="ds-row"><span>Fill</span><input type="color" :value="fieldColor(selStyle.fill, '#8b919c')" @input="setStyle({ fill: ($event.target as HTMLInputElement).value })"><button v-if="selStyle.fill" class="ds-auto" @click="setStyle({ fill: null })">reset</button><small v-else>auto</small></label>
+      <div class="ds-row">
+<span>Border</span>
+        <input type="color" aria-label="Border colour" :value="fieldColor(selStyle.stroke, '#8b919c')" @input="setStyle({ stroke: ($event.target as HTMLInputElement).value })">
+        <select aria-label="Border width" :value="selStyle.width ?? ''" @change="setStyle({ width: ($event.target as HTMLSelectElement).value === '' ? null : Number(($event.target as HTMLSelectElement).value) })"><option value="">auto</option><option v-for="w in [1, 2, 3, 4, 6]" :key="w" :value="w">{{ w }}px</option></select>
+        <select aria-label="Border line" :value="selStyle.line ?? ''" @change="setStyle({ line: (($event.target as HTMLSelectElement).value || null) as NodeStyle['line'] })"><option v-for="l in LINES" :key="l[0]" :value="l[0]">{{ l[1] }}</option></select>
+        <button v-if="selStyle.stroke" class="ds-auto" @click="setStyle({ stroke: null })">reset</button>
+      </div>
+      <label class="ds-row"><span>Icon</span><input type="color" :value="fieldColor(selStyle.ink, '#8b919c')" @input="setStyle({ ink: ($event.target as HTMLInputElement).value })"><button v-if="selStyle.ink" class="ds-auto" @click="setStyle({ ink: null })">reset</button><small v-else>auto</small></label>
+      <label class="ds-row"><span>Text</span><input type="color" :value="fieldColor(selStyle.text, '#8b919c')" @input="setStyle({ text: ($event.target as HTMLInputElement).value })"><button v-if="selStyle.text" class="ds-auto" @click="setStyle({ text: null })">reset</button><small v-else>auto</small></label>
+      <button class="ds-reset" @click="resetStyle">Back to the colour's own look</button>
+    </div>
+    <div class="dc-body">
+    <DiagramPalette v-if="showPalette" @add="(i) => add(i)" />
+    <div ref="wrap" class="dc-canvas" @dragover.prevent @drop="onDrop">
       <p v-if="failed" class="dc-fail">{{ failed }}</p>
-      <VueFlow v-else :id="FLOW" v-model:nodes="nodes" v-model:edges="edges" :connection-mode="ConnectionMode.Loose" :delete-key-code="['Delete', 'Backspace']" :min-zoom="0.2" :max-zoom="2" :snap-to-grid="true" :snap-grid="[12, 12]" :zoom-on-double-click="false" @connect="onConnect">
+      <VueFlow v-else :id="FLOW" v-model:nodes="nodes" v-model:edges="edges" :connection-mode="ConnectionMode.Loose" :delete-key-code="['Delete', 'Backspace']" :min-zoom="0.2" :max-zoom="2" :snap-to-grid="true" :snap-grid="[12, 12]" :zoom-on-double-click="false" @connect="onConnect" @edge-double-click="editEdge">
         <template #node-flow="p"><FlowNodeView v-bind="p" /></template>
+        <template #node-entity="p"><EntityNodeView v-bind="p" /></template>
+        <template #edge-rel="p"><FlowEdgeView v-bind="p" /></template>
         <Background :gap="24" :size="1.2" pattern-color="var(--divider)" />
         <Controls :show-interactive="false" position="bottom-right" />
       </VueFlow>
-      <p v-if="ready && !nodes.length" class="dc-empty">An empty diagram. Add a Start or a Step above.</p>
+      <p v-if="ready && !nodes.length" class="dc-empty">An empty diagram. Pick an element on the left.</p>
+    </div>
     </div>
   </div>
 </template>

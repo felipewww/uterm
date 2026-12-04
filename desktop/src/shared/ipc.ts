@@ -38,7 +38,7 @@ export const schemas = {
   id: z.object({ id: Id }),
   listen: z.object({ id: Id, text: z.string().min(1).max(8000), ref: z.string().min(1).max(64) }),
   rename: z.object({ id: Id, title: z.string().min(1).max(160) }),
-  folderCreate: z.object({ name: z.string().min(1).max(80), parentId: Id.nullable().optional() }),
+  folderCreate: z.object({ name: z.string().min(1).max(80), parentId: Id.nullable().optional(), scope: z.enum(['sessions', 'diagrams']).optional() }),
   folderMove: z.object({ id: Id, parentId: Id.nullable() }),
   folderRename: z.object({ id: Id, name: z.string().min(1).max(80) }),
   moveToFolder: z.object({ id: Id, folderId: Id.nullable() }),

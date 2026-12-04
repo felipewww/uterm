@@ -1,5 +1,5 @@
 import { subtree, type DiagramMeta } from '@shared/diagrams'
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import type { AnyAgentEvent } from '@shared/events'
 import { extractVoiceSummary, stripSpeechTags, stripVoiceTags } from '@shared/voiceTag'
 import { DEFAULT_SETTINGS, type AppSettings, type AudioState, type FolderRecord, type ServiceStatus, type SessionView, type VoiceProfile } from '@shared/types'
@@ -32,7 +32,6 @@ export const store = reactive({
   /** diagrams open as tabs, in order; the picker lists and creates them */
   diagramTabs: [] as string[],
   diagrams: [] as DiagramMeta[],
-  diagramPicker: false as false | 'new' | 'open',
   activity: {} as Record<string, ActivityItem[]>,
   currentOp: {} as Record<string, string>,
   settings: { ...DEFAULT_SETTINGS } as AppSettings,
@@ -248,13 +247,14 @@ export async function refreshDiagrams(): Promise<void> {
     for (const id of store.diagramTabs.filter((t) => !alive.has(t))) closeDiagram(id)
   } catch { /* the list stays as it was */ }
 }
-// A diagram or data model wants the room: whichever way it is reached (a tab, the sidebar, the New dialog), coming in from anything else
-// the side panels step aside. They come back from the edge bars, and moving between diagrams does not hide them again.
-watch(() => store.page, (page, before) => { if (page === 'diagrams' && before !== 'diagrams') { store.showSessions = false; store.showActivity = false } })
+/** Diagrams and data models are a module of their own: its own sidebar, its own tabs. The sessions module is everything else. */
+export const inDiagrams = computed(() => store.page === 'diagrams')
+/** The folders of each list: sessions and diagrams keep separate ones. */
+export const sessionFolders = computed(() => store.folders.filter((f) => f.scope !== 'diagrams'))
+export const diagramFolders = computed(() => store.folders.filter((f) => f.scope === 'diagrams'))
 export function openDiagram(id: string): void {
   if (!store.diagramTabs.includes(id)) store.diagramTabs.push(id)
   store.diagramId = id
-  store.diagramPicker = false
   openPage('diagrams')
 }
 /** Going into a zoom, or back up, changes what the tab shows; if that diagram is already open in another tab, that tab is shown instead. */
@@ -268,8 +268,7 @@ export function closeDiagram(id: string): void {
   store.diagramTabs.splice(i, 1)
   if (store.diagramId !== id) return
   const next = store.diagramTabs[i] ?? store.diagramTabs[i - 1] ?? null
-  store.diagramId = next
-  if (!next && store.page === 'diagrams') store.page = null
+  store.diagramId = next // with none left the module stays open, on its empty page
 }
 
 /** Deletes a diagram and the zooms inside it, and closes their tabs. */

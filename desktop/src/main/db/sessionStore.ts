@@ -1,4 +1,4 @@
-import type { AgentType, FolderRecord, SessionRecord } from '@shared/types'
+import type { AgentType, FolderRecord, FolderScope, SessionRecord } from '@shared/types'
 
 export interface NewSession {
   agentType: AgentType
@@ -22,7 +22,7 @@ export interface SessionRepository {
   delete(id: string): Promise<void>
   findByNative(agent: AgentType, nativeId: string): Promise<SessionRecord | null>
   listFolders(): Promise<FolderRecord[]>
-  createFolder(name: string, parentId?: string | null): Promise<FolderRecord>
+  createFolder(name: string, parentId?: string | null, scope?: FolderScope): Promise<FolderRecord>
   renameFolder(id: string, name: string): Promise<void>
   setFolderParent(id: string, parentId: string | null): Promise<void>
   /** Children (folders and sessions) move up to the deleted folder's parent. */

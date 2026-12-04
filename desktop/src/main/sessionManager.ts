@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import type { AgentType, AppSettings, FolderRecord, RuntimeState, SessionRecord, SessionView } from '@shared/types'
+import type { AgentType, AppSettings, FolderRecord, FolderScope, RuntimeState, SessionRecord, SessionView } from '@shared/types'
 import type { AnyAgentEvent, EventDraft } from '@shared/events'
 import type { AgentAdapter, AgentObserver } from './agents/adapter'
 import type { SessionRepository } from './db/sessionStore'
@@ -299,10 +299,10 @@ export class SessionManager {
   folderList(): FolderRecord[] { return [...this.folders.values()] }
   private publishFolders(): void { this.d.onFoldersChanged?.(this.folderList()) }
 
-  async createFolder(name: string, parentId: string | null = null): Promise<FolderRecord | undefined> {
+  async createFolder(name: string, parentId: string | null = null, scope: FolderScope = 'sessions'): Promise<FolderRecord | undefined> {
     const n = name.trim().slice(0, 80)
-    if (!n || (parentId !== null && !this.folders.has(parentId))) return undefined
-    const f = (await this.safely('create the folder', () => this.d.repo.createFolder(n, parentId))) ?? { id: randomUUID(), name: n, parentId, createdAt: Date.now() }
+    if (!n || (parentId !== null && this.folders.get(parentId)?.scope !== scope)) return undefined // a folder lives in the list of its parent
+    const f = (await this.safely('create the folder', () => this.d.repo.createFolder(n, parentId, scope))) ?? { id: randomUUID(), name: n, parentId, createdAt: Date.now(), scope }
     this.folders.set(f.id, f)
     this.publishFolders()
     return f
@@ -329,7 +329,7 @@ export class SessionManager {
   /** parentId null = top level. A folder can't go inside itself or one of its own subfolders. */
   async moveFolder(id: string, parentId: string | null): Promise<boolean> {
     const f = this.folders.get(id)
-    if (!f || (parentId !== null && !this.folders.has(parentId)) || this.isInside(parentId, id)) return false
+    if (!f || (parentId !== null && this.folders.get(parentId)?.scope !== f.scope) || this.isInside(parentId, id)) return false
     if (f.parentId === parentId) return true
     this.folders.set(id, { ...f, parentId })
     this.publishFolders()

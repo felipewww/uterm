@@ -5,7 +5,7 @@ import type { AnyAgentEvent } from '@shared/events'
 import LogsView from './components/LogsView.vue'
 import PersonalTab from './components/PersonalTab.vue'
 import DiagramsView from './components/DiagramsView.vue'
-import DiagramPicker from './components/DiagramPicker.vue'
+import DiagramSidebar from './components/DiagramSidebar.vue'
 import SidePanel from './components/SidePanel.vue'
 import NewSessionDialog from './components/NewSessionDialog.vue'
 import ResizeHandle from './components/ResizeHandle.vue'
@@ -22,13 +22,14 @@ import { playChime } from './chime'
 import { setOutputDevice } from './audioOutput'
 import { chimeFor } from './notify'
 import { isEditableTarget, isSendCombo, matchesShortcut, recordingKeyAction } from './shortcut'
-import { selected, usd, openPage, ingestEvent, layout, markSpoken, notify, refreshDiagrams, resetActivity, refreshStatus, refreshUsage, removeSession, resetSidebar, setNatural, resizeActivity, resizeSidebar, store, upsertSession } from './store'
+import { inDiagrams, selected, usd, openPage, ingestEvent, layout, markSpoken, notify, refreshDiagrams, resetActivity, refreshStatus, refreshUsage, removeSession, resetSidebar, setNatural, resizeActivity, resizeSidebar, store, upsertSession } from './store'
 import { disposeTerminal, focusTerminal, writeTo } from './terminals'
 
 const showNew = ref(false)
 const newKind = ref<'agent' | 'terminal' | 'diagram' | 'model' | undefined>(undefined)
 const newInFolder = ref<string | null>(null) // the sidebar folder whose "+" was clicked
-function openNew(folderId?: string, kind?: 'agent' | 'terminal' | 'diagram' | 'model') { newInFolder.value = folderId ?? null; newKind.value = kind; showNew.value = true }
+const newScope = ref<'sessions' | 'diagrams'>('sessions')
+function openNew(folderId?: string, kind?: 'agent' | 'terminal' | 'diagram' | 'model') { newInFolder.value = folderId ?? null; newKind.value = kind; newScope.value = inDiagrams.value ? 'diagrams' : 'sessions'; showNew.value = true }
 const showSettings = ref(false)
 const settingsPane = ref<string | undefined>(undefined) // which pane the Settings dialog opens on
 const showSessionSettings = ref(false)
@@ -58,6 +59,17 @@ function chimeOnEvent(e: AnyAgentEvent) {
 }
 
 watch(() => store.selectedId, (id) => { if (id) store.page = null })
+
+// Two modules share the window: sessions (terminals and agents) and diagrams (flows and data models), each with its own sidebar and tabs.
+let lastSession: string | null = null
+watch(() => store.selectedId, (id) => { if (id) lastSession = id })
+// Like the tool windows of an IDE: the button of the module on screen hides or shows its sidebar; the other one switches to its module (sidebar shown).
+function goDiagrams() { if (inDiagrams.value) { store.showSessions = !store.showSessions; return } store.showSessions = true; openPage('diagrams') }
+async function goSessions() {
+  if (!inDiagrams.value) { store.showSessions = !store.showSessions; return }
+  store.showSessions = true
+  await select(lastSession && store.sessions.some((s) => s.id === lastSession) ? lastSession : null)
+}
 
 async function select(id: string | null) {
   store.page = null
@@ -180,17 +192,17 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
 <template>
   <div class="app" :style="{ '--sidebar-width': layout.sidebarW + 'px', '--activity-width': layout.activityW + 'px' }">
     <nav class="edgebar left" aria-label="Panels">
-      <button class="tool attach" :class="{ on: store.showSessions }" :aria-pressed="store.showSessions" title="Show or hide the sessions panel" aria-label="Show or hide the sessions panel" @click="store.showSessions = !store.showSessions">
-        <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.75" /><path d="M6.25 3v10" /></svg>
+      <button class="tool mod first" :class="{ on: !inDiagrams, joined: !inDiagrams && store.showSessions }" :aria-pressed="!inDiagrams" title="Sessions and terminals: click again to hide or show the list" aria-label="Sessions and terminals" @click="goSessions">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg>
+      </button>
+      <button class="tool mod" :class="{ on: inDiagrams, joined: inDiagrams && store.showSessions }" :aria-pressed="inDiagrams" title="Diagrams and data models: click again to hide or show the list" aria-label="Diagrams and data models" @click="goDiagrams">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
       </button>
       <span class="edge-sep" aria-hidden="true"></span>
-      <button class="tool" :class="{ on: !store.selectedId && !store.page }" :aria-pressed="!store.selectedId && !store.page" title="Home" aria-label="Home" @click="select(null)">
-        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 7.75 8 3l5.5 4.75M4 6.75V13h8V6.75M6.75 13V9.75h2.5V13" /></svg>
-      </button>
-        <button class="tool" title="New session, terminal, diagram or data model" aria-label="New" @click="openNew()">
+        <button class="tool" :title="inDiagrams ? 'New diagram or data model' : 'New session or terminal'" aria-label="New" @click="openNew()">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
         </button>
-      <button class="tool" :class="{ on: store.page === 'personal' }" :aria-pressed="store.page === 'personal'" title="Personal: your time in uTerm" aria-label="Personal" @click="store.page === 'personal' ? (store.page = null) : openPage('personal')">
+      <button v-if="!inDiagrams" class="tool" :class="{ on: store.page === 'personal' }" :aria-pressed="store.page === 'personal'" title="Personal: your time in uTerm" aria-label="Personal" @click="store.page === 'personal' ? (store.page = null) : openPage('personal')">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 13.5v-4M8 13.5v-11M13 13.5v-7" /></svg>
       </button>
       <span class="edge-spacer"></span>
@@ -208,32 +220,32 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
       </button>
     </nav>
     <template v-if="store.showSessions">
-      <SessionSidebar @select="select" @create="openNew" @settings="(p) => { settingsPane = p; showSettings = true }" @usage="settingsPane = 'usage'; showSettings = true" />
+      <DiagramSidebar v-if="inDiagrams" @create="openNew" @home="store.diagramId = null" />
+      <SessionSidebar v-else @select="select" @home="select(null)" @create="openNew" @settings="(p) => { settingsPane = p; showSettings = true }" @usage="settingsPane = 'usage'; showSettings = true" />
       <ResizeHandle label="Resize sessions panel" @resize="resizeSidebar" @reset="resetSidebar" />
     </template>
     <main class="center">
       <section class="terminal-card">
         <SessionTabs @select="select" @create="openNew()" />
-        <SessionToolbar @settings="showSessionSettings = true" />
+        <SessionToolbar v-if="!inDiagrams" @settings="showSessionSettings = true" />
         <TerminalPane v-show="store.selectedId" />
         <LogsView v-if="store.logs.length" v-show="store.page === 'logs'" />
         <PersonalTab v-if="store.page === 'personal'" />
-        <DiagramsView v-if="store.page === 'diagrams'" />
+        <DiagramsView v-if="inDiagrams" @create="(k) => openNew(undefined, k)" />
         <WelcomePanel v-if="!store.selectedId && !store.page" @create="(k) => openNew(undefined, k)" @select="select" />
       </section>
     </main>
-    <template v-if="store.showActivity">
+    <template v-if="store.showActivity && !inDiagrams">
       <ResizeHandle label="Resize activity panel" @resize="resizeActivity" @reset="resetActivity" />
       <SidePanel />
     </template>
-    <nav class="edgebar right" aria-label="Side panels">
+    <nav v-if="!inDiagrams" class="edgebar right" aria-label="Side panels">
       <button v-for="t in TOOLS" :key="t.id" class="tool" :class="{ on: store.showActivity && store.sideTab === t.id }" :aria-pressed="store.showActivity && store.sideTab === t.id" :disabled="t.id === 'activity' ? isShell : t.id === 'commands' ? !isShell : false" :title="t.label" :aria-label="t.label" @click="toggleTool(t.id)">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path :d="t.icon" /></svg>
       </button>
     </nav>
 
-    <NewSessionDialog v-if="showNew" :kind="newKind" :folder-name="store.folders.find((f) => f.id === newInFolder)?.name" :folder-id="newInFolder" @close="showNew = false" @created="created" />
-    <DiagramPicker v-if="store.diagramPicker" />
+    <NewSessionDialog v-if="showNew" :kind="newKind" :folder-name="store.folders.find((f) => f.id === newInFolder)?.name" :folder-id="newInFolder" :scope="newScope" @close="showNew = false" @created="created" />
     <SettingsDialog v-if="showSettings" :start-pane="settingsPane" @close="showSettings = false; void refreshUsage()" />
     <SettingsDialog v-if="showSessionSettings" :session-id="store.selectedId" @close="showSessionSettings = false" />
 

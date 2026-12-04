@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentType, FolderRecord, SessionRecord } from '@shared/types'
+import type { AgentType, FolderRecord, FolderScope, SessionRecord } from '@shared/types'
 import type { NewSession, SessionRepository } from './sessionStore'
 
 /** In-memory repository: fallback when the local database cannot be opened (terminals keep working) and test double. */
@@ -31,7 +31,7 @@ export class MemorySessionRepo implements SessionRepository {
   async delete(id: string) { this.rows.delete(id) }
   async findByNative(agent: AgentType, n: string) { return [...this.rows.values()].find((r) => r.agentType === agent && r.nativeSessionId === n) ?? null }
   async listFolders() { return [...this.folders.values()] }
-  async createFolder(name: string, parentId: string | null = null) { const f = { id: randomUUID(), name, parentId, createdAt: Date.now() }; this.folders.set(f.id, f); return f }
+  async createFolder(name: string, parentId: string | null = null, scope: FolderScope = 'sessions') { const f: FolderRecord = { id: randomUUID(), name, parentId, createdAt: Date.now(), scope }; this.folders.set(f.id, f); return f }
   async renameFolder(id: string, name: string) { const f = this.folders.get(id); if (f) this.folders.set(id, { ...f, name }) }
   async setFolderParent(id: string, parentId: string | null) { const f = this.folders.get(id); if (f) this.folders.set(id, { ...f, parentId }) }
   async deleteFolder(id: string) {

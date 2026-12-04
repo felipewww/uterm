@@ -3,16 +3,18 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { AGENT_LABELS, CODING_AGENTS, type AgentType } from '@shared/types'
 import type { DiagramMeta } from '@shared/diagrams'
 import { folderPath } from '@shared/minutes'
-import { openDiagram, refreshDiagrams, selected, store, upsertSession } from '../store'
+import { diagramFolders, openDiagram, refreshDiagrams, selected, store, upsertSession } from '../store'
 import AgentIcon from './AgentIcon.vue'
 
 type Kind = 'agent' | 'terminal' | 'diagram' | 'model'
-const props = defineProps<{ folderName?: string; folderId?: string | null; kind?: Kind }>()
+/** `scope` is the module the dialog was opened from: sessions offers agents and terminals, diagrams offers diagrams and data models. */
+const props = defineProps<{ folderName?: string; folderId?: string | null; kind?: Kind; scope?: 'sessions' | 'diagrams' }>()
+const diagramsScope = props.scope === 'diagrams'
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 
 /** What to start: an agent session (Claude Code, Codex or Kiro), a fresh plain terminal, or a diagram. */
 // Opened from a Home card (a kind) the dialog is only that thing; opened from a "+" it lets you pick: session, terminal or diagram.
-const mode = ref<Kind>(props.kind ?? 'agent')
+const mode = ref<Kind>(props.kind ?? (diagramsScope ? 'diagram' : 'agent'))
 const TITLES = { agent: 'New session', terminal: 'New terminal', diagram: 'New diagram', model: 'New data model' } as const
 
 // An agent is usable unless detection has run and did not find it (unknown yet = assume usable).
@@ -40,7 +42,7 @@ const profiles = ref<Array<{ dir: string | null; label: string }>>([])
 const profile = ref<string | null>(null)
 
 const diagramName = ref('')
-const diagramFolder = ref(props.folderId ?? selected()?.folderId ?? store.folders[0]?.id ?? '')
+const diagramFolder = ref(props.folderId ?? diagramFolders.value[0]?.id ?? '')
 const folderLabel = (id: string) => folderPath(id, store.folders).map((x) => x.name).join(' / ')
 onMounted(async () => {
   void refreshDiagrams()
@@ -73,9 +75,6 @@ async function createDiagram() {
     await refreshDiagrams(); openDiagram(m.id); emit('close')
   } catch (e) { error.value = clean(e) } finally { busy.value = false }
 }
-const existing = computed(() => store.diagrams.filter((d) => (d.kind === 'er') === (mode.value === 'model')))
-const openExisting = (id: string) => { openDiagram(id); emit('close') }
-const manageDiagrams = () => { emit('close'); store.diagramPicker = 'open' }
 async function importOne(i: (typeof imports.value)[number]) {
   busy.value = true; error.value = ''
   try {
@@ -94,25 +93,25 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
     <div class="modal new-modal" :class="{ fixed: !kind }" role="dialog" aria-label="New">
     <div class="nm-top">
       <header class="nm-head">
-        <h2>{{ kind ? TITLES[kind] : 'Start something new' }}<small v-if="folderName" class="nm-folder"> in {{ folderName }}</small></h2>
+        <h2>{{ kind ? TITLES[kind] : diagramsScope ? 'New diagram or data model' : 'Start something new' }}<small v-if="folderName" class="nm-folder"> in {{ folderName }}</small></h2>
         <button class="icon-btn" aria-label="Close" @click="emit('close')"><svg class="x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
       </header>
 
       <!-- what to start -->
       <div v-if="!kind" class="nm-mode" role="tablist" aria-label="What to start">
-        <button class="nm-mode-btn k-agent" role="tab" :aria-selected="mode === 'agent'" :class="{ active: mode === 'agent' }" @click="mode = 'agent'">
+        <button v-if="!diagramsScope" class="nm-mode-btn k-agent" role="tab" :aria-selected="mode === 'agent'" :class="{ active: mode === 'agent' }" @click="mode = 'agent'">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3" y="5.25" width="10" height="7.75" rx="2.25" /><path d="M8 5.25V3M1.75 8.25v2.5M14.25 8.25v2.5M6.25 10.75h3.5" /><circle cx="8" cy="2.4" r=".7" /><circle cx="6" cy="8.25" r=".45" /><circle cx="10" cy="8.25" r=".45" /></svg>
           <span>Session</span>
         </button>
-        <button class="nm-mode-btn k-terminal" role="tab" :aria-selected="mode === 'terminal'" :class="{ active: mode === 'terminal' }" @click="mode = 'terminal'">
+        <button v-if="!diagramsScope" class="nm-mode-btn k-terminal" role="tab" :aria-selected="mode === 'terminal'" :class="{ active: mode === 'terminal' }" @click="mode = 'terminal'">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg>
           <span>Terminal</span>
         </button>
-        <button class="nm-mode-btn k-diagram" role="tab" :aria-selected="mode === 'diagram'" :class="{ active: mode === 'diagram' }" @click="mode = 'diagram'">
+        <button v-if="diagramsScope" class="nm-mode-btn k-diagram" role="tab" :aria-selected="mode === 'diagram'" :class="{ active: mode === 'diagram' }" @click="mode = 'diagram'">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
           <span>Diagram</span>
         </button>
-        <button class="nm-mode-btn k-model" role="tab" :aria-selected="mode === 'model'" :class="{ active: mode === 'model' }" @click="mode = 'model'">
+        <button v-if="diagramsScope" class="nm-mode-btn k-model" role="tab" :aria-selected="mode === 'model'" :class="{ active: mode === 'model' }" @click="mode = 'model'">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6.5h12M6.5 6.5V13" /></svg>
           <span>Data model</span>
         </button>
@@ -149,8 +148,8 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
       <template v-else-if="mode === 'diagram' || mode === 'model'">
         <p class="nm-note">{{ mode === 'model' ? 'Model data with tables, columns and relationships (1:1, 1:N, N:M): an entity-relationship model (MER).' : 'Draw a flow for a project. Any step can open a diagram of its own, as deep as you need.' }}</p>
         <label class="nm-field"><span class="nm-label">Name</span><input v-model="diagramName" :placeholder="mode === 'model' ? 'e.g. Orders data model' : 'e.g. Eligibility flow'" @keydown.enter="create" /></label>
-        <label class="nm-field"><span class="nm-label">Project</span>
-          <select v-model="diagramFolder"><option v-for="f in store.folders" :key="f.id" :value="f.id">{{ folderLabel(f.id) }}</option><option value="">No project</option></select>
+        <label class="nm-field"><span class="nm-label">Group</span>
+          <select v-model="diagramFolder"><option v-for="f in diagramFolders" :key="f.id" :value="f.id">{{ folderLabel(f.id) }}</option><option value="">No group</option></select>
         </label>
       </template>
 
@@ -169,15 +168,6 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
         <button class="btn" @click="emit('close')">Cancel</button>
         <button class="btn primary" :disabled="!canCreate" @click="create">{{ mode === 'terminal' ? 'Open terminal' : mode === 'diagram' ? 'Create diagram' : mode === 'model' ? 'Create data model' : 'Start session' }}</button>
       </div>
-
-      <details v-if="(mode === 'diagram' || mode === 'model') && existing.length" class="import">
-        <summary>Open an existing {{ mode === 'model' ? 'data model' : 'diagram' }} ({{ existing.length }})</summary>
-        <div v-for="d in existing" :key="d.id" class="import-row" @click="openExisting(d.id)">
-          <strong>{{ d.name }}</strong>
-          <span class="muted">{{ d.folderId ? folderLabel(d.folderId) : 'No project' }}{{ d.parentId ? ' · zoom' : '' }}</span>
-        </div>
-        <button class="btn ghost" @click="manageDiagrams">Rename, duplicate or delete…</button>
-      </details>
 
       <details v-if="mode === 'agent' && imports.length" class="import">
         <summary>Import an existing conversation ({{ imports.length }})</summary>

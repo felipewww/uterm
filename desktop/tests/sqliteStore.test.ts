@@ -61,4 +61,24 @@ describe('saved commands order', () => {
     await cmds.add('s1', 'four')
     expect((await cmds.list('s1')).at(-1)!.command).toBe('four')
   })
+
+  it('keeps folders of sessions and of diagrams apart, and splits old ones that held diagrams', async () => {
+    const f = join(mkdtempSync(join(tmpdir(), 'sq-')), 'uterm.db')
+    const d1 = new LocalDb(f); const repo = new SqliteSessionRepo(d1)
+    const g = await repo.createFolder('Models', null, 'diagrams')
+    expect((await repo.listFolders()).find((x) => x.id === g.id)?.scope).toBe('diagrams')
+    expect((await repo.createFolder('Work')).scope).toBe('sessions')
+    // an older database: folders without a scope, one of them holding a diagram
+    const old = await repo.createFolder('Project')
+    d1.db.exec(`INSERT INTO diagrams (id, folder_id, name, kind, doc, created_at, updated_at) VALUES ('d1', '${old.id}', 'Flow', 'flow', '{}', 1, 1)`)
+    d1.db.exec('ALTER TABLE session_folders DROP COLUMN scope; PRAGMA user_version = 4')
+    d1.close()
+    const after = new SqliteSessionRepo(new LocalDb(f))
+    const all = await after.listFolders()
+    expect(all.find((x) => x.id === old.id)?.scope).toBe('sessions') // still in the sessions list
+    const copy = all.find((x) => x.scope === 'diagrams' && x.name === 'Project')
+    expect(copy).toBeDefined() // and a copy for the diagram, which moved into it
+    const row = new LocalDb(f).db.prepare('SELECT folder_id FROM diagrams WHERE id = ?').get('d1') as { folder_id: string }
+    expect(row.folder_id).toBe(copy!.id)
+  })
 })

@@ -30,7 +30,7 @@ const c = inject('sbx') as any
         <svg class="sb-folder-ico" aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.25h4l1.5 1.75H14v6.5H2z" /></svg>
         <input v-if="c.editingFolder === n.id" v-model="c.folderText" class="rename sb-folder-input" aria-label="Folder name" @click.stop @dblclick.stop @keydown.enter="c.commitRenameFolder" @keydown.esc.stop="c.editingFolder = null" @blur="c.commitRenameFolder" />
         <span v-else class="sb-folder-name">{{ n.name }}</span>
-        <button class="sb-folder-add" :title="`New session, terminal, diagram or data model in ${n.name}`" :aria-label="`New session, terminal, diagram or data model in ${n.name}`" @click.stop="c.createIn(n.id)" @dblclick.stop>
+        <button class="sb-folder-add" :title="c.addTitle(n.name)" :aria-label="c.addTitle(n.name)" @click.stop="c.createIn(n.id)" @dblclick.stop>
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
         </button>
         <span class="sb-count">{{ n.count }}</span>

@@ -46,7 +46,9 @@ export interface SessionRecord {
 /** The coach is on for a chat when its own choice says so, else when the global setting does. */
 export const coachOnFor = (globalOn: boolean, override: boolean | null | undefined): boolean => override ?? globalOn
 
-export interface FolderRecord { id: string; name: string; parentId: string | null; createdAt: number }
+/** `scope` says which sidebar the folder belongs to: the sessions list, or the diagrams and data models list. */
+export type FolderScope = 'sessions' | 'diagrams'
+export interface FolderRecord { id: string; name: string; parentId: string | null; createdAt: number; scope: FolderScope }
 
 /** Persisted record + runtime-only state (never stored). */
 export interface SessionView extends SessionRecord {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { DEFAULT_SETTINGS, type AgentType, type AppSettings, type FolderRecord, type SessionRecord, type VoiceMode } from '@shared/types'
+import { DEFAULT_SETTINGS, type AgentType, type AppSettings, type FolderRecord, type FolderScope, type SessionRecord, type VoiceMode } from '@shared/types'
 import type { AnyAgentEvent } from '@shared/events'
 import type { UsageRow, UsageSummary } from '@shared/types'
 import type { CoachEntry, CoachHistory } from './coachStore'
@@ -19,7 +19,7 @@ import type { TimeRepo } from '../activity/recorder'
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at INTEGER NOT NULL, last_activity_at INTEGER NOT NULL, folder_id TEXT, config_dir TEXT, english_coach INTEGER, last_cwd TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_sessions_native ON sessions(agent_type, native_session_id) WHERE native_session_id IS NOT NULL;
-CREATE TABLE IF NOT EXISTS session_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, parent_id TEXT, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS session_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, parent_id TEXT, created_at INTEGER NOT NULL, scope TEXT NOT NULL DEFAULT 'sessions');
 CREATE TABLE IF NOT EXISTS agent_events (
   id TEXT PRIMARY KEY, session_id TEXT NOT NULL, event_type TEXT NOT NULL, turn_id TEXT, payload TEXT NOT NULL, occurred_at INTEGER NOT NULL
 );
@@ -76,9 +76,20 @@ export class LocalDb {
     try {
       this.db.exec(SCHEMA)
       if (from < 2) this.estimatePastMinutes()
+      if (from > 0 && from < 5) this.splitDiagramFolders()
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }
+  }
+  /** Diagrams got their own folders: the folders that held diagrams are copied into that list, and the diagrams move to the copies. */
+  private splitDiagramFolders(): void {
+    const cols = this.all('PRAGMA table_info(session_folders)').map((r) => r.name as string)
+    if (!cols.includes('scope')) this.db.exec("ALTER TABLE session_folders ADD COLUMN scope TEXT NOT NULL DEFAULT 'sessions'")
+    for (const r of this.all('SELECT DISTINCT f.id, f.name FROM session_folders f JOIN diagrams d ON d.folder_id = f.id')) {
+      const id = randomUUID()
+      this.db.prepare('INSERT INTO session_folders (id, name, parent_id, created_at, scope) VALUES (?,?,?,?,?)').run(id, r.name as string, null, Date.now(), 'diagrams')
+      this.db.prepare('UPDATE diagrams SET folder_id = ? WHERE folder_id = ?').run(id, r.id as string)
+    }
   }
   private estimatePastMinutes(): void {
     const events = this.all('SELECT session_id, event_type, occurred_at FROM agent_events').map((r) => ({ sessionId: r.session_id as string, type: r.event_type as string, at: Number(r.occurred_at) }))
@@ -141,11 +152,11 @@ export class SqliteSessionRepo implements SessionRepository {
   }
   async findByNative(agent: AgentType, nativeId: string) { const r = this.d.one('SELECT * FROM sessions WHERE agent_type = ? AND native_session_id = ?', agent, nativeId); return r ? sessionOf(r) : null }
   async listFolders(): Promise<FolderRecord[]> {
-    return this.d.all('SELECT * FROM session_folders ORDER BY created_at, name').map((r) => ({ id: r.id as string, name: r.name as string, parentId: (r.parent_id as string) ?? null, createdAt: Number(r.created_at) }))
+    return this.d.all('SELECT * FROM session_folders ORDER BY created_at, name').map((r) => ({ id: r.id as string, name: r.name as string, parentId: (r.parent_id as string) ?? null, createdAt: Number(r.created_at), scope: (r.scope === 'diagrams' ? 'diagrams' : 'sessions') as FolderScope }))
   }
-  async createFolder(name: string, parentId: string | null = null): Promise<FolderRecord> {
-    const f = { id: randomUUID(), name, parentId, createdAt: Date.now() }
-    this.d.run('INSERT INTO session_folders (id, name, parent_id, created_at) VALUES (?,?,?,?)', f.id, name, parentId, f.createdAt)
+  async createFolder(name: string, parentId: string | null = null, scope: FolderScope = 'sessions'): Promise<FolderRecord> {
+    const f: FolderRecord = { id: randomUUID(), name, parentId, createdAt: Date.now(), scope }
+    this.d.run('INSERT INTO session_folders (id, name, parent_id, created_at, scope) VALUES (?,?,?,?,?)', f.id, name, parentId, f.createdAt, scope)
     return f
   }
   async renameFolder(id: string, name: string) { this.d.run('UPDATE session_folders SET name = ? WHERE id = ?', name, id) }

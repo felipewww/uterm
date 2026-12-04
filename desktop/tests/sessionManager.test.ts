@@ -77,6 +77,16 @@ describe('SessionManager', () => {
     expect(t.views.at(-1)!.folderId).toBeNull() // the UI is told
   })
 
+  it('keeps session folders and diagram folders apart', async () => {
+    const t = setup()
+    const sess = (await t.mgr.createFolder('Work'))!
+    const dia = (await t.mgr.createFolder('Models', null, 'diagrams'))!
+    expect(dia.scope).toBe('diagrams'); expect(sess.scope).toBe('sessions')
+    expect(await t.mgr.createFolder('Inside', sess.id, 'diagrams')).toBeUndefined() // a folder lives in the list of its parent
+    expect(await t.mgr.createFolder('Sub', dia.id, 'diagrams')).toBeDefined()
+    expect(await t.mgr.moveFolder(dia.id, sess.id)).toBe(false)
+  })
+
   it('nests folders, blocks cycles, and deleting a folder moves its contents up', async () => {
     const t = setup()
     const a = await t.mgr.create({ agentType: 'claude', title: 'A', workingDirectory: dir() })

@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref } from 'vue'
 import { AGENT_LABELS, type SessionView } from '@shared/types'
 import { parseVoiceId } from '@shared/voices'
-import { notify, selected, store, usd, voiceOf } from '../store'
+import type { DiagramMeta } from '@shared/diagrams'
+import { deleteDiagram, notify, openDiagram, refreshDiagrams, selected, store, usd, voiceOf } from '../store'
 import SidebarNodes from './SidebarNodes.vue'
 import type { SidebarNode } from './sidebarTypes'
 
@@ -33,7 +34,12 @@ const childFolders = (pid: string | null) => store.folders.filter((f) => parentO
 // Running sessions come first (the list is already newest-first, and the sort is stable).
 const liveFirst = (list: SessionView[]) => [...list].sort((a, b) => Number(b.running) - Number(a.running))
 const sessionsIn = (fid: string) => liveFirst(filtered.value.filter((s) => s.folderId === fid))
-const countIn = (fid: string): number => sessionsIn(fid).length + childFolders(fid).reduce((n, c) => n + countIn(c.id), 0)
+// Diagrams sit in their project's folder, after the sessions. The zooms stay inside their diagram. Filtering by text matches their names.
+const diagramNodes = (fid: string | null): SidebarNode[] => store.diagrams
+  .filter((d) => !d.parentId && (fid ? d.folderId === fid : !d.folderId || !folderIds.value.has(d.folderId)))
+  .filter((d) => !filtering.value || d.name.toLowerCase().includes(query.value.trim().toLowerCase()))
+  .map((d): SidebarNode => ({ kind: 'diagram', key: 'd:' + d.id, d, zooms: store.diagrams.filter((z) => z.parentId === d.id).length }))
+const countIn = (fid: string): number => sessionsIn(fid).length + diagramNodes(fid).length + childFolders(fid).reduce((n, c) => n + countIn(c.id), 0)
 /** `id` itself or anything below it. */
 function isInside(candidate: string | null, id: string): boolean {
   for (let c = candidate, guard = 0; c && guard < 1000; guard++) {
@@ -53,7 +59,7 @@ const tree = computed<SidebarNode[]>(() => {
       if (filtering.value && !count) continue // while filtering, hide folders with no match
       const key = 'f:' + f.id
       const isCollapsed = !filtering.value && collapsed[key] !== false
-      const children: SidebarNode[] = isCollapsed ? [] : [...build(f.id), ...sessionsIn(f.id).map((s): SidebarNode => ({ kind: 'session', key: s.id, s }))]
+      const children: SidebarNode[] = isCollapsed ? [] : [...build(f.id), ...sessionsIn(f.id).map((s): SidebarNode => ({ kind: 'session', key: s.id, s })), ...diagramNodes(f.id)]
       if (!isCollapsed && !filtering.value && children.length === 0) children.push({ kind: 'empty', key: 'e:' + f.id, folderId: f.id })
       out.push({ kind: 'folder', key, id: f.id, name: f.name, count, collapsed: isCollapsed, children })
     }
@@ -62,7 +68,7 @@ const tree = computed<SidebarNode[]>(() => {
   return build(null)
 })
 const loose = computed(() => liveFirst(filtered.value.filter((s) => !s.folderId || !folderIds.value.has(s.folderId))))
-const looseNodes = computed<SidebarNode[]>(() => loose.value.map((s): SidebarNode => ({ kind: 'session', key: s.id, s })))
+const looseNodes = computed<SidebarNode[]>(() => [...loose.value.map((s): SidebarNode => ({ kind: 'session', key: s.id, s })), ...diagramNodes(null)])
 const visible = computed(() => {
   const out: SessionView[] = []
   const walk = (ns: SidebarNode[]) => { for (const n of ns) { if (n.kind === 'folder') walk(n.children); else if (n.kind === 'session') out.push(n.s) } }
@@ -127,9 +133,9 @@ function folderOptions(exclude: string | null = null): Array<{ id: string; name:
 
 // drag & drop: sessions and folders onto a folder, or onto Active/Closed/the bottom strip (top level)
 const dragId = ref<string | null>(null)
-const dragKind = ref<'session' | 'folder' | null>(null)
+const dragKind = ref<'session' | 'folder' | 'diagram' | null>(null)
 const dropKey = ref<string | null>(null)
-function onDragStart(e: DragEvent, kind: 'session' | 'folder', id: string) {
+function onDragStart(e: DragEvent, kind: 'session' | 'folder' | 'diagram', id: string) {
   dragId.value = id; dragKind.value = kind
   e.dataTransfer?.setData('text/plain', id)
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
@@ -148,6 +154,7 @@ async function onDrop(e: DragEvent, folderId: string | null) {
   onDragEnd()
   if (!id) return
   if (kind === 'folder') await moveFolder(id, folderId)
+  else if (kind === 'diagram') await moveDiagram(id, folderId)
   else { const s = store.sessions.find((x) => x.id === id); if (s) await moveTo(s, folderId) }
 }
 // STT/TTS chips show what is in use: for TTS the voice of the selected chat (else the default voice), for STT the chosen transcriber.
@@ -232,17 +239,43 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === 'F2' && list[i]) { e.preventDefault(); void startEdit(list[i]) }
 }
 
+// diagrams: right-click menu, rename in place, move by dragging or from the menu
+const dmenu = ref<{ x: number; y: number; d: DiagramMeta; sure: boolean } | null>(null)
+const editingDiagram = ref<string | null>(null)
+const diagramText = ref('')
+const oops = (e: unknown) => notify('error', (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+async function moveDiagram(id: string, folderId: string | null) {
+  try { await window.echo.diagrams.setFolder({ id, folderId }); await refreshDiagrams() } catch (e) { oops(e) }
+}
+function openDiagramMenu(e: MouseEvent, d: DiagramMeta) {
+  menu.value = null; folderMenu.value = null
+  dmenu.value = { x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 330), d, sure: false }
+}
+function startRenameDiagram(d: DiagramMeta) { editingDiagram.value = d.id; diagramText.value = d.name; void nextTick(() => (document.querySelector('.sb-diagram-input') as HTMLInputElement | null)?.select()) }
+async function commitRenameDiagram() {
+  const id = editingDiagram.value; const name = diagramText.value.trim(); editingDiagram.value = null
+  const d = store.diagrams.find((x) => x.id === id)
+  if (!id || !d || !name || name === d.name) return
+  try { await window.echo.diagrams.rename({ id, name }); await refreshDiagrams() } catch (e) { oops(e) }
+}
+async function duplicateDiagram(d: DiagramMeta) {
+  try { const m = await window.echo.diagrams.duplicate({ id: d.id, name: `${d.name} copy`.slice(0, 120) }) as DiagramMeta | null; await refreshDiagrams(); if (m) openDiagram(m.id) } catch (e) { oops(e) }
+}
+async function removeDiagram(d: DiagramMeta) { try { await deleteDiagram(d.id) } catch (e) { oops(e) } }
+const zoomsOf = (d: DiagramMeta) => store.diagrams.filter((z) => z.parentId === d.id).length
+
 // context menu
 function openMenu(e: MouseEvent, s: SessionView) {
   emit('select', s.id)
   folderMenu.value = null
+  dmenu.value = null
   menu.value = { x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 300), s }
 }
 function openFolderMenu(e: MouseEvent, f: { id: string; name: string }) {
-  menu.value = null
+  menu.value = null; dmenu.value = null
   folderMenu.value = { x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 300), id: f.id, name: f.name }
 }
-const closeMenu = () => { menu.value = null; folderMenu.value = null }
+const closeMenu = () => { menu.value = null; folderMenu.value = null; dmenu.value = null }
 // Run the action first: its arguments read the open menu's target (`menu!.s`), which closeMenu() clears.
 async function act(fn: () => unknown) { const done = fn(); closeMenu(); await done }
 async function copyPath(s: SessionView) {
@@ -255,7 +288,7 @@ function onWindowKey(e: KeyboardEvent) { if (e.key === 'Escape') closeMenu() }
 provide('sbx', reactive({
   collapsed, dragId, dropKey, editingFolder, folderText, newFolder, editingId, editText,
   startRenameFolder, commitRenameFolder, commitNewFolder, openFolderMenu, onDragStart, onDragOver, onDragEnd, onDrop,
-  select: (id: string) => emit('select', id), createIn: (folderId: string) => { collapsed['f:' + folderId] = false; emit('create', folderId) }, startEdit, commitEdit, openMenu, close, remove: (s: SessionView) => { store.confirmDelete = s }, ago, shortDir, agentName, tip, statusText, statusTone
+  select: (id: string) => emit('select', id), openDiagram, openDiagramMenu, startRenameDiagram, commitRenameDiagram, editingDiagram, diagramText, diagramOpen: (id: string) => store.page === 'diagrams' && store.diagramId === id, createIn: (folderId: string) => { collapsed['f:' + folderId] = false; emit('create', folderId) }, startEdit, commitEdit, openMenu, close, remove: (s: SessionView) => { store.confirmDelete = s }, ago, shortDir, agentName, tip, statusText, statusTone
 }))
 onMounted(() => { window.addEventListener('click', closeMenu); window.addEventListener('blur', closeMenu); window.addEventListener('keydown', onWindowKey) })
 onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.removeEventListener('blur', closeMenu); window.removeEventListener('keydown', onWindowKey) })
@@ -278,7 +311,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
         <button class="tool-btn" title="New folder" aria-label="New folder" @click="startNewFolder(null)">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.25h4l1.5 1.75H14v6.5H2zM8 8v3M6.5 9.5h3" /></svg>
         </button>
-        <button class="tool-btn" title="New session" aria-label="New session" @click="emit('create')">
+        <button class="tool-btn" title="New session, terminal or diagram" aria-label="New" @click="emit('create')">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
         </button>
       </span>
@@ -295,7 +328,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
     <div class="session-groups" role="listbox" aria-label="Sessions" tabindex="0" @keydown="onKey">
       <div class="sb-list">
         <SidebarNodes :nodes="tree" />
-        <div v-if="loose.length" class="sb-loose" :class="{ spaced: tree.length }"><SidebarNodes :nodes="looseNodes" /></div>
+        <div v-if="looseNodes.length" class="sb-loose" :class="{ spaced: tree.length }"><SidebarNodes :nodes="looseNodes" /></div>
         <div v-if="dragId" class="root-drop" :class="{ 'drop-target': dropKey === 'root-drop' }" @dragover="onDragOver($event, 'root-drop', null)" @dragleave="dropKey = null" @drop="onDrop($event, null)">Drop here for top level</div>
       </div>
 
@@ -347,6 +380,18 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       <button class="menu-item" role="menuitem" @click="act(() => openVscode(menu!.s))">Open in VS Code</button>
       <div class="menu-sep"></div>
       <button class="menu-item danger" role="menuitem" @click="act(() => { store.confirmDelete = menu!.s })">Delete<kbd class="kbd">Del</kbd></button>
+    </div>
+    <div v-if="dmenu" class="menu" role="menu" :style="{ left: dmenu.x + 'px', top: dmenu.y + 'px' }" @click.stop @contextmenu.prevent>
+      <button class="menu-item" role="menuitem" @click="act(() => openDiagram(dmenu!.d.id))">Open</button>
+      <button class="menu-item" role="menuitem" @click="act(() => startRenameDiagram(dmenu!.d))">Rename</button>
+      <button class="menu-item" role="menuitem" @click="act(() => duplicateDiagram(dmenu!.d))">Duplicate<small class="menu-hint">with its zooms</small></button>
+      <div class="menu-sep"></div>
+      <div class="menu-label">Move to folder</div>
+      <button v-for="f in folderOptions()" :key="f.id" class="menu-item" role="menuitem" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveDiagram(dmenu!.d.id, f.id))">{{ f.name }}<span v-if="dmenu.d.folderId === f.id" class="menu-check">✓</span></button>
+      <button v-if="dmenu.d.folderId" class="menu-item" role="menuitem" @click="act(() => moveDiagram(dmenu!.d.id, null))">Remove from folder</button>
+      <div class="menu-sep"></div>
+      <button v-if="!dmenu.sure" class="menu-item danger" role="menuitem" @click="dmenu.sure = true">Delete…</button>
+      <button v-else class="menu-item danger" role="menuitem" @click="act(() => removeDiagram(dmenu!.d))">Click again to delete{{ zoomsOf(dmenu.d) ? ` it and ${zoomsOf(dmenu.d)} ${zoomsOf(dmenu.d) === 1 ? 'zoom' : 'zooms'}` : '' }}</button>
     </div>
     <div v-if="folderMenu" class="menu" role="menu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }" @click.stop @contextmenu.prevent>
       <button class="menu-item" role="menuitem" @click="act(() => startNewFolder(folderMenu!.id))">New subfolder</button>

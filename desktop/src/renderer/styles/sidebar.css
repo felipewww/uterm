@@ -58,3 +58,8 @@
 .sidebar .sb-folder-add:hover { background: var(--accent-soft); color: var(--accent-text); }
 .sidebar .sb-folder-add svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .nm-folder { color: var(--text-tertiary); font-size: var(--text-sm); font-weight: 400; }
+
+/* diagrams in the list: a card like a session's, with the diagram mark where the status dot is */
+.sidebar .sb-card.sb-diagram { grid-template-columns: 14px minmax(0, 1fr); align-items: center; }
+.sidebar .sb-diagram-ico { width: 14px; height: 14px; fill: none; stroke: #9887ef; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-theme='islands-light'] .sidebar .sb-diagram-ico { stroke: #6a4ce2; }

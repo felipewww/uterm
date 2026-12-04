@@ -3,6 +3,8 @@ import App from './App.vue'
 import './styles.css'
 import { initTerminalBackground, initTheme } from './design/theme'
 import '@xterm/xterm/css/xterm.css'
+import '@vue-flow/core/dist/style.css'
+import '@vue-flow/controls/dist/style.css'
 
 initTheme()
 initTerminalBackground()

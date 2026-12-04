@@ -19,6 +19,9 @@ watch([() => selected()?.id, isShell], () => {
 <template>
   <aside class="activity side">
     <div class="side-tabs" role="tablist">
+      <button class="side-hide" title="Hide the side panel" aria-label="Hide the side panel" @click="store.showActivity = false">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m6.5 4 4 4-4 4M3 3.5v9" /></svg>
+      </button>
       <button class="side-tab" role="tab" :aria-selected="store.sideTab === 'activity'" :class="{ active: store.sideTab === 'activity' }" :disabled="isShell" :title="isShell ? 'A plain terminal has no agent activity' : ''" @click="store.sideTab = 'activity'">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 8h2.2l1.6-4.5 3.4 9 1.6-4.5h2.2" /></svg>Activity
       </button>

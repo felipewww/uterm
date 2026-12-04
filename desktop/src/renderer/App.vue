@@ -4,6 +4,8 @@ import { ON_MAC, type SessionView } from '@shared/types'
 import type { AnyAgentEvent } from '@shared/events'
 import LogsView from './components/LogsView.vue'
 import PersonalTab from './components/PersonalTab.vue'
+import DiagramsView from './components/DiagramsView.vue'
+import DiagramPicker from './components/DiagramPicker.vue'
 import SidePanel from './components/SidePanel.vue'
 import NewSessionDialog from './components/NewSessionDialog.vue'
 import ResizeHandle from './components/ResizeHandle.vue'
@@ -19,12 +21,13 @@ import { playChime } from './chime'
 import { setOutputDevice } from './audioOutput'
 import { chimeFor } from './notify'
 import { isEditableTarget, isSendCombo, matchesShortcut, recordingKeyAction } from './shortcut'
-import { ingestEvent, layout, markSpoken, notify, resetActivity, refreshStatus, refreshUsage, removeSession, resetSidebar, setNatural, resizeActivity, resizeSidebar, store, upsertSession } from './store'
+import { ingestEvent, layout, markSpoken, notify, refreshDiagrams, resetActivity, refreshStatus, refreshUsage, removeSession, resetSidebar, setNatural, resizeActivity, resizeSidebar, store, upsertSession } from './store'
 import { disposeTerminal, focusTerminal, writeTo } from './terminals'
 
 const showNew = ref(false)
+const newKind = ref<'agent' | 'terminal' | 'diagram' | undefined>(undefined)
 const newInFolder = ref<string | null>(null) // the sidebar folder whose "+" was clicked
-function openNew(folderId?: string) { newInFolder.value = folderId ?? null; showNew.value = true }
+function openNew(folderId?: string, kind?: 'agent' | 'terminal' | 'diagram') { newInFolder.value = folderId ?? null; newKind.value = kind; showNew.value = true }
 const showSettings = ref(false)
 const settingsPane = ref<string | undefined>(undefined) // which pane the Settings dialog opens on
 const showSessionSettings = ref(false)
@@ -99,6 +102,7 @@ async function restoreTabs() {
 }
 
 onMounted(async () => {
+  void refreshDiagrams()
   // Subscribe first: a failed initial load must never leave the UI deaf to events.
   const ev = window.echo.events
   offs.push(
@@ -162,20 +166,28 @@ async function quit() {
     <ResizeHandle label="Resize sessions panel" @resize="resizeSidebar" @reset="resetSidebar" />
     <main class="center">
       <section class="terminal-card">
-        <SessionTabs @select="select" />
+        <SessionTabs @select="select" @create="openNew()" />
         <SessionToolbar @settings="showSessionSettings = true" />
         <TerminalPane v-show="store.selectedId" />
         <LogsView v-if="store.logs.length" v-show="store.page === 'logs'" />
         <PersonalTab v-if="store.page === 'personal'" />
-        <WelcomePanel v-if="!store.selectedId && !store.page" @create="openNew()" @select="select" />
+        <DiagramsView v-if="store.page === 'diagrams'" />
+        <WelcomePanel v-if="!store.selectedId && !store.page" @create="(k) => openNew(undefined, k)" @select="select" />
       </section>
     </main>
     <template v-if="store.showActivity">
       <ResizeHandle label="Resize activity panel" @resize="resizeActivity" @reset="resetActivity" />
       <SidePanel />
     </template>
+    <aside v-else class="side-rail">
+      <button class="rail-btn" title="Show the side panel" aria-label="Show the side panel" @click="store.showActivity = true">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M9.5 4 5.5 8l4 4M13 3.5v9" /></svg>
+        <span>Activity, Computer, Docker</span>
+      </button>
+    </aside>
 
-    <NewSessionDialog v-if="showNew" :folder-name="store.folders.find((f) => f.id === newInFolder)?.name" @close="showNew = false" @created="created" />
+    <NewSessionDialog v-if="showNew" :kind="newKind" :folder-name="store.folders.find((f) => f.id === newInFolder)?.name" :folder-id="newInFolder" @close="showNew = false" @created="created" />
+    <DiagramPicker v-if="store.diagramPicker" />
     <SettingsDialog v-if="showSettings" :start-pane="settingsPane" @close="showSettings = false; void refreshUsage()" />
     <SettingsDialog v-if="showSessionSettings" :session-id="store.selectedId" @close="showSessionSettings = false" />
 

@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { AGENT_LABELS } from '@shared/types'
-import { newTerminal, store } from '../store'
+import { store } from '../store'
 
-const emit = defineEmits<{ create: []; select: [id: string] }>()
-async function openTerminal() { const id = await newTerminal(); if (id) emit('select', id) }
+const emit = defineEmits<{ create: [kind: 'agent' | 'terminal' | 'diagram']; select: [id: string] }>()
 
 // Block-letter banner (the classic "ANSI Shadow" terminal font), built from glyphs so every row has the same width.
 const FONT: Record<string, string[]> = {
@@ -43,13 +42,17 @@ const shortDir = (p: string) => {
       </div>
 
       <div class="welcome-actions">
-        <button class="start-btn primary" @click="emit('create')">
+        <button class="start-btn primary" @click="emit('create', 'agent')">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
           <span><strong>New session</strong><small>Start Claude Code, Codex or Kiro</small></span>
         </button>
-        <button class="start-btn" title="A plain shell in your home folder" @click="openTerminal">
+        <button class="start-btn" @click="emit('create', 'terminal')">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg>
           <span><strong>New terminal</strong><small>A plain shell, no agent</small></span>
+        </button>
+        <button class="start-btn" @click="emit('create', 'diagram')">
+          <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
+          <span><strong>New diagram</strong><small>A flow you can zoom into</small></span>
         </button>
       </div>
 

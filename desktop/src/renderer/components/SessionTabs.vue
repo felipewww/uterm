@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AGENT_LABELS, type SessionView } from '@shared/types'
-import { closeLogs, newTerminal, openPage, store } from '../store'
+import { closeDiagram, closeLogs, openPage, store } from '../store'
 import { applyOrder, groupTabs, moveTab } from '../tabOrder'
 import AgentIcon from './AgentIcon.vue'
 
@@ -9,7 +9,7 @@ import AgentIcon from './AgentIcon.vue'
  * Every open terminal as a tab along the top, like the files open in VS Code. Tabs appear when an agent starts, in the order
  * they were opened, and go away when it stops. The selected session always has a tab (an italic "preview" tab when it is closed).
  */
-const emit = defineEmits<{ select: [id: string | null] }>()
+const emit = defineEmits<{ select: [id: string | null]; create: [] }>()
 
 const openedAt = reactive<Record<string, number>>({})
 let tick = 0
@@ -83,6 +83,8 @@ function startRename(g: string) { editing.value = g; editText.value = groupById(
 const tabMenu = ref<{ x: number; y: number; s: SessionView } | null>(null)
 const groupMenu = ref<{ x: number; y: number; id: string } | null>(null)
 const closeMenus = () => { tabMenu.value = null; groupMenu.value = null }
+const diagramName = (id: string) => store.diagrams.find((d) => d.id === id)?.name ?? 'Diagram'
+const showDiagramTab = (id: string) => { store.diagramId = id; openPage('diagrams') }
 const at = (e: MouseEvent) => ({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 260) })
 function openTabMenu(e: MouseEvent, s: SessionView) { groupMenu.value = null; tabMenu.value = { ...at(e), s } }
 function openGroupMenu(e: MouseEvent, id: string) { tabMenu.value = null; groupMenu.value = { ...at(e), id } }
@@ -134,7 +136,6 @@ function onDrop(e: DragEvent) {
 }
 function onDropOnGroup(e: DragEvent, g: string) { e.preventDefault(); const id = dragId.value; onDragEnd(); if (id) { gs.members[id] = g; gs.hidden[g] = false } }
 function onDragEnd() { dragId.value = null; drop.value = null }
-async function openTerminal() { const id = await newTerminal(); if (id) emit('select', id) }
 async function close(s: SessionView) {
   const list = tabs.value
   const i = list.findIndex((t) => t.id === s.id)
@@ -192,6 +193,11 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
       <span class="tab-title">Logs · {{ store.logs.length }}</span>
       <button class="tab-close" title="Close all logs" aria-label="Close all logs" @click.stop="closeLogs()"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg></button>
     </div>
+    <div v-for="d in store.diagramTabs" :key="d" class="tab diagram-tab" :class="{ active: store.page === 'diagrams' && store.diagramId === d }" role="tab" :aria-selected="store.page === 'diagrams' && store.diagramId === d" :title="diagramName(d)" tabindex="0" @click="showDiagramTab(d)" @keydown.enter="showDiagramTab(d)" @auxclick.middle.prevent="closeDiagram(d)">
+      <svg aria-hidden="true" viewBox="0 0 16 16" class="diagram-icon"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
+      <span class="tab-title">{{ diagramName(d) }}</span>
+      <button class="tab-close" title="Close this diagram" aria-label="Close this diagram" @click.stop="closeDiagram(d)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg></button>
+    </div>
     <button v-if="more.left || more.right" class="tab-scroll left" title="Scroll the tabs left" aria-label="Scroll the tabs left" :disabled="!more.left" @click="page(-1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg></button>
     <div ref="strip" class="tabs" role="tablist" aria-label="Open terminals" @scroll="measure">
     <TransitionGroup name="tabfx" @after-enter="settled" @after-leave="settled">
@@ -229,8 +235,8 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
     <button v-if="waiting.length" class="tab-alert" :title="`Jump to ${waiting[0]!.title}`" @click="emit('select', waiting[0]!.id)">
       <i></i>{{ waiting.length }} {{ waiting.length === 1 ? 'needs' : 'need' }} you
     </button>
-    <button class="tab-new" title="New terminal (a plain shell, no agent) in this folder" aria-label="New terminal" @click="openTerminal">
-      <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg>
+    <button class="tab-new" title="New session, terminal or diagram" aria-label="New" @click="emit('create')">
+      <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
     </button>
     <Teleport to="body">
       <div v-if="tabMenu" class="menu" role="menu" :style="{ left: tabMenu.x + 'px', top: tabMenu.y + 'px' }" @click.stop @contextmenu.prevent>

@@ -12,13 +12,14 @@ import type { NewSession, SessionRepository } from './sessionStore'
 import type { UsageRecord, UsageRepository } from './usageStore'
 import { estimateMinutes } from '../activity/backfill'
 import { folderPath, type MinuteFlags, type MinuteRow, type SessionInfo } from '@shared/minutes'
+import { EMPTY_DOC, subtree, type DiagramDoc, type DiagramMeta } from '@shared/diagrams'
 import type { TimeRepo } from '../activity/recorder'
 
 /**
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -48,6 +49,11 @@ CREATE TABLE IF NOT EXISTS activity_minutes (
   minute INTEGER NOT NULL, session_id TEXT NOT NULL, user INTEGER NOT NULL, agent INTEGER NOT NULL, estimated INTEGER NOT NULL,
   title TEXT NOT NULL, agent_type TEXT NOT NULL, folder_id TEXT, folder_path TEXT NOT NULL, PRIMARY KEY (minute, session_id)
 );
+CREATE TABLE IF NOT EXISTS diagrams (
+  id TEXT PRIMARY KEY, folder_id TEXT, name TEXT NOT NULL, kind TEXT NOT NULL, parent_id TEXT, parent_node_id TEXT,
+  doc TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_diagrams_parent ON diagrams(parent_id);
 `
 
 type Row = Record<string, unknown>
@@ -145,6 +151,7 @@ export class SqliteSessionRepo implements SessionRepository {
     const parent = (this.d.one('SELECT parent_id FROM session_folders WHERE id = ?', id)?.parent_id as string | null | undefined) ?? null
     this.d.run('UPDATE session_folders SET parent_id = ? WHERE parent_id = ?', parent, id)
     this.d.run('UPDATE sessions SET folder_id = ? WHERE folder_id = ?', parent, id)
+    this.d.run('UPDATE diagrams SET folder_id = ? WHERE folder_id = ?', parent, id)
     this.d.run('DELETE FROM session_folders WHERE id = ?', id)
   }
   async setFolder(sessionId: string, folderId: string | null) { this.d.run('UPDATE sessions SET folder_id = ? WHERE id = ?', folderId, sessionId) }
@@ -242,5 +249,63 @@ export class SqliteTimeStore implements TimeRepo {
       minute: Number(r.minute), sessionId: r.session_id as string, user: !!r.user, agent: !!r.agent, estimated: !!r.estimated,
       title: r.title as string, agentType: r.agent_type as string, folderId: (r.folder_id as string) ?? null, folderPath: JSON.parse(r.folder_path as string)
     }))
+  }
+}
+
+const metaOf = (r: Row): DiagramMeta => ({
+  id: r.id as string, folderId: (r.folder_id as string) ?? null, name: r.name as string, kind: 'flow',
+  parentId: (r.parent_id as string) ?? null, parentNodeId: (r.parent_node_id as string) ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at)
+})
+const META = 'id, folder_id, name, kind, parent_id, parent_node_id, created_at, updated_at'
+
+export class SqliteDiagramStore {
+  constructor(private d: LocalDb) {}
+  list(): DiagramMeta[] { return this.d.all(`SELECT ${META} FROM diagrams ORDER BY created_at, name`).map(metaOf) }
+  private meta(id: string): DiagramMeta | null { const r = this.d.one(`SELECT ${META} FROM diagrams WHERE id = ?`, id); return r ? metaOf(r) : null }
+  get(id: string): { meta: DiagramMeta; doc: DiagramDoc } | null {
+    const r = this.d.one('SELECT * FROM diagrams WHERE id = ?', id)
+    if (!r) return null
+    let doc: DiagramDoc = EMPTY_DOC
+    try { doc = JSON.parse(r.doc as string) as DiagramDoc } catch { /* a damaged document opens empty rather than blocking the diagram */ }
+    return { meta: metaOf(r), doc }
+  }
+  /** A diagram opened from a step belongs to that step's project. A step has at most one. */
+  create(i: { name: string; folderId: string | null; parentId?: string | null; parentNodeId?: string | null }): DiagramMeta {
+    const parent = i.parentId ? this.meta(i.parentId) : null
+    if (i.parentId && !parent) throw new Error('The diagram this step belongs to no longer exists.')
+    if (parent && i.parentNodeId) {
+      const existing = this.d.one('SELECT id FROM diagrams WHERE parent_id = ? AND parent_node_id = ?', parent.id, i.parentNodeId)
+      if (existing) return this.meta(existing.id as string)!
+    }
+    const id = randomUUID(); const now = Date.now()
+    this.d.run('INSERT INTO diagrams (id, folder_id, name, kind, parent_id, parent_node_id, doc, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+      id, parent ? parent.folderId : i.folderId, i.name, 'flow', parent?.id ?? null, parent ? (i.parentNodeId ?? null) : null, JSON.stringify(EMPTY_DOC), now, now)
+    return this.meta(id)!
+  }
+  save(id: string, doc: DiagramDoc): void { this.d.run('UPDATE diagrams SET doc = ?, updated_at = ? WHERE id = ?', JSON.stringify(doc), Date.now(), id) }
+  rename(id: string, name: string): void { this.d.run('UPDATE diagrams SET name = ? WHERE id = ?', name, id) }
+  /** Moves a top-level diagram, and the zooms below it, to another project. */
+  setFolder(id: string, folderId: string | null): void {
+    for (const d of subtree(id, this.list())) this.d.run('UPDATE diagrams SET folder_id = ? WHERE id = ?', folderId, d.id)
+  }
+  /** The diagram and every zoom below it. */
+  remove(id: string): number {
+    const all = subtree(id, this.list())
+    for (const d of all) this.d.run('DELETE FROM diagrams WHERE id = ?', d.id)
+    return all.length
+  }
+  /** A copy of the diagram with its zooms. Step ids are kept, so each copied zoom still points at its own step. */
+  duplicate(id: string, name: string): DiagramMeta | null {
+    const all = this.list(); const src = all.find((d) => d.id === id)
+    if (!src) return null
+    const ids = new Map<string, string>()
+    const now = Date.now()
+    for (const d of subtree(id, all)) {
+      const row = this.d.one('SELECT doc FROM diagrams WHERE id = ?', d.id)
+      const copy = randomUUID(); ids.set(d.id, copy)
+      this.d.run('INSERT INTO diagrams (id, folder_id, name, kind, parent_id, parent_node_id, doc, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        copy, d.folderId, d.id === id ? name : d.name, 'flow', d.id === id ? src.parentId : (d.parentId ? ids.get(d.parentId) ?? null : null), d.parentNodeId, (row?.doc as string) ?? JSON.stringify(EMPTY_DOC), now, now)
+    }
+    return this.meta(ids.get(id)!)
   }
 }

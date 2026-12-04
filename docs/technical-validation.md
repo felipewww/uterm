@@ -158,3 +158,9 @@ Written from the providers' public documentation and covered by unit tests with 
 ## Linux dock (1.1.0)
 - Cause found on Ubuntu GNOME (Wayland): the installed app identified its window as `uterm`, which only the development launcher declared (`StartupWMClass=uterm`), so a pinned icon ran `dev.sh` and failed (`npx: not found`). Now `desktopName` is `uterm-desktop` (installed) and the development run is `uterm-dev`.
 - Verified: window names of the packaged build and of a development run, on Wayland and X11, and the `.desktop` file inside the built `.deb`. **Not tested:** pinning and clicking in the dock after installing, and the new development launcher started from the dock.
+
+## Diagrams (phase 1: flows with zoom)
+
+- Each open diagram is a tab in the centre; they are created from the "New" dialogs (Home cards, "+" buttons) and listed in the sidebar inside their project (drag to move, right-click to rename, duplicate, move or delete). Vue Flow canvas; model in `src/shared/diagrams.ts`, table `diagrams` (schema version 3, document stored as JSON), `SqliteDiagramStore`, IPC `diagrams:*` validated with zod. A diagram opened from a step belongs to that step (one per step) and takes its project; deleting or duplicating a diagram includes the diagrams inside it; deleting a step keeps its zoom, which re-attaches if the deletion is undone.
+- Tested (unit): save/read, one zoom per step, trail, delete with children, duplicate with children, move between projects, damaged document opens empty.
+- Checked in a plain browser page (not Electron) with a fake `window.echo`: render in carbon and light themes, add a box, name it, undo, connect two boxes by dragging, open a zoom and the breadcrumb; the sidebar cards (right-click menu, move by simulated drag and drop, rename in place) and the New dialogs were rendered the same way. **Not tested:** the installed/dev app itself, the real IPC round trip, large diagrams, ER diagrams (phase 2), export, macOS.

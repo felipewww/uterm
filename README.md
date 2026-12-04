@@ -22,6 +22,7 @@ uTerm never answers a permission prompt for you and never puts a chat UI between
 - **Spoken replies:** per-session modes (silent, essential, balanced, conversational). Default voice is the system one (`say` on macOS, `espeak-ng` on Linux); optionally a [Chatterbox](https://github.com/resemble-ai/chatterbox) server by URL, or Google Gemini / OpenAI with your own API key.
 - **Docker:** the right-hand panel lists your containers with CPU, memory and image size, starts, stops and deletes them (one or several, showing the commands first), lets you keep them in groups you name, and follows the logs of up to six side by side in a Logs tab.
 - **Personal:** your time in uTerm: today and this week, a calendar of how strong each day was, your hours through the day and where the time went, by sidebar folder. Recorded on this computer only (times, never what you typed).
+- **Diagrams:** flows per project (start, step, decision, end, note), with any step able to open a diagram of its own, as many levels deep as you want. Duplicate a diagram with everything inside it. Stored in the local database.
 - **Activity feed:** prompts, progress, tool calls, approvals and results, read from hooks and session logs, never from the screen.
 - **English coach** (optional) and a **cloud cost estimate**, both off by default.
 

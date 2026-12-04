@@ -55,6 +55,17 @@ export const schemas = {
   dockerAction: z.object({ id: z.string().regex(/^[0-9a-f]{12,64}$/), action: z.enum(['start', 'stop']) }),
   dockerIds: z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{12,64}$/)).min(1).max(500) }),
   dockerId: z.object({ id: z.string().regex(/^[0-9a-f]{12,64}$/) }),
+  diagramCreate: z.object({ name: z.string().trim().min(1).max(120), folderId: Id.nullable(), parentId: Id.nullable().optional(), parentNodeId: z.string().min(1).max(64).nullable().optional() }),
+  diagramSave: z.object({
+    id: Id,
+    doc: z.object({
+      nodes: z.array(z.object({ id: z.string().min(1).max(64), kind: z.enum(['start', 'step', 'decision', 'end', 'note']), x: z.number().finite(), y: z.number().finite(), label: z.string().max(400) })).max(2000),
+      edges: z.array(z.object({ id: z.string().min(1).max(64), source: z.string().min(1).max(64), target: z.string().min(1).max(64), label: z.string().max(200), sourceHandle: z.string().max(16).nullable().optional(), targetHandle: z.string().max(16).nullable().optional() })).max(4000)
+    })
+  }),
+  diagramRename: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),
+  diagramFolder: z.object({ id: Id, folderId: Id.nullable() }),
+  diagramDuplicate: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),
   timeRange: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }),
   dockerName: z.object({ name: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/) }),
   dockerLogs: z.object({ stream: z.string().uuid(), name: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/), since: z.number().int().positive().optional() }),

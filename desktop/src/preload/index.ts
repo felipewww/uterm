@@ -63,6 +63,11 @@ const api = {
     reorder: (p: unknown) => call('commands:reorder', p),
     remove: (p: unknown) => call('commands:remove', p), run: (p: unknown) => call('commands:run', p)
   },
+  diagrams: {
+    list: () => call('diagrams:list'), get: (p: unknown) => call('diagrams:get', p), create: (p: unknown) => call('diagrams:create', p),
+    save: (p: unknown) => call('diagrams:save', p), rename: (p: unknown) => call('diagrams:rename', p), setFolder: (p: unknown) => call('diagrams:setFolder', p),
+    duplicate: (p: unknown) => call('diagrams:duplicate', p), remove: (p: unknown) => call('diagrams:remove', p)
+  },
   time: { presence: (p: unknown) => call('time:presence', p), range: (p: unknown) => call('time:range', p) },
   system: { sample: (p: unknown) => call('system:sample', p) },
   docker: { list: () => call('docker:list'), stats: () => call('docker:stats'), action: (p: unknown) => call('docker:action', p), details: (p: unknown) => call('docker:details', p), openFolder: (p: unknown) => call('docker:openFolder', p), remove: (p: unknown) => call('docker:remove', p), logs: (p: unknown) => call('docker:logs', p), logsStop: (p: unknown) => call('docker:logsStop', p), logsExternal: (p: unknown) => call('docker:logsExternal', p) },

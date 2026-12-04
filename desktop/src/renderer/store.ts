@@ -1,3 +1,4 @@
+import { subtree, type DiagramMeta } from '@shared/diagrams'
 import { reactive, watch } from 'vue'
 import type { AnyAgentEvent } from '@shared/events'
 import { extractVoiceSummary, stripSpeechTags, stripVoiceTags } from '@shared/voiceTag'
@@ -25,7 +26,13 @@ export const store = reactive({
   /** containers with a panel in the Logs tab (not remembered between runs) */
   logs: [] as string[],
   /** a tab that is not a session, on screen instead of one */
-  page: null as 'logs' | 'personal' | null,
+  page: null as 'logs' | 'personal' | 'diagrams' | null,
+  /** the diagram on screen (one of diagramTabs) */
+  diagramId: null as string | null,
+  /** diagrams open as tabs, in order; the picker lists and creates them */
+  diagramTabs: [] as string[],
+  diagrams: [] as DiagramMeta[],
+  diagramPicker: false as false | 'new' | 'open',
   activity: {} as Record<string, ActivityItem[]>,
   currentOp: {} as Record<string, string>,
   settings: { ...DEFAULT_SETTINGS } as AppSettings,
@@ -205,7 +212,7 @@ export function openLogs(names: string[]): void {
   if (store.logs.length) openPage('logs')
 }
 /** No session is selected on a page, so voice and keys never reach a hidden terminal. */
-export function openPage(page: 'logs' | 'personal'): void {
+export function openPage(page: 'logs' | 'personal' | 'diagrams'): void {
   store.selectedId = null
   void window.echo.sessions.select(null)
   store.page = page
@@ -213,4 +220,41 @@ export function openPage(page: 'logs' | 'personal'): void {
 export function closeLogs(name?: string): void {
   store.logs = name ? store.logs.filter((n) => n !== name) : []
   if (!store.logs.length && store.page === 'logs') store.page = null
+}
+
+export async function refreshDiagrams(): Promise<void> {
+  try {
+    store.diagrams = await window.echo.diagrams.list() as DiagramMeta[]
+    // a diagram deleted elsewhere takes its tab with it
+    const alive = new Set(store.diagrams.map((d) => d.id))
+    for (const id of store.diagramTabs.filter((t) => !alive.has(t))) closeDiagram(id)
+  } catch { /* the list stays as it was */ }
+}
+export function openDiagram(id: string): void {
+  if (!store.diagramTabs.includes(id)) store.diagramTabs.push(id)
+  store.diagramId = id
+  store.diagramPicker = false
+  openPage('diagrams')
+}
+/** Going into a zoom, or back up, changes what the tab shows; if that diagram is already open in another tab, that tab is shown instead. */
+export function showDiagram(from: string, to: string): void {
+  if (!store.diagramTabs.includes(to)) { const i = store.diagramTabs.indexOf(from); if (i >= 0) store.diagramTabs[i] = to; else store.diagramTabs.push(to) }
+  store.diagramId = to
+}
+export function closeDiagram(id: string): void {
+  const i = store.diagramTabs.indexOf(id)
+  if (i < 0) return
+  store.diagramTabs.splice(i, 1)
+  if (store.diagramId !== id) return
+  const next = store.diagramTabs[i] ?? store.diagramTabs[i - 1] ?? null
+  store.diagramId = next
+  if (!next && store.page === 'diagrams') store.page = null
+}
+
+/** Deletes a diagram and the zooms inside it, and closes their tabs. */
+export async function deleteDiagram(id: string): Promise<void> {
+  const gone = subtree(id, store.diagrams).map((d) => d.id)
+  await window.echo.diagrams.remove({ id })
+  for (const g of gone) closeDiagram(g)
+  await refreshDiagrams()
 }

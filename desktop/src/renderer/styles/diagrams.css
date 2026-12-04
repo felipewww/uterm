@@ -1,0 +1,95 @@
+/* Diagrams tab: a list on the left, the canvas on the right. Quiet surfaces, no borders. */
+.dv { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--divider); background: var(--terminal-surface, var(--term-bg)); color: var(--text-primary); }
+.dv-picker { display: flex; flex-direction: column; width: min(460px, calc(100vw - 48px)); height: min(560px, calc(100vh - 64px)); padding: 16px 12px 12px 16px; }
+.dv-list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding-right: 4px; }
+.dv-list-head h2 { margin: 0; font-family: var(--font-mono); font-size: 12px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; color: var(--text-secondary); }
+.dv-new, .dv-go, .dv-quiet, .dv-danger { padding: 3px 10px; border: 0; border-radius: var(--radius-pill); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.dv-new, .dv-quiet { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-secondary); }
+.dv-new:hover, .dv-quiet:hover { color: var(--text-primary); }
+.dv-go { background: var(--accent); color: var(--text-on-accent); } .dv-go:disabled { opacity: .45; cursor: default; }
+.dv-danger { background: var(--danger-solid); color: var(--text-on-danger); }
+.dv-form { display: flex; flex-direction: column; gap: 6px; margin: 0 4px 10px 0; padding: 10px; border-radius: var(--radius-lg); background: var(--surface-island); }
+.dv-form input, .dv-form select, .dv-rename, .dc-input { min-width: 0; padding: 5px 8px; border: 0; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--text-primary); font: inherit; font-size: var(--text-sm); }
+.dv-form input:focus-visible, .dv-form select:focus-visible, .dv-rename:focus-visible, .dc-input:focus-visible { outline: 1px solid var(--accent-outline); }
+.dv-form-row { display: flex; justify-content: flex-end; gap: 6px; }
+.dv-error { margin: 0 4px 8px 0; color: var(--danger); font-size: var(--text-xs); }
+.dv-scroll { flex: 1; min-height: 0; overflow: auto; padding-right: 4px; }
+.dv-none, .dv-blank { margin: 0; color: var(--text-tertiary); font-size: var(--text-sm); line-height: 1.5; }
+.dv-group + .dv-group { margin-top: 14px; }
+.dv-group h3 { margin: 0 0 4px; padding: 0 6px; color: var(--text-tertiary); font-family: var(--font-mono); font-size: 10.5px; font-weight: 400; letter-spacing: .1em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-row { display: flex; align-items: center; gap: 4px; padding-left: calc(var(--depth, 0) * 14px); border-radius: var(--radius-md); }
+.dv-row:hover { background: var(--surface-hover); }
+.dv-row.on { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
+.dv-name { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding: 5px 6px; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.dv-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-name small { flex: none; color: var(--text-tertiary); font-size: 10.5px; }
+.dv-zoom-icon { flex: none; width: 12px; height: 12px; fill: none; stroke: var(--text-tertiary); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dv-row.sub .dv-name { color: var(--text-secondary); }
+.dv-acts { display: none; flex: none; gap: 2px; padding-right: 4px; }
+.dv-row:hover .dv-acts, .dv-row:focus-within .dv-acts { display: flex; }
+.dv-acts button, .dc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.dv-acts button { width: 22px; height: 22px; padding: 0; }
+.dv-acts button:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); color: var(--text-primary); }
+.dv-acts svg, .dc-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dv-confirm { display: flex; flex: none; gap: 4px; padding-right: 4px; }
+.dv-rename { flex: 1; margin: 2px 4px 2px 0; }
+.dv-main { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
+.dv-blank { margin: auto; }
+
+.dc { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; outline: none; }
+.dc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px 0; }
+.dc-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--text-sm); }
+.dc-crumb { padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; } .dc-crumb:hover { color: var(--text-primary); text-decoration: underline; }
+.dc-sep { color: var(--text-tertiary); } .dc-here { overflow: hidden; font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.dc-status { flex: none; color: var(--text-tertiary); font-size: var(--text-xs); } .dc-status.error { color: var(--danger); }
+.dc-bar { display: flex; align-items: center; gap: 14px; padding: 8px 14px 10px; }
+.dc-add, .dc-undo { display: flex; flex: none; gap: 2px; }
+.dc-btn { padding: 4px 9px; font-size: var(--text-xs); }
+.dc-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text-primary) 9%, transparent); color: var(--text-primary); }
+.dc-btn:disabled { opacity: .4; cursor: default; }
+.dc-btn.danger:hover:not(:disabled) { color: var(--danger); }
+.dc-inspect { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.dc-inspect .dc-input { flex: 1; max-width: 360px; }
+.dc-hint { overflow: hidden; color: var(--text-tertiary); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.dc-glyph { width: 11px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px; }
+.dc-glyph.g-start, .dc-glyph.g-end { border-radius: 6px; width: 13px; height: 9px; }
+.dc-glyph.g-end { background: currentColor; }
+.dc-glyph.g-decision { transform: rotate(45deg) scale(.82); border-radius: 2px; }
+.dc-glyph.g-note { border-style: dashed; }
+.dc-canvas { position: relative; flex: 1; min-height: 0; margin: 0 8px 8px; overflow: hidden; border-radius: var(--radius-xl); background: var(--surface-island); }
+.dc-fail, .dc-empty { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; margin: 0; color: var(--text-tertiary); font-size: var(--text-sm); pointer-events: none; }
+.dc-fail { color: var(--danger); }
+
+/* the Vue Flow canvas, on this app's colours */
+.dc-canvas .vue-flow { --vf-handle: var(--text-tertiary); background: transparent; }
+.dc-canvas .vue-flow__edge-path { stroke: #8b919c; stroke-width: 1.5; }
+.dc-canvas .vue-flow__edge.selected .vue-flow__edge-path { stroke: var(--accent); stroke-width: 2; }
+.dc-canvas .vue-flow__connection-path { stroke: var(--accent); stroke-width: 1.5; }
+.dc-canvas .vue-flow__edge-text { fill: var(--text-secondary); font-size: 11px; }
+.dc-canvas .vue-flow__edge-textbg { fill: var(--surface-island); }
+.dc-canvas .vue-flow__controls { overflow: hidden; border-radius: var(--radius-md); box-shadow: none; background: var(--surface-sunken); }
+.dc-canvas .vue-flow__controls-button { border: 0; background: transparent; fill: var(--text-secondary); }
+.dc-canvas .vue-flow__controls-button:hover { background: var(--surface-hover); }
+
+.fn { position: relative; min-width: 120px; max-width: 240px; font-size: var(--text-sm); color: var(--text-primary); }
+.fn-body { padding: 12px 18px; border-radius: 10px; text-align: center; background: var(--surface-raised); box-shadow: 0 1px 2px rgb(0 0 0 / .22); line-height: 1.35; overflow-wrap: anywhere; }
+.fn-label { white-space: pre-wrap; }
+.fn.sel .fn-body { outline: 1.5px solid var(--accent); }
+.fn-start .fn-body, .fn-end .fn-body { border-radius: 999px; padding: 9px 22px; font-weight: var(--weight-medium); }
+.fn-start .fn-body { background: var(--success-soft); }
+.fn-end .fn-body { background: color-mix(in srgb, var(--text-primary) 14%, var(--surface-raised)); }
+.fn-decision { min-width: 150px; }
+.fn-decision .fn-body { padding: 16px 30px; background: var(--warning-soft); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); box-shadow: none; outline: 0; }
+.fn-decision.sel .fn-body { background: color-mix(in srgb, var(--warning-soft) 70%, var(--accent)); }
+.fn-note .fn-body { background: transparent; box-shadow: none; outline: 1px dashed var(--text-tertiary); color: var(--text-secondary); text-align: left; }
+.fn-note.sel .fn-body { outline: 1.5px solid var(--accent); }
+.fn-zoom { position: absolute; right: -8px; bottom: -8px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-sunken); color: var(--text-secondary); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.fn:hover .fn-zoom, .fn.sel .fn-zoom, .fn.zoomed .fn-zoom { opacity: 1; }
+.fn.zoomed .fn-zoom { background: var(--accent); color: var(--text-on-accent); }
+.fn-zoom:hover { color: var(--text-primary); } .fn.zoomed .fn-zoom:hover { color: var(--text-on-accent); filter: brightness(1.1); }
+.fn-zoom svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.fn-decision .fn-zoom { right: 6px; bottom: 6px; }
+.fn .fn-handle { width: 9px; height: 9px; border: 0; background: var(--text-tertiary); opacity: 0; transition: opacity .12s; }
+.fn:hover .fn-handle, .fn.sel .fn-handle, .vue-flow__connection-path ~ * .fn-handle { opacity: .9; }
+.fn .fn-handle:hover { background: var(--accent); }
+.dv-head-acts { display: flex; gap: 6px; }

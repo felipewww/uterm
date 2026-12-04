@@ -1,6 +1,15 @@
 /* Feature layout for the uTerm shell. Colors/sizes come from design tokens only. */
 .app { display: grid; grid-template-columns: var(--sidebar-width) var(--space-2) minmax(0, 1fr) var(--space-2) var(--activity-width); padding: var(--space-2); height: 100%; background: var(--surface-frame); }
-.app.no-activity { grid-template-columns: var(--sidebar-width) var(--space-2) minmax(0, 1fr); }
+.app.no-activity { grid-template-columns: var(--sidebar-width) var(--space-2) minmax(0, 1fr) var(--space-2) 34px; }
+/* the side panel folded away: a strip that says what it holds and brings it back */
+.side-rail { grid-column: 5; display: flex; min-height: 0; }
+.rail-btn { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0; border: 0; border-radius: var(--radius-xl); background: var(--surface-island); color: var(--text-secondary); font: inherit; cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast); }
+.rail-btn:hover { background: var(--surface-raised); color: var(--text-primary); }
+.rail-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rail-btn span { writing-mode: vertical-rl; font-size: var(--text-xs); letter-spacing: .06em; white-space: nowrap; }
+.side-hide { display: grid; flex: none; place-items: center; width: 26px; align-self: stretch; padding: 0; border: 0; background: none; color: var(--text-tertiary); cursor: pointer; }
+.side-hide:hover { color: var(--text-primary); }
+.side-hide svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* sidebar: a dense tool window. Flat rows, hairline separators, keyboard-driven. */
 .sidebar { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -460,14 +469,26 @@
 .sb-actions .icon-btn.danger:hover { color: var(--danger); background: var(--danger-soft); }
 
 /* New session / New terminal dialog */
-.new-modal { width: 560px; gap: 12px; padding: 20px 22px 18px; }
+.new-modal { --nm-top: color-mix(in srgb, #000 24%, var(--surface-sunken)); --nm-btn: #000000b5; border: 0; width: 640px; gap: 12px; padding: 20px 22px 18px; }
 .nm-head { display: flex; align-items: center; justify-content: space-between; } .nm-head h2 { margin: 0; font-size: 18px; font-weight: var(--weight-semibold); }
-.nm-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.nm-mode-btn { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: transparent; color: var(--text-secondary); text-align: left; cursor: pointer; transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast); }
-.nm-mode-btn:hover { background: var(--surface-raised); }
-.nm-mode-btn.active { background: var(--surface-raised); border-color: var(--text-tertiary); color: var(--text-primary); }
-.nm-mode-btn svg { flex: none; width: 34px; height: 34px; padding: 8px; border-radius: var(--radius-md); background: var(--surface-sunken); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.nm-mode-btn span { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .nm-mode-btn strong { font-size: var(--text-base); font-weight: var(--weight-semibold); color: var(--text-primary); } .nm-mode-btn small { color: var(--text-tertiary); font-size: var(--text-xs); }
+/* with the three buttons the dialog keeps one size whichever is chosen; the actions stay at the bottom */
+.new-modal.fixed { height: min(640px, calc(100vh - 64px)); overflow-y: auto; }
+.new-modal.fixed > .modal-actions { margin-top: auto; }
+@property --nm-glow { syntax: '<percentage>'; inherits: false; initial-value: 13%; }
+:root[data-theme='islands-light'] .new-modal { --nm-btn: #ffffffb0; }
+.nm-top { display: flex; flex-direction: column; gap: 14px; margin: -20px -22px 0; padding: 18px 22px 16px; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--nm-top); }
+.nm-top .nm-head { margin: 0; }
+.nm-mode { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.nm-mode-btn { --c: var(--accent-text); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 10px 16px; border: 0; border-radius: var(--radius-lg); color: var(--text-secondary); cursor: pointer;
+  background: radial-gradient(90% 140% at 0% 0%, color-mix(in srgb, var(--c) var(--nm-glow), transparent) 0%, transparent 70%), var(--nm-btn);
+  transition: --nm-glow .35s ease, box-shadow var(--dur-fast), color var(--dur-fast); }
+.nm-mode-btn:hover { --nm-glow: 21%; }
+.nm-mode-btn.k-agent { --c: #338ced; } .nm-mode-btn.k-terminal { --c: #00a888; } .nm-mode-btn.k-diagram { --c: #9887ef; }
+:root[data-theme='islands-light'] .nm-mode-btn.k-agent { --c: #257de0; } :root[data-theme='islands-light'] .nm-mode-btn.k-terminal { --c: #00936f; } :root[data-theme='islands-light'] .nm-mode-btn.k-diagram { --c: #6a4ce2; }
+.nm-mode-btn.active { --nm-glow: 30%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); color: var(--text-primary); }
+.nm-mode-btn.active:hover { --nm-glow: 34%; }
+.nm-mode-btn svg { flex: none; width: 30px; height: 30px; padding: 0; background: none; color: var(--c); fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.nm-mode-btn span { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; } .nm-mode-btn strong { font-size: var(--text-base); font-weight: var(--weight-semibold); color: var(--text-primary); } .nm-mode-btn small { color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.35; }
 .nm-label { color: var(--text-secondary); font-size: var(--text-sm); font-weight: var(--weight-medium); } .nm-label small { color: var(--text-tertiary); font-weight: var(--weight-regular, 400); }
 .nm-field { display: flex; flex-direction: column; gap: 6px; }
 .nm-agents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -579,3 +600,4 @@
 .log-btn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .log-body { position: relative; flex: 1; min-height: 0; }
 .log-term { position: absolute; inset: 0 0 6px 12px; }
+

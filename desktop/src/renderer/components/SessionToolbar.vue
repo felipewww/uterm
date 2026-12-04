@@ -52,10 +52,6 @@ async function stopAudio() { await window.echo.voice.stopPlayback() }
       <button v-if="s.running" class="hdr-btn stop" title="Stop this session (ends the agent process; the conversation is kept and can be resumed)" aria-label="Stop this session" @click="stopSession">
         <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5" /></svg>
       </button>
-
-      <button class="hdr-btn" :class="{ on: store.showActivity }" :aria-pressed="store.showActivity" title="Show or hide the activity panel" aria-label="Toggle activity panel" @click="store.showActivity = !store.showActivity">
-        <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M10 3v10" /></svg>
-      </button>
     </div>
   </header>
 </template>

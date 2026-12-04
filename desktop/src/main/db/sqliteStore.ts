@@ -12,14 +12,14 @@ import type { NewSession, SessionRepository } from './sessionStore'
 import type { UsageRecord, UsageRepository } from './usageStore'
 import { estimateMinutes } from '../activity/backfill'
 import { folderPath, type MinuteFlags, type MinuteRow, type SessionInfo } from '@shared/minutes'
-import { EMPTY_DOC, subtree, type DiagramDoc, type DiagramMeta } from '@shared/diagrams'
+import { EMPTY_DOC, subtree, type DiagramDoc, type DiagramMeta, type LibraryEntry } from '@shared/diagrams'
 import type { TimeRepo } from '../activity/recorder'
 
 /**
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 3
+const SCHEMA_VERSION = 4
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -48,6 +48,9 @@ CREATE TABLE IF NOT EXISTS settings (setting_key TEXT PRIMARY KEY, setting_value
 CREATE TABLE IF NOT EXISTS activity_minutes (
   minute INTEGER NOT NULL, session_id TEXT NOT NULL, user INTEGER NOT NULL, agent INTEGER NOT NULL, estimated INTEGER NOT NULL,
   title TEXT NOT NULL, agent_type TEXT NOT NULL, folder_id TEXT, folder_path TEXT NOT NULL, PRIMARY KEY (minute, session_id)
+);
+CREATE TABLE IF NOT EXISTS diagram_library (
+  id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS diagrams (
   id TEXT PRIMARY KEY, folder_id TEXT, name TEXT NOT NULL, kind TEXT NOT NULL, parent_id TEXT, parent_node_id TEXT,
@@ -257,6 +260,22 @@ const metaOf = (r: Row): DiagramMeta => ({
   parentId: (r.parent_id as string) ?? null, parentNodeId: (r.parent_node_id as string) ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at)
 })
 const META = 'id, folder_id, name, kind, parent_id, parent_node_id, created_at, updated_at'
+
+/** Your own elements (an icon, a name, colours) and the SVG icons you imported, shared by every diagram. */
+export class SqliteDiagramLibrary {
+  constructor(private d: LocalDb) {}
+  list(): LibraryEntry[] {
+    return this.d.all('SELECT id, type, name, data FROM diagram_library ORDER BY created_at, rowid').flatMap((r) => {
+      try { return [{ id: r.id as string, type: r.type as LibraryEntry['type'], name: r.name as string, data: JSON.parse(r.data as string) }] as LibraryEntry[] } catch { return [] }
+    })
+  }
+  save(e: LibraryEntry): void {
+    const has = this.d.one('SELECT id FROM diagram_library WHERE id = ?', e.id)
+    if (has) this.d.run('UPDATE diagram_library SET name = ?, data = ? WHERE id = ?', e.name, JSON.stringify(e.data), e.id)
+    else this.d.run('INSERT INTO diagram_library (id, type, name, data, created_at) VALUES (?,?,?,?,?)', e.id, e.type, e.name, JSON.stringify(e.data), Date.now())
+  }
+  remove(id: string): void { this.d.run('DELETE FROM diagram_library WHERE id = ?', id) }
+}
 
 export class SqliteDiagramStore {
   constructor(private d: LocalDb) {}

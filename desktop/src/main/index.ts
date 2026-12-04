@@ -12,7 +12,8 @@ import { CodexAdapter } from './agents/codex'
 import { KiroAdapter } from './agents/kiro'
 import { findRepoRoot, readEnvFiles, readLegacyKeys, socketPath } from './config'
 import type { EventRepo, SettingsRepo } from './db/miscStores'
-import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
+import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
+import type { LibraryEntry } from '@shared/diagrams'
 import { folderPath } from '@shared/minutes'
 import { TimeRecorder } from './activity/recorder'
 import { MemorySessionRepo } from './db/memoryStore'
@@ -114,6 +115,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   let time: TimeRecorder | null = null // minutes of work, for the statistics; only with a database
   const timeStore = localDb ? new SqliteTimeStore(localDb) : null
   const diagramStore = localDb ? new SqliteDiagramStore(localDb) : null
+  const diagramLib = localDb ? new SqliteDiagramLibrary(localDb) : null
   const pty = new PtyManager(nodePtyFactory, {
     onData: (id, data) => { time?.sawOutput(id); send('pty:data', { id, data }) },
     onExit: (id, code) => { sessions.onPtyExit(id, code); send('pty:exit', { id }) }
@@ -275,6 +277,9 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   ipcMain.handle('diagrams:rename', (_e, p) => { const a = parse(schemas.diagramRename, p); diagrams().rename(a.id, a.name) })
   ipcMain.handle('diagrams:setFolder', (_e, p) => { const a = parse(schemas.diagramFolder, p); diagrams().setFolder(a.id, a.folderId) })
   ipcMain.handle('diagrams:duplicate', (_e, p) => { const a = parse(schemas.diagramDuplicate, p); return diagrams().duplicate(a.id, a.name) })
+  ipcMain.handle('diagrams:library', () => diagramLib?.list() ?? [])
+  ipcMain.handle('diagrams:librarySave', (_e, p) => { if (!diagramLib) throw new Error('The library needs the local database, which is not available.'); diagramLib.save(parse(schemas.diagramLibSave, p) as LibraryEntry) })
+  ipcMain.handle('diagrams:libraryRemove', (_e, p) => diagramLib?.remove(parse(schemas.id, p).id))
   ipcMain.handle('diagrams:remove', (_e, p) => diagrams().remove(parse(schemas.id, p).id))
   ipcMain.handle('time:range', (_e, p) => { const a = parse(schemas.timeRange, p); return timeStore?.range(a.from, a.to) ?? [] })
   ipcMain.handle('time:presence', (_e, p) => { time?.user(parse(schemas.id, p).id) })

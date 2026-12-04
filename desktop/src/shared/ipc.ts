@@ -66,6 +66,11 @@ export const schemas = {
       edges: z.array(z.object({ id: z.string().min(1).max(64), source: z.string().min(1).max(64), target: z.string().min(1).max(64), label: z.string().max(200), sourceHandle: z.string().max(60).nullable().optional(), targetHandle: z.string().max(60).nullable().optional(), from: z.enum(['1', 'N', '0..1', '0..N']).nullable().optional(), to: z.enum(['1', 'N', '0..1', '0..N']).nullable().optional() })).max(4000)
     })
   }),
+  diagramLibSave: z.discriminatedUnion('type', [
+    z.object({ id: Id, type: z.literal('element'), name: z.string().trim().min(1).max(60), data: z.object({ icon: z.string().regex(/^[a-z0-9-]{1,40}$/), color: z.string().regex(/^[a-z0-9-]{1,16}$/),
+      style: z.object({ fill: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), stroke: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), ink: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), text: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), width: z.number().min(0).max(12).nullable().optional(), line: z.enum(['none', 'solid', 'dashed', 'dotted']).nullable().optional() }).optional() }) }),
+    z.object({ id: Id, type: z.literal('icon'), name: z.string().trim().min(1).max(60), data: z.object({ svg: z.string().min(20).max(120000).startsWith('<svg') }) })
+  ]),
   diagramRename: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),
   diagramFolder: z.object({ id: Id, folderId: Id.nullable() }),
   diagramDuplicate: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),

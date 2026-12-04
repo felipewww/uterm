@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref } from 'vue'
 import { AGENT_LABELS, type SessionView } from '@shared/types'
-import { parseVoiceId } from '@shared/voices'
 import type { DiagramMeta } from '@shared/diagrams'
-import { deleteDiagram, notify, openDiagram, refreshDiagrams, selected, store, usd, voiceOf } from '../store'
+import { deleteDiagram, notify, openDiagram, refreshDiagrams, store } from '../store'
 import SidebarNodes from './SidebarNodes.vue'
 import type { SidebarNode } from './sidebarTypes'
 
@@ -157,29 +156,6 @@ async function onDrop(e: DragEvent, folderId: string | null) {
   else if (kind === 'diagram') await moveDiagram(id, folderId)
   else { const s = store.sessions.find((x) => x.id === id); if (s) await moveTo(s, folderId) }
 }
-// STT/TTS chips show what is in use: for TTS the voice of the selected chat (else the default voice), for STT the chosen transcriber.
-// A click opens Settings → Voice.
-const ttsProvider = computed(() => parseVoiceId(voiceOf(selected())).provider)
-const provider = (n: 'stt' | 'tts') => (n === 'stt' ? store.settings.sttProvider : ttsProvider.value)
-const cloud = (n: 'stt' | 'tts') => provider(n) !== 'local'
-const cloudReady = (n: 'stt' | 'tts') => { const p = provider(n); return p !== 'local' && store.keys[p] }
-const chatterbox = computed(() => store.settings.ttsEngine === 'chatterbox')
-// The dot says whether that engine can work right now; the cloud mark says a cloud provider is in use.
-const svcClass = (n: 'stt' | 'tts') => {
-  if (cloud(n)) return cloudReady(n) ? 'ok' : 'bad'
-  if (n === 'tts') return chatterbox.value ? (store.status.ttsReady ? 'ok' : store.status.tts ? 'warm' : 'bad') : store.status.systemVoice ? 'ok' : 'bad'
-  return store.status.stt ? 'ok' : 'bad'
-}
-const engineName = (n: 'stt' | 'tts') => {
-  const p = provider(n)
-  if (p !== 'local') return p === 'openai' ? 'OpenAI (cloud)' : 'Google Gemini (cloud)'
-  return n === 'stt' ? 'Whisper built into the app' : chatterbox.value ? 'Chatterbox server' : 'the system voice'
-}
-const svcTitle = (n: 'stt' | 'tts') => {
-  const name = n === 'stt' ? 'Speech-to-text' : 'Text-to-speech'
-  const state = svcClass(n) === 'ok' ? 'ready' : svcClass(n) === 'warm' ? 'loading' : cloud(n) ? 'API key missing' : 'unavailable'
-  return `${name}: ${engineName(n)}, ${state}. Click to choose the engine`
-}
 // expand / collapse every folder at once: if any is open the button collapses all, otherwise it opens all
 const anyOpen = computed(() => store.folders.some((f) => collapsed['f:' + f.id] === false))
 function toggleAllFolders() { const close = anyOpen.value; for (const f of store.folders) collapsed['f:' + f.id] = close }
@@ -282,7 +258,6 @@ async function copyPath(s: SessionView) {
   await window.echo.clipboard.write({ text: s.workingDirectory })
   notify('info', 'Path copied.', 2500)
 }
-async function toggleGlobalMute() { await window.echo.settings.save({ globalMute: !store.settings.globalMute }) }
 async function openVscode(s: SessionView) { await window.echo.sessions.openInVscode({ id: s.id }) }
 function onWindowKey(e: KeyboardEvent) { if (e.key === 'Escape') closeMenu() }
 provide('sbx', reactive({
@@ -310,9 +285,6 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
         </button>
         <button class="tool-btn" title="New folder" aria-label="New folder" @click="startNewFolder(null)">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.25h4l1.5 1.75H14v6.5H2zM8 8v3M6.5 9.5h3" /></svg>
-        </button>
-        <button class="tool-btn" title="New session, terminal or diagram" aria-label="New" @click="emit('create')">
-          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
         </button>
       </span>
     </div>
@@ -344,27 +316,6 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
           <button class="btn primary small" @click="emit('create')">New session</button>
         </template>
       </div>
-    </div>
-
-    <button class="usage-chip" :title="`Estimated cloud spend: ${usd(store.spend.today)} today, ${usd(store.spend.month)} this month, ${usd(store.spend.all)} in total. Click for details`" @click="emit('usage')">
-      <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M4.5 12.5h7a2.75 2.75 0 0 0 .4-5.47A3.75 3.75 0 0 0 4.7 6.2 3.15 3.15 0 0 0 4.5 12.5z" /></svg>
-      <span>Cloud usage</span><strong>{{ usd(store.spend.month) }}</strong><small>this month</small>
-    </button>
-    <div class="sidebar-foot">
-      <span class="services">
-        <span v-if="!store.status.db" class="svc bad" title="The local database could not be opened: history is kept in memory only"><i></i>No database</span>
-        <button class="svc" :class="svcClass('stt')" :title="svcTitle('stt')" @click="emit('settings', 'voice.input')"><i></i>STT<svg v-if="cloud('stt')" class="cloud-mark" :class="cloudReady('stt') ? 'ok' : 'bad'" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5h7a2.75 2.75 0 0 0 .4-5.47A3.75 3.75 0 0 0 4.7 6.2 3.15 3.15 0 0 0 4.5 12.5z" /></svg></button>
-        <button class="svc" :class="svcClass('tts')" :title="svcTitle('tts')" @click="emit('settings', 'voice.output')"><i></i>TTS<svg v-if="cloud('tts')" class="cloud-mark" :class="cloudReady('tts') ? 'ok' : 'bad'" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5h7a2.75 2.75 0 0 0 .4-5.47A3.75 3.75 0 0 0 4.7 6.2 3.15 3.15 0 0 0 4.5 12.5z" /></svg></button>
-      </span>
-      <span class="foot-tools">
-      <button class="tool-btn" :class="{ warn: store.settings.globalMute }" :aria-pressed="store.settings.globalMute" :title="store.settings.globalMute ? 'All voice output is muted. Click to unmute' : 'Mute all voice output'" aria-label="Mute all voice output" @click="toggleGlobalMute">
-        <svg v-if="!store.settings.globalMute" aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 6.25v3.5h2.5L8.5 12.5v-9L5 6.25zM10.75 5.75a3.25 3.25 0 0 1 0 4.5" /></svg>
-        <svg v-else aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 6.25v3.5h2.5L8.5 12.5v-9L5 6.25zM10.75 6l3 4M13.75 6l-3 4" /></svg>
-      </button>
-      <button class="tool-btn" title="Settings" aria-label="Settings" @click="emit('settings')">
-        <svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1" /><path d="M6.57 3.31 L6.85 1.50 L9.15 1.50 L9.43 3.31 L10.30 3.67 L11.79 2.59 L13.41 4.21 L12.33 5.70 L12.69 6.57 L14.50 6.85 L14.50 9.15 L12.69 9.43 L12.33 10.30 L13.41 11.79 L11.79 13.41 L10.30 12.33 L9.43 12.69 L9.15 14.50 L6.85 14.50 L6.57 12.69 L5.70 12.33 L4.21 13.41 L2.59 11.79 L3.67 10.30 L3.31 9.43 L1.50 9.15 L1.50 6.85 L3.31 6.57 L3.67 5.70 L2.59 4.21 L4.21 2.59 L5.70 3.67Z" /></svg>
-      </button>
-      </span>
     </div>
 
     <div v-if="menu" class="menu" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop @contextmenu.prevent>

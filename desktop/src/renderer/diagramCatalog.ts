@@ -9,6 +9,11 @@ export interface CatalogItem {
   kind: string
   label: string
   shape: Shape
+  /** Set on your own elements: the style they carry, and the library entry they come from. */
+  style?: import('@shared/diagrams').NodeStyle
+  lib?: string
+  /** An imported icon, as an image: it keeps its own colours. */
+  img?: string
   /** Line paths on a 24-point grid. Items without one are drawn as their shape alone. */
   icon?: string[]
   color: string
@@ -19,7 +24,7 @@ export interface CatalogItem {
   /** Words the palette search also matches. */
   words?: string
 }
-export interface CatalogGroup { id: string; label: string; items: CatalogItem[] }
+export interface CatalogGroup { id: string; label: string; items: CatalogItem[]; /** kept so old diagrams still draw, but not offered in the palette */ hidden?: boolean }
 
 // ---- drawing helpers
 const circle = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
@@ -28,12 +33,13 @@ const box = (x: number, y: number, w: number, h: number, r = 2) =>
 const CYL = ['M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6', 'M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3']
 const KEY = [circle(8, 15, 4), 'M11 12l9-9M16 7l3 3M14 9l2 2']
 const GLOBE = [circle(12, 12, 9), 'M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18']
-const CUBE = ['M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9']
 const BUCKET = ['M4 8h16l-1.5 11a2 2 0 0 1-2 1.7h-9a2 2 0 0 1-2-1.7z', 'M4 8c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z']
 const QUEUE = ['M3 7h11M3 12h15M3 17h11M16 9l3 3-3 3']
-const GATEWAY = ['M4 5v14M20 5v14M4 12h16M15 8l4 4-4 4']
 const SERVER = [box(4, 4, 16, 6), box(4, 14, 16, 6), 'M7.5 7h.01M7.5 17h.01']
 const MONITOR = [box(3, 4, 18, 12), 'M8 20h8M12 16v4']
+
+import { galleryIcon } from './diagramIcons'
+import { importedName, importedUrl } from './diagramLibrary'
 
 export const COLORS = [
   { id: 'gray', label: 'Grey' }, { id: 'blue', label: 'Blue' }, { id: 'teal', label: 'Teal' }, { id: 'green', label: 'Green' },
@@ -78,42 +84,32 @@ export const CATALOG: CatalogGroup[] = [
     ]
   },
   {
-    id: 'aws', label: 'AWS', items: [
-      { kind: 'aws-ec2', label: 'EC2', shape: 'card', color: 'orange', name: 'EC2', icon: [box(7, 7, 10, 10), 'M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'], words: 'aws virtual machine compute instance' },
-      { kind: 'aws-lightsail', label: 'Lightsail', shape: 'card', color: 'orange', name: 'Lightsail', icon: ['M12 3v13M12 3 5 14h7M12 6l6 8h-6M4 18h16l-2 3H6z'], words: 'aws simple vps server' },
-      { kind: 'aws-lambda', label: 'Lambda', shape: 'card', color: 'orange', name: 'Lambda', icon: ['M6 20l6-11-2.5-5H6M12 9l6 11'], words: 'aws function serverless' },
-      { kind: 'aws-apigw', label: 'API Gateway', shape: 'card', color: 'orange', name: 'API Gateway', icon: GATEWAY, words: 'aws rest http endpoint' },
-      { kind: 'aws-s3', label: 'S3', shape: 'card', color: 'green', name: 'S3', icon: BUCKET, words: 'aws bucket storage object' },
-      { kind: 'aws-sqs', label: 'SQS', shape: 'card', color: 'pink', name: 'SQS', icon: QUEUE, words: 'aws queue messages' },
-      { kind: 'aws-sns', label: 'SNS', shape: 'card', color: 'pink', name: 'SNS', icon: ['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'], words: 'aws notification topic publish' },
-      { kind: 'aws-eventbridge', label: 'EventBridge', shape: 'card', color: 'pink', name: 'EventBridge', icon: ['M3 12h18M9 12l5-6h7M9 12l5 6h7'], words: 'aws events bus rules' },
-      { kind: 'aws-dynamodb', label: 'DynamoDB', shape: 'card', color: 'blue', name: 'DynamoDB', icon: [...CYL, 'M8.5 12.5v4'], words: 'aws nosql key value' },
-      { kind: 'aws-rds', label: 'RDS', shape: 'card', color: 'blue', name: 'RDS', icon: CYL, words: 'aws relational sql postgres mysql' },
-      { kind: 'aws-ecs', label: 'ECS', shape: 'card', color: 'orange', name: 'ECS', icon: [box(3, 13, 7, 7, 1), box(14, 13, 7, 7, 1), box(8.5, 4, 7, 7, 1)], words: 'aws containers docker fargate' },
-      { kind: 'aws-stepfunctions', label: 'Step Functions', shape: 'card', color: 'pink', name: 'Step Functions', icon: ['M5 4h6v5H5zM13 15h6v5h-6zM8 9v3h8v3'], words: 'aws workflow state machine' },
-      { kind: 'aws-cloudfront', label: 'CloudFront', shape: 'card', color: 'purple', name: 'CloudFront', icon: GLOBE, words: 'aws cdn edge' },
-      { kind: 'aws-cognito', label: 'Cognito', shape: 'card', color: 'red', name: 'Cognito', icon: KEY, words: 'aws auth users identity' }
-    ]
-  },
-  {
-    id: 'azure', label: 'Azure', items: [
-      { kind: 'az-vm', label: 'Virtual Machine', shape: 'card', color: 'blue', name: 'Virtual Machine', icon: MONITOR, words: 'azure compute instance' },
-      { kind: 'az-appservice', label: 'App Service', shape: 'card', color: 'blue', name: 'App Service', icon: [box(3, 4, 18, 16), 'M3 9h18', circle(12, 14.5, 3.2)], words: 'azure web app hosting' },
-      { kind: 'az-functions', label: 'Functions', shape: 'card', color: 'amber', name: 'Functions', icon: ['M9 4c-3 0-3 2-3 4s0 3-2 4c2 1 2 2 2 4s0 4 3 4M15 4c3 0 3 2 3 4s0 3 2 4c-2 1-2 2-2 4s0 4-3 4', 'M13 8l-3 5h4l-2 5'], words: 'azure function serverless' },
-      { kind: 'az-apim', label: 'API Management', shape: 'card', color: 'purple', name: 'API Management', icon: ['M3 8h14M13 4l4 4-4 4M21 16H7M11 12l-4 4 4 4'], words: 'azure gateway apim' },
-      { kind: 'az-blob', label: 'Blob Storage', shape: 'card', color: 'teal', name: 'Blob Storage', icon: CUBE, words: 'azure files storage' },
-      { kind: 'az-servicebus', label: 'Service Bus', shape: 'card', color: 'pink', name: 'Service Bus', icon: [box(3, 7, 18, 10), 'M7 12h8M13 9.5 15.5 12 13 14.5'], words: 'azure queue topic messages' },
-      { kind: 'az-eventgrid', label: 'Event Grid', shape: 'card', color: 'pink', name: 'Event Grid', icon: [circle(6, 6, 2), circle(18, 6, 2), circle(6, 18, 2), circle(18, 18, 2), circle(12, 12, 2), 'M8 6h8M6 8v8M18 8v8M8 18h8'], words: 'azure events' },
-      { kind: 'az-cosmos', label: 'Cosmos DB', shape: 'card', color: 'blue', name: 'Cosmos DB', icon: [circle(12, 12, 3.5), 'M3 12c0-3 4-5.5 9-5.5s9 2.5 9 5.5-4 5.5-9 5.5-9-2.5-9-5.5'], words: 'azure nosql database' },
-      { kind: 'az-sql', label: 'SQL Database', shape: 'card', color: 'blue', name: 'SQL Database', icon: CYL, words: 'azure relational' },
-      { kind: 'az-logicapps', label: 'Logic Apps', shape: 'card', color: 'purple', name: 'Logic Apps', icon: [circle(5, 6, 2), circle(5, 18, 2), circle(19, 12, 2), 'M7 6h4c3 0 3 6 6 6M7 18h4c3 0 3-6 6-6'], words: 'azure workflow automation' },
-      { kind: 'az-aks', label: 'AKS', shape: 'card', color: 'teal', name: 'AKS', icon: ['M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z', circle(12, 12, 2.5), 'M12 9.5V3M12 21v-6.5M9.8 13.2 4.2 16.5M14.2 10.8l5.6-3.3'], words: 'azure kubernetes containers' },
-      { kind: 'az-keyvault', label: 'Key Vault', shape: 'card', color: 'red', name: 'Key Vault', icon: KEY, words: 'azure secrets keys' }
+    id: 'cloud', label: 'Cloud', hidden: true, items: [
+      { kind: 'cloud-vm', label: 'Virtual machine', shape: 'card', color: 'blue', name: 'Virtual machine', icon: MONITOR, words: 'ec2 compute instance server azure aws' },
+      { kind: 'cloud-bucket', label: 'Bucket', shape: 'card', color: 'green', name: 'Bucket', icon: BUCKET, words: 's3 object storage files blob' },
+      { kind: 'cloud-cdn', label: 'CDN', shape: 'card', color: 'purple', name: 'CDN', icon: GLOBE, words: 'cloudfront edge cache content delivery' },
+      { kind: 'cloud-identity', label: 'Identity', shape: 'card', color: 'red', name: 'Identity', icon: KEY, words: 'cognito auth users login' },
+      { kind: 'cloud-notify', label: 'Notifications', shape: 'card', color: 'pink', name: 'Notifications', icon: ['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'], words: 'sns topic publish alert' }
     ]
   }
 ]
 
 const ALL = new Map(CATALOG.flatMap((g) => g.items.map((i) => [i.kind, i] as const)).reverse())
-/** The catalog entry for a kind; an id from a newer version falls back to a plain step. */
-export const itemOf = (kind: string): CatalogItem => ALL.get(kind) ?? ALL.get('step')!
+/**
+ * The entry for a kind: one of the catalog, `ic-<icon>` (any gallery icon as an element) or `svg-<id>` (an icon you imported).
+ * Anything else (an id from a newer version, an imported icon that was deleted) falls back to a plain step.
+ */
+export function itemOf(kind: string): CatalogItem {
+  const known = ALL.get(kind)
+  if (known) return known
+  if (kind.startsWith('ic-')) {
+    const g = galleryIcon(kind.slice(3))
+    if (g) return { kind, label: g.name, shape: 'card', color: 'gray', name: g.name, icon: g.paths }
+  }
+  if (kind.startsWith('svg-')) {
+    const img = importedUrl(kind)
+    if (img) return { kind, label: importedName(kind) ?? 'Icon', shape: 'card', color: 'gray', name: importedName(kind) ?? '', img }
+  }
+  return ALL.get('step')!
+}
 export const GROUP_OF = new Map(CATALOG.flatMap((g) => g.items.map((i) => [i.kind, g.id] as const)))

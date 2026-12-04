@@ -167,7 +167,7 @@ Written from the providers' public documentation and covered by unit tests with 
 
 ## Diagrams: element palette, colours, icons and tables (ER)
 
-- The side palette lists elements by group (Workflow, Data, General, AWS, Azure) with search; click adds at the centre, drag drops where released. Catalog and icons live in `src/renderer/diagramCatalog.ts`; the icons are drawn for uTerm (not the providers' official artwork) and take the element's colour. A saved diagram stores only the element id (`aws-ec2`), its colour id and its text, so the look can change later.
+- The side palette lists elements by group (Workflow, Data, General, Cloud) with search; click adds at the centre, drag drops where released. Catalog and icons live in `src/renderer/diagramCatalog.ts`; the icons are drawn for uTerm (not the providers' official artwork) and take the element's colour. A saved diagram stores only the element id (`cloud-vm`), its colour id and its text, so the look can change later.
 - Old `start`/`end` nodes open as the `terminal` element (green / grey). Any element can be recoloured (9 colours, dark and light) and renamed (double-click).
 - Tables: name, columns (name, type, none/PK/FK), a connection dot on each side of every column, and arrow ends `1`, `N`, `0..1`, `0..N`. Deleting a column removes the arrows that were on it.
 - Tested (unit): the migration of start/end, the save/read round trip of colours, columns and arrow ends, and that the IPC schema rejects ids and cardinalities that are not ours (`tests/diagrams.test.ts`).
@@ -182,3 +182,15 @@ Written from the providers' public documentation and covered by unit tests with 
 
 - Ctrl/Cmd+C, X, V and D act on the selected elements and the arrows between them; pasting gives new ids and steps each paste 24px down and right. The clipboard lives for the run, so it works across diagrams and tabs, but it is not the system clipboard.
 - Tested (unit): `cloneSelection` (new ids, only inner arrows, deep copy). Checked in a plain browser page: copy/paste, repeated paste and duplicate add the right elements, and the save has them. **Not tested:** multi-element selection with a real Ctrl-click (my script's Ctrl-click selected one element, so copying an arrow along with its elements is covered by the unit test only), macOS Cmd, the installed app.
+
+## Diagrams: icon gallery, own elements, imported SVG
+
+- **Where the icons come from:** drawn for uTerm (line paths on a 24 grid, `diagramCatalog.ts` and `diagramIcons.ts`); no icon library and no provider artwork. The palette now offers Workflow, Data and General; the old Cloud/AWS/Azure ids still draw (hidden group) so old diagrams keep their icon.
+- **My elements:** a library (table `diagram_library`, schema version 4) of elements you make: gallery icon or imported SVG, name, colour, optional fill/border/icon/text colours. A diagram stores only the icon id, name and colours of what it uses, so editing or deleting a library element does not change diagrams. Gallery icons are `ic-<id>` elements; imported ones are `svg-<id>`.
+- **Imported SVG:** sanitised before it is kept (drawing elements only; scripts, `foreignObject`, images, event handlers, external links and `url()` references removed; `<a>` wrappers unwrapped; max 100 KB; needs a viewBox or width/height) and shown through an `<img>` data URL, which cannot run scripts. It keeps its own colours (it does not take the element colour). **Deleting an imported icon makes diagrams that use it show a plain box.**
+- Tested (unit): library save/update/remove and the IPC schema limits. Checked in a plain browser page: a hostile SVG (script, onload, foreignObject, external image, javascript link, external `use`) came out clean, creating two elements, adding them to a diagram and saving. **Not tested:** the sanitiser in unit tests (there is no DOM in the test environment), the real file picker in Electron, macOS, SVGs that rely on `<style>` blocks or text (those parts are dropped).
+
+## Edge bars (show/hide the side panels)
+
+- A narrow bar on each edge, like the tool windows of an IDE: left has Sessions, right has Activity, Commands, Computer and Docker. Clicking the icon of what is showing hides the panel, clicking another icon shows that one; the lit icon says what is open. Activity and Commands are disabled when they do not apply (agent vs plain terminal), like the tabs. The earlier hide buttons and folded strips were removed. Not remembered between runs.
+- Checked by mounting the whole renderer in a plain browser page with a fake `window.echo`: toggling Sessions, hiding and switching the right panel, and the centre widening accordingly. **Not tested:** the real app, macOS, with live sessions in the panels.

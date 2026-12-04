@@ -66,7 +66,7 @@ const api = {
   diagrams: {
     list: () => call('diagrams:list'), get: (p: unknown) => call('diagrams:get', p), create: (p: unknown) => call('diagrams:create', p),
     save: (p: unknown) => call('diagrams:save', p), rename: (p: unknown) => call('diagrams:rename', p), setFolder: (p: unknown) => call('diagrams:setFolder', p),
-    duplicate: (p: unknown) => call('diagrams:duplicate', p), remove: (p: unknown) => call('diagrams:remove', p)
+    duplicate: (p: unknown) => call('diagrams:duplicate', p), library: () => call('diagrams:library'), librarySave: (p: unknown) => call('diagrams:librarySave', p), libraryRemove: (p: unknown) => call('diagrams:libraryRemove', p), remove: (p: unknown) => call('diagrams:remove', p)
   },
   time: { presence: (p: unknown) => call('time:presence', p), range: (p: unknown) => call('time:range', p) },
   system: { sample: (p: unknown) => call('system:sample', p) },

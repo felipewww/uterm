@@ -101,15 +101,15 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
       <div v-if="!kind" class="nm-mode" role="tablist" aria-label="What to start">
         <button class="nm-mode-btn k-agent" role="tab" :aria-selected="mode === 'agent'" :class="{ active: mode === 'agent' }" @click="mode = 'agent'">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="3" y="5.25" width="10" height="7.75" rx="2.25" /><path d="M8 5.25V3M1.75 8.25v2.5M14.25 8.25v2.5M6.25 10.75h3.5" /><circle cx="8" cy="2.4" r=".7" /><circle cx="6" cy="8.25" r=".45" /><circle cx="10" cy="8.25" r=".45" /></svg>
-          <span><strong>New session</strong><small>Claude Code, Codex or Kiro</small></span>
+          <span>Session</span>
         </button>
         <button class="nm-mode-btn k-terminal" role="tab" :aria-selected="mode === 'terminal'" :class="{ active: mode === 'terminal' }" @click="mode = 'terminal'">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg>
-          <span><strong>New terminal</strong><small>A fresh shell, no agent</small></span>
+          <span>Terminal</span>
         </button>
         <button class="nm-mode-btn k-diagram" role="tab" :aria-selected="mode === 'diagram'" :class="{ active: mode === 'diagram' }" @click="mode = 'diagram'">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
-          <span><strong>New diagram</strong><small>A flow you can zoom into</small></span>
+          <span>Diagram</span>
         </button>
       </div>
     </div>

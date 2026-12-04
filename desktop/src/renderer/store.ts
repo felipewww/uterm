@@ -52,6 +52,8 @@ export const store = reactive({
   /** session waiting for the user to confirm its deletion */
   confirmDelete: null as SessionView | null,
   showActivity: true,
+  /** the sessions panel on the left (false: only a thin strip to bring it back) */
+  showSessions: true,
   /** the right-hand panel: the agent's activity, or the computer's resources */
   /** tabs brought back from the last run: agent sessions wait here (closed) until you resume them */
   restoredTabs: [] as string[],

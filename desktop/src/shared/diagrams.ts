@@ -73,3 +73,8 @@ export function cloneSelection(doc: DiagramDoc, ids: ReadonlySet<string>, newId:
   const edges = doc.edges.filter((e) => map.has(e.source) && map.has(e.target)).map((e) => ({ ...e, id: newId('e'), source: map.get(e.source)!, target: map.get(e.target)! }))
   return { nodes, edges }
 }
+
+/** Something in your own library: a ready-made element (an icon, a name, colours) or an SVG icon you imported. */
+export type LibraryEntry =
+  | { id: string; type: 'element'; name: string; data: { icon: string; color: string; style?: NodeStyle } }
+  | { id: string; type: 'icon'; name: string; data: { svg: string } }

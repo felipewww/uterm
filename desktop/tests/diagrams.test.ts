@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LocalDb, SqliteDiagramStore } from '../src/main/db/sqliteStore'
+import { LocalDb, SqliteDiagramLibrary, SqliteDiagramStore } from '../src/main/db/sqliteStore'
 import { cloneSelection, migrateNode, subtree, trail } from '../src/shared/diagrams'
 import { schemas } from '../src/shared/ipc'
 
@@ -56,7 +56,7 @@ describe('elements', () => {
     expect(migrateNode({ id: 'a', kind: 'start', x: 0, y: 0, label: 'Go' })).toMatchObject({ kind: 'terminal', color: 'green' })
     expect(migrateNode({ id: 'b', kind: 'end', x: 0, y: 0, label: 'Stop' })).toMatchObject({ kind: 'terminal', color: 'gray' })
     expect(migrateNode({ id: 'c', kind: 'end', x: 0, y: 0, label: 'Boom', color: 'red' })).toMatchObject({ kind: 'terminal', color: 'red' })
-    expect(migrateNode({ id: 'd', kind: 'aws-ec2', x: 0, y: 0, label: 'EC2' }).kind).toBe('aws-ec2')
+    expect(migrateNode({ id: 'd', kind: 'cloud-vm', x: 0, y: 0, label: 'VM' }).kind).toBe('cloud-vm')
   })
   it('a saved document keeps colours, columns and the ends of arrows', () => {
     const s = store(); const d = s.create({ name: 'ER', folderId: null })
@@ -88,7 +88,7 @@ describe('copy and paste', () => {
   const doc = {
     nodes: [
       { id: 'a', kind: 'table', x: 10, y: 20, label: 'users', columns: [{ id: 'c1', name: 'id', type: 'uuid', key: 'pk' as const }] },
-      { id: 'b', kind: 'aws-lambda', x: 100, y: 20, label: 'Lambda', style: { fill: '#112233' } },
+      { id: 'b', kind: 'cloud-bucket', x: 100, y: 20, label: 'Lambda', style: { fill: '#112233' } },
       { id: 'z', kind: 'step', x: 300, y: 300, label: 'left out' }
     ],
     edges: [
@@ -109,5 +109,27 @@ describe('copy and paste', () => {
     const c = cloneSelection(doc, new Set(['a']), fresh, 0, 0)
     c.nodes[0]!.columns![0]!.name = 'changed'
     expect(doc.nodes[0]!.columns![0]!.name).toBe('id')
+  })
+})
+
+describe('library of own elements and imported icons', () => {
+  const lib = () => new SqliteDiagramLibrary(new LocalDb(':memory:'))
+  const ID1 = '00000000-0000-4000-8000-0000000000a1'
+  const ID2 = '00000000-0000-4000-8000-0000000000a2'
+  it('keeps, updates and removes entries', () => {
+    const l = lib()
+    l.save({ id: ID1, type: 'icon', name: 'logo', data: { svg: '<svg viewBox="0 0 1 1"><rect width="1" height="1"/></svg>' } })
+    l.save({ id: ID2, type: 'element', name: 'Cognito', data: { icon: 'ic-auth', color: 'red' } })
+    l.save({ id: ID2, type: 'element', name: 'Cognito 2', data: { icon: `svg-${ID1}`, color: 'blue', style: { fill: '#112233' } } })
+    expect(l.list().map((e) => [e.type, e.name])).toEqual([['icon', 'logo'], ['element', 'Cognito 2']])
+    l.remove(ID1)
+    expect(l.list()).toHaveLength(1)
+  })
+  it('only takes what the schema allows', () => {
+    const ok = { id: ID2, type: 'element', name: 'X', data: { icon: 'ic-auth', color: 'red' } }
+    expect(schemas.diagramLibSave.safeParse(ok).success).toBe(true)
+    expect(schemas.diagramLibSave.safeParse({ ...ok, data: { icon: 'Bad Icon!', color: 'red' } }).success).toBe(false)
+    expect(schemas.diagramLibSave.safeParse({ id: ID1, type: 'icon', name: 'x', data: { svg: 'not an svg at all, but long enough' } }).success).toBe(false)
+    expect(schemas.diagramLibSave.safeParse({ id: ID1, type: 'icon', name: 'x', data: { svg: '<svg>' + 'a'.repeat(130000) } }).success).toBe(false)
   })
 })

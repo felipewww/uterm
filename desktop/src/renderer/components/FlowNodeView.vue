@@ -45,7 +45,8 @@ const SIDES = [[Position.Top, 'top'], [Position.Right, 'right'], [Position.Botto
     <NodeResizer v-if="resizable" :is-visible="!!selected" :min-width="110" :min-height="48" @resize-end="onResized" />
     <template v-if="item.shape === 'card' || item.shape === 'diamond'">
       <div class="fn-tile" :class="{ 'is-diamond': item.shape === 'diamond' }" @dblclick.stop="startEdit">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path v-for="(d, i) in item.icon" :key="i" :d="d" /></svg>
+        <img v-if="item.img" :src="item.img" class="fn-img" alt="">
+        <svg v-else aria-hidden="true" viewBox="0 0 24 24"><path v-for="(d, i) in item.icon" :key="i" :d="d" /></svg>
         <button v-if="canZoom" class="fn-zoom nodrag" :title="data.hasChild ? 'Open the diagram inside this' : 'Create a diagram inside this'" :aria-label="data.hasChild ? 'Open zoom' : 'Create zoom'" @click.stop="zoom(id)" @dblclick.stop>
           <svg aria-hidden="true" viewBox="0 0 16 16"><path v-if="data.hasChild" d="M6.5 3H3v3.5M9.5 3H13v3.5M6.5 13H3V9.5M9.5 13H13V9.5" /><path v-else d="M8 3.5v9M3.5 8h9" /></svg>
         </button>

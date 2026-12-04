@@ -188,12 +188,6 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
 
 <template>
   <div class="tabbar" @wheel="onWheel">
-    <div class="tab home-tab" :class="{ active: !store.selectedId && !store.page }" role="tab" :aria-selected="!store.selectedId && !store.page" title="Home" aria-label="Home" tabindex="0" @click="emit('select', null)" @keydown.enter="emit('select', null)">
-      <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 7.75 8 3l5.5 4.75M4 6.75V13h8V6.75M6.75 13V9.75h2.5V13" /></svg>
-    </div>
-    <div class="tab personal-tab" :class="{ active: store.page === 'personal' }" role="tab" :aria-selected="store.page === 'personal'" title="Personal: your time in uTerm" aria-label="Personal" tabindex="0" @click="openPage('personal')" @keydown.enter="openPage('personal')">
-      <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 13.5v-4M8 13.5v-11M13 13.5v-7" /></svg>
-    </div>
     <div v-if="store.logs.length" class="tab logs-tab" :class="{ active: store.page === 'logs' }" role="tab" :aria-selected="store.page === 'logs'" title="Container logs" tabindex="0" @click="openPage('logs')" @keydown.enter="openPage('logs')" @auxclick.middle.prevent="closeLogs()">
       <svg aria-hidden="true" viewBox="0 0 16 16" class="logs-icon"><path d="M3 4h10M3 6.75h7M3 9.5h10M3 12.25h5" /></svg>
       <span class="tab-title">Logs · {{ store.logs.length }}</span>

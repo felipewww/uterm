@@ -6,7 +6,7 @@ import { Controls } from '@vue-flow/controls'
 import { CARDINALITIES, cloneSelection, migrateNode, trail, type Column, type DiagramDoc, type DiagramMeta, type NodeStyle } from '@shared/diagrams'
 import { diagramClipboard as clip } from '../diagramClipboard'
 import { isPlain } from '../diagramStyle'
-import { CATALOG, COLORS, itemOf, type CatalogItem } from '../diagramCatalog'
+import { COLORS, itemOf, type CatalogItem } from '../diagramCatalog'
 import DiagramPalette from './DiagramPalette.vue'
 import EntityNodeView from './EntityNodeView.vue'
 import FlowEdgeView from './FlowEdgeView.vue'
@@ -98,7 +98,7 @@ function add(item: CatalogItem, at?: { x: number; y: number }): void {
   const c = at ?? (r ? screenToFlowCoordinate({ x: r.left + r.width / 2 + (counter % 5) * 24, y: r.top + r.height / 2 + (counter % 5) * 24 }) : { x: 0, y: 0 })
   const columns = item.columns?.map((k) => ({ id: uid('c'), name: k.name, type: k.type, key: k.key ?? null }))
   const size = item.shape === 'note' ? { width: 200, height: 100 } : {}
-  const node = toNode({ id: uid('n'), kind: item.kind, x: Math.round(c.x - 70), y: Math.round(c.y - 24), label: item.name ?? '', color: item.color, ...(columns ? { columns } : {}), ...size })
+  const node = toNode({ id: uid('n'), kind: item.kind, x: Math.round(c.x - 70), y: Math.round(c.y - 24), label: item.name ?? '', color: item.color, ...(item.style ? { style: { ...item.style } } : {}), ...(columns ? { columns } : {}), ...size })
   for (const n of nodes.value) n.selected = false
   node.selected = true
   addNodes([node])
@@ -109,9 +109,8 @@ function onDrop(e: DragEvent): void {
   if (!raw) return
   e.preventDefault()
   try {
-    const { kind, label } = JSON.parse(raw) as { kind: string; label: string }
-    const item = CATALOG.flatMap((g) => g.items).find((i) => i.kind === kind && i.label === label)
-    if (item) add(item, screenToFlowCoordinate({ x: e.clientX, y: e.clientY }))
+    const p = JSON.parse(raw) as { kind: string; label: string; color?: string; name?: string; style?: NodeStyle }
+    add({ ...itemOf(p.kind), label: p.label, ...(p.color ? { color: p.color } : {}), ...(p.name !== undefined ? { name: p.name } : {}), ...(p.style ? { style: p.style } : {}) }, screenToFlowCoordinate({ x: e.clientX, y: e.clientY }))
   } catch { /* not ours */ }
 }
 function onConnect(c: { source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null }): void {

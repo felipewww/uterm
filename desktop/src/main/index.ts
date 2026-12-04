@@ -12,7 +12,7 @@ import { CodexAdapter } from './agents/codex'
 import { KiroAdapter } from './agents/kiro'
 import { findRepoRoot, readEnvFiles, readLegacyKeys, socketPath } from './config'
 import type { EventRepo, SettingsRepo } from './db/miscStores'
-import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
+import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteDbConnections, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
 import type { LibraryEntry } from '@shared/diagrams'
 import { folderPath } from '@shared/minutes'
 import { TimeRecorder } from './activity/recorder'
@@ -28,6 +28,8 @@ import { parseVoiceId } from '@shared/voices'
 import { PLAIN_SPEECH_INSTRUCTIONS, SPEECH_INSTRUCTIONS } from './speechInstructions'
 import { claudeProfiles } from './agents/claudeProfiles'
 import { SECRET_NAMES, SecretStore, type SecretName } from './secrets'
+import { DbManager, type DbTarget } from './databases'
+import type { DbConnection } from '@shared/databases'
 import { ShellAdapter } from './agents/shell'
 import { SystemSampler } from './system'
 import { containerAction, containerDetails, containerStats, listContainers, projectFolder, removeContainers } from './docker'
@@ -115,6 +117,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   let time: TimeRecorder | null = null // minutes of work, for the statistics; only with a database
   const timeStore = localDb ? new SqliteTimeStore(localDb) : null
   const diagramStore = localDb ? new SqliteDiagramStore(localDb) : null
+  const dbConnections = localDb ? new SqliteDbConnections(localDb) : null
   const diagramLib = localDb ? new SqliteDiagramLibrary(localDb) : null
   const pty = new PtyManager(nodePtyFactory, {
     onData: (id, data) => { time?.sawOutput(id); send('pty:data', { id, data }) },
@@ -270,6 +273,35 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
 
   ipcMain.handle('pty:write', (_e, p) => { const a = parse(schemas.ptyWrite, p); return pty.write(a.id, a.data) })
   const diagrams = () => { if (!diagramStore) throw new Error('Diagrams need the local database, which is not available.'); return diagramStore }
+  // Databases: saved connections (the password only in the encrypted key store) and the servers they point to.
+  const dbManager = new DbManager()
+  const dbs = () => { if (!dbConnections) throw new Error('Databases need the local database, which is not available.'); return dbConnections }
+  const hasPass = (id: string) => secrets.has(`db:${id}`)
+  const targetOf = (c: Omit<DbConnection, 'id' | 'createdAt' | 'hasPassword'>, password: string | null): DbTarget => ({ driver: c.driver, host: c.host, port: c.port, database: c.database, user: c.user, ssl: c.ssl, readOnly: c.readOnly, password: password ?? '' })
+  const savedTarget = (id: string): DbTarget => { const c = dbs().get(id, hasPass); if (!c) throw new Error('That connection no longer exists.'); return targetOf(c, secrets.get(`db:${id}`)) }
+  ipcMain.handle('databases:list', () => dbConnections?.list(hasPass) ?? [])
+  ipcMain.handle('databases:create', async (_e, p) => {
+    const a = parse(schemas.dbConnection, p); const { password, ...rest } = a
+    const id = dbs().create(rest)
+    if (password) await secrets.set(`db:${id}`, password)
+    return dbs().get(id, hasPass)
+  })
+  ipcMain.handle('databases:update', async (_e, p) => {
+    const a = parse(schemas.dbUpdate, p); const { id, password, ...rest } = a
+    dbs().update(id, rest)
+    if (password !== undefined) await secrets.set(`db:${id}`, password)
+    await dbManager.forget(id)
+    return dbs().get(id, hasPass)
+  })
+  ipcMain.handle('databases:remove', async (_e, p) => { const { id } = parse(schemas.id, p); dbs().remove(id); secrets.remove(`db:${id}`); await dbManager.forget(id) })
+  ipcMain.handle('databases:test', (_e, p) => {
+    const a = parse(schemas.dbTest, p)
+    return dbManager.test(targetOf(a, a.password !== undefined ? a.password : a.id ? secrets.get(`db:${a.id}`) : null))
+  })
+  ipcMain.handle('databases:schemas', (_e, p) => { const { id } = parse(schemas.id, p); return dbManager.schemas(id, savedTarget(id)) })
+  ipcMain.handle('databases:columns', (_e, p) => { const a = parse(schemas.dbColumns, p); return dbManager.columns(a.id, savedTarget(a.id), a.schema, a.table) })
+  ipcMain.handle('databases:query', (_e, p) => { const a = parse(schemas.dbQuery, p); return dbManager.run(a.id, savedTarget(a.id), a.sql, a.runId) })
+  ipcMain.handle('databases:cancel', (_e, p) => dbManager.cancel(parse(schemas.dbCancel, p).runId))
   ipcMain.handle('diagrams:list', () => diagramStore?.list() ?? [])
   ipcMain.handle('diagrams:get', (_e, p) => diagrams().get(parse(schemas.id, p).id))
   ipcMain.handle('diagrams:create', (_e, p) => { const a = parse(schemas.diagramCreate, p); return diagrams().create(a) })
@@ -434,11 +466,13 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
       return
     }
     quitting = true
+    void dbManager.closeAll()
   })
   ipcMain.handle('app:quit-confirmed', async () => {
     writeOpenTabs(tabsFile, runningIds()) // what was open right now
     quitting = true
     await sessions.stopAll()
+    await dbManager.closeAll()
     localDb?.close()
     await hookServer.stop()
     app.quit()

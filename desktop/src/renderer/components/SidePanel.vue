@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { selected, store } from '../store'
+import { inSessions, selected, sideTabNow, store } from '../store'
 import ActivityPanel from './ActivityPanel.vue'
 import CommandsPanel from './CommandsPanel.vue'
 import ComputerPanel from './ComputerPanel.vue'
@@ -12,6 +12,7 @@ const TITLES = { activity: 'Activity', commands: 'Commands', computer: 'Computer
 const isShell = computed(() => selected()?.agentType === 'shell')
 // A plain terminal has no agent activity: Activity is locked and Commands is the default. Agents keep their own tabs.
 watch([() => selected()?.id, isShell], () => {
+  if (!inSessions.value) return
   if (isShell.value && store.sideTab === 'activity') store.sideTab = 'commands'
   else if (!isShell.value && store.sideTab === 'commands') store.sideTab = 'activity'
 }, { immediate: true })
@@ -19,10 +20,10 @@ watch([() => selected()?.id, isShell], () => {
 
 <template>
   <aside class="activity side">
-    <div class="side-title">{{ TITLES[store.sideTab] }}</div>
-    <ActivityPanel v-show="store.sideTab === 'activity'" />
-    <CommandsPanel v-if="store.sideTab === 'commands'" />
-    <ComputerPanel v-if="store.sideTab === 'computer'" />
-    <DockerPanel v-if="store.sideTab === 'docker'" />
+    <div class="side-title">{{ TITLES[sideTabNow] }}</div>
+    <ActivityPanel v-show="sideTabNow === 'activity'" />
+    <CommandsPanel v-if="sideTabNow === 'commands'" />
+    <ComputerPanel v-if="sideTabNow === 'computer'" />
+    <DockerPanel v-if="sideTabNow === 'docker'" />
   </aside>
 </template>

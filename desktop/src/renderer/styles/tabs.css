@@ -1,5 +1,6 @@
 /* Terminal tab strip: Home, group labels, tabs, scroll arrows and the buttons pinned at its end. */
 .tabbar { --tab-accent: var(--pick-sessions, #8b6cf0); --tab-h: 32px; --tab-r: 9px; display: flex; flex: none; align-items: center; height: 46px; padding: 0 8px; gap: 4px; min-width: 0; background: var(--surface-sunken); }
+.tabbar.databases { --tab-accent: var(--pick-databases, #14b8a6); }
 .tabbar.diagrams { --tab-accent: var(--pick-diagrams, #8b6cf0); } /* the tabs take the color picked for their module */
 .terminal-card .toolbar { border-bottom: 0; } /* no hairline between the strip, the session header and the terminal */
 .tabs { position: relative; display: flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }

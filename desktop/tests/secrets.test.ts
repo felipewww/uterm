@@ -54,4 +54,16 @@ describe('SecretStore', () => {
     expect((await open(file, bad)).get('openai')).toBeNull()
     expect(readFileSync(file, 'utf8')).toBe(before)
   })
+  it('keeps the password of a database connection under its own name, and ignores anything else', async () => {
+    const file = tmp(); const id = '11111111-1111-4111-8111-111111111111'
+    const a = await open(file)
+    expect(await a.set(`db:${id}`, 'pg-pass')).toBe(true)
+    expect(readFileSync(file, 'utf8')).not.toContain('pg-pass')
+    expect((await open(file)).get(`db:${id}`)).toBe('pg-pass')
+    writeFileSync(file, JSON.stringify({ 'db:not-an-id': 'x', other: 'y' }))
+    const b = await open(file)
+    expect(b.has('db:not-an-id' as never)).toBe(false)
+    b.remove(`db:${id}`)
+    expect(b.has(`db:${id}`)).toBe(false)
+  })
 })

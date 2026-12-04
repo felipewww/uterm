@@ -19,10 +19,11 @@ export const TERMINAL_BACKGROUNDS: Array<{ id: TerminalBackground; label: string
 export const currentTerminalBackground = ref<TerminalBackground>('original')
 
 /** The strongest color of each box's gradients. Unset = the default of the theme's style sheet. */
-export type BoxColor = 'sessions' | 'diagrams' | 'open' | 'chat'
+export type BoxColor = 'sessions' | 'diagrams' | 'databases' | 'open' | 'chat'
 export const BOX_COLORS: Array<{ id: BoxColor; label: string; hint: string; fallback: string }> = [
   { id: 'sessions', label: 'Agents box', hint: 'The light of the agents list on the left, its hover and highlights', fallback: '#8b6cf0' },
   { id: 'diagrams', label: 'Diagrams box', hint: 'The light of the diagrams list on the left, its hover and highlights', fallback: '#8b6cf0' },
+  { id: 'databases', label: 'Databases box', hint: 'The light of the databases list on the left, its hover and highlights', fallback: '#14b8a6' },
   { id: 'open', label: 'Open session', hint: 'The light on the session you are in', fallback: '#3ddc97' },
   { id: 'chat', label: 'Activity panel', hint: 'The panel on the right: its light, tabs, buttons and microphone', fallback: '#8b6cf0' }
 ]

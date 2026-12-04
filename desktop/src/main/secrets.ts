@@ -11,21 +11,24 @@ export interface Crypto {
 
 export type SecretName = 'openai' | 'gemini'
 export const SECRET_NAMES: SecretName[] = ['openai', 'gemini']
+/** What can be kept here: a cloud key, or the password of a database connection (`db:<connection id>`). */
+export type StoredName = SecretName | `db:${string}`
+const isStored = (n: string): n is StoredName => (SECRET_NAMES as string[]).includes(n) || /^db:[0-9a-f-]{36}$/.test(n)
 
 /**
  * API keys typed in Settings. Stored encrypted in their own file (never in the database, never in the environment of agents or terminals);
  * only the main process ever reads them back. Without OS encryption nothing is written to disk: the key lasts for this run only.
  */
 export class SecretStore {
-  private data: Partial<Record<SecretName, string>> = {} // base64 of the encrypted value
-  private plain: Partial<Record<SecretName, string>> = {} // memory of the main process only
+  private data: Partial<Record<StoredName, string>> = {} // base64 of the encrypted value
+  private plain: Partial<Record<StoredName, string>> = {} // memory of the main process only
   private canPersist = false
 
   constructor(private file: string, private crypto: Crypto) {
     try {
       if (existsSync(file)) {
         const parsed = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-        for (const n of SECRET_NAMES) if (typeof parsed[n] === 'string') this.data[n] = parsed[n] as string
+        for (const n of Object.keys(parsed)) if (isStored(n) && typeof parsed[n] === 'string') this.data[n] = parsed[n] as string
       }
     } catch { /* unreadable file: start empty, the user can type the key again */ }
   }
@@ -35,7 +38,7 @@ export class SecretStore {
     this.canPersist = await this.crypto.available().catch(() => false)
     if (!this.canPersist) return
     let renewed = false
-    for (const n of SECRET_NAMES) {
+    for (const n of Object.keys(this.data) as StoredName[]) {
       const enc = this.data[n]
       if (!enc) continue
       try {
@@ -52,12 +55,12 @@ export class SecretStore {
   /** Can keys be kept across restarts on this machine? */
   persistent(): boolean { return this.canPersist }
 
-  get(name: SecretName): string | null { return this.plain[name] ?? null }
+  get(name: StoredName): string | null { return this.plain[name] ?? null }
 
-  has(name: SecretName): boolean { return !!this.get(name) }
+  has(name: StoredName): boolean { return !!this.get(name) }
 
   /** Resolves false when the key could only be kept for this session. */
-  async set(name: SecretName, value: string): Promise<boolean> {
+  async set(name: StoredName, value: string): Promise<boolean> {
     const v = value.trim()
     if (!v) { this.remove(name); return true }
     if (!this.canPersist) { this.plain[name] = v; return false }
@@ -67,7 +70,7 @@ export class SecretStore {
     return true
   }
 
-  remove(name: SecretName): void {
+  remove(name: StoredName): void {
     delete this.data[name]; delete this.plain[name]
     this.flush()
   }

@@ -13,13 +13,14 @@ import type { UsageRecord, UsageRepository } from './usageStore'
 import { estimateMinutes } from '../activity/backfill'
 import { folderPath, type MinuteFlags, type MinuteRow, type SessionInfo } from '@shared/minutes'
 import { emptyDoc, subtree, type DiagramDoc, type DiagramKind, type DiagramMeta, type ErDoc, type LibraryEntry } from '@shared/diagrams'
+import type { DbConnection } from '@shared/databases'
 import type { TimeRepo } from '../activity/recorder'
 
 /**
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 6
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -57,6 +58,10 @@ CREATE TABLE IF NOT EXISTS diagrams (
   doc TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_diagrams_parent ON diagrams(parent_id);
+CREATE TABLE IF NOT EXISTS db_connections (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, driver TEXT NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL, database TEXT NOT NULL, user TEXT NOT NULL,
+  ssl INTEGER NOT NULL DEFAULT 0, read_only INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
 `
 
 type Row = Record<string, unknown>
@@ -286,6 +291,26 @@ export class SqliteDiagramLibrary {
     else this.d.run('INSERT INTO diagram_library (id, type, name, data, created_at) VALUES (?,?,?,?,?)', e.id, e.type, e.name, JSON.stringify(e.data), Date.now())
   }
   remove(id: string): void { this.d.run('DELETE FROM diagram_library WHERE id = ?', id) }
+}
+
+/** The saved connections of the database module. No password in here: it is in the encrypted key store, under `db:<id>`. */
+export class SqliteDbConnections {
+  constructor(private d: LocalDb) {}
+  private of(r: Row, hasPassword: (id: string) => boolean): DbConnection {
+    return { id: r.id as string, name: r.name as string, driver: r.driver === 'mysql' ? 'mysql' : 'postgres', host: r.host as string, port: Number(r.port), database: r.database as string, user: r.user as string,
+      ssl: !!r.ssl, readOnly: !!r.read_only, hasPassword: hasPassword(r.id as string), createdAt: Number(r.created_at) }
+  }
+  list(hasPassword: (id: string) => boolean): DbConnection[] { return this.d.all('SELECT * FROM db_connections ORDER BY created_at, name').map((r) => this.of(r, hasPassword)) }
+  get(id: string, hasPassword: (id: string) => boolean): DbConnection | null { const r = this.d.one('SELECT * FROM db_connections WHERE id = ?', id); return r ? this.of(r, hasPassword) : null }
+  create(c: Omit<DbConnection, 'id' | 'createdAt' | 'hasPassword'>): string {
+    const id = randomUUID()
+    this.d.run('INSERT INTO db_connections (id, name, driver, host, port, database, user, ssl, read_only, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', id, c.name, c.driver, c.host, c.port, c.database, c.user, c.ssl ? 1 : 0, c.readOnly ? 1 : 0, Date.now())
+    return id
+  }
+  update(id: string, c: Omit<DbConnection, 'id' | 'createdAt' | 'hasPassword'>): void {
+    this.d.run('UPDATE db_connections SET name = ?, driver = ?, host = ?, port = ?, database = ?, user = ?, ssl = ?, read_only = ? WHERE id = ?', c.name, c.driver, c.host, c.port, c.database, c.user, c.ssl ? 1 : 0, c.readOnly ? 1 : 0, id)
+  }
+  remove(id: string): void { this.d.run('DELETE FROM db_connections WHERE id = ?', id) }
 }
 
 export class SqliteDiagramStore {

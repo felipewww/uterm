@@ -1,0 +1,180 @@
+import { Client as PgClient, types as pgTypes } from 'pg'
+import { createConnection as mysqlConnect, type Connection as MyConnection } from 'mysql2/promise'
+import { MAX_ROWS, QUERY_SECONDS, type DbColumn, type DbDriver, type DbResult, type DbSchema } from '@shared/databases'
+
+/** Everything needed to open one connection. The password comes from the key store, never from the renderer's records. */
+export interface DbTarget { driver: DbDriver; host: string; port: number; database: string; user: string; ssl: boolean; readOnly: boolean; password: string }
+
+/** One open connection to a server, whichever it is. */
+interface Live { driver: DbDriver; target: DbTarget; pg?: PgClient; my?: MyConnection; pid?: number; thread?: number }
+
+/** A value the window can show: dates as text, big numbers as text, binary as hex, objects as JSON. */
+export function plain(v: unknown): unknown {
+  if (v === null || v === undefined) return null
+  if (typeof v === 'bigint') return v.toString()
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString()
+  if (Buffer.isBuffer(v)) return `\\x${v.subarray(0, 64).toString('hex')}${v.length > 64 ? '…' : ''}`
+  if (typeof v === 'object') { try { return JSON.stringify(v) } catch { return String(v) } }
+  return v
+}
+
+/** Dates and times come back as the server wrote them: parsed into a JavaScript Date they would shift with the time zone of this computer. */
+const AS_TEXT = new Set([1082, 1083, 1114, 1184, 1266])
+const pgParsers = { getTypeParser: ((oid: number, format?: 'text' | 'binary') => (AS_TEXT.has(oid) ? (v: string) => v : pgTypes.getTypeParser(oid, format as 'text'))) as typeof pgTypes.getTypeParser }
+
+const SYSTEM_PG = ['pg_catalog', 'information_schema']
+const SYSTEM_MY = ['mysql', 'information_schema', 'performance_schema', 'sys']
+
+async function openLive(t: DbTarget): Promise<Live> {
+  if (t.driver === 'postgres') {
+    const c = new PgClient({
+      host: t.host, port: t.port, database: t.database || 'postgres', user: t.user, password: t.password,
+      ssl: t.ssl ? { rejectUnauthorized: false } : false, connectionTimeoutMillis: 8000, statement_timeout: QUERY_SECONDS * 1000, application_name: 'uTerm', types: pgParsers
+    })
+    c.on('error', () => { /* a dropped connection is found out on the next query, which then opens a new one */ })
+    await c.connect()
+    try {
+      if (t.readOnly) await c.query('SET default_transaction_read_only = on')
+      const pid = Number((await c.query('SELECT pg_backend_pid() AS pid')).rows[0]?.pid)
+      return { driver: 'postgres', target: t, pg: c, pid }
+    } catch (e) { void c.end().catch(() => undefined); throw e }
+  }
+  const c = await mysqlConnect({
+    host: t.host, port: t.port, user: t.user, password: t.password, ...(t.database ? { database: t.database } : {}),
+    ssl: t.ssl ? { rejectUnauthorized: false } : undefined, connectTimeout: 8000, dateStrings: true, supportBigNumbers: true, bigNumberStrings: true
+  }).catch((e: { code?: string; message: string }) => {
+    if (e.code === 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED') throw new Error('This MySQL server asks for a secure connection to check the password (caching_sha2_password). Turn on SSL for this connection and try again.')
+    throw e
+  })
+  try {
+    if (t.readOnly) await c.query('SET SESSION TRANSACTION READ ONLY')
+    return { driver: 'mysql', target: t, my: c, thread: c.threadId }
+  } catch (e) { void c.end().catch(() => undefined); throw e }
+}
+
+const close = async (l: Live): Promise<void> => { try { if (l.pg) await l.pg.end(); else await l.my?.end() } catch { /* already gone */ } }
+
+/**
+ * The open connections of the database module (one per saved connection, opened when first needed) and the queries running on them.
+ * Light on purpose: a query stops after QUERY_SECONDS, and at most MAX_ROWS rows come back.
+ */
+export class DbManager {
+  private live = new Map<string, Live>()
+  private running = new Map<string, { id: string; stop: () => Promise<void> }>()
+  /** Runs the user asked to stop: whatever the server answers, the window is told they were cancelled. */
+  private cancelled = new Set<string>()
+
+  private async get(id: string, t: DbTarget): Promise<Live> {
+    const known = this.live.get(id)
+    if (known) return known
+    const l = await openLive(t)
+    this.live.set(id, l)
+    return l
+  }
+  /** Drops the open connection of a saved one (after an edit, or when it is deleted); the next use opens a new one. */
+  async forget(id: string): Promise<void> { const l = this.live.get(id); this.live.delete(id); if (l) await close(l) }
+  async closeAll(): Promise<void> { const all = [...this.live.values()]; this.live.clear(); await Promise.all(all.map(close)) }
+
+  /** Opens a connection just to see that it works. */
+  async test(t: DbTarget): Promise<{ version: string; ms: number }> {
+    const at = Date.now()
+    const l = await openLive(t)
+    try {
+      const version = l.pg ? String((await l.pg.query('SELECT version() AS v')).rows[0]?.v ?? '') : String(((await l.my!.query({ sql: 'SELECT version() AS v', rowsAsArray: true }))[0] as unknown[][])[0]?.[0] ?? '')
+      return { version, ms: Date.now() - at }
+    } finally { await close(l) }
+  }
+
+  /** Runs the query on `sql`; returns what a statement of a kind gives. A dropped connection is reopened once. */
+  private async withLive<T>(id: string, t: DbTarget, fn: (l: Live) => Promise<T>): Promise<T> {
+    try { return await fn(await this.get(id, t)) } catch (e) {
+      const l = this.live.get(id)
+      const dead = l && ((l.pg && (l.pg as unknown as { _ending?: boolean; _ended?: boolean })._ended) || (l.my && (l.my as unknown as { _closing?: boolean })._closing) || /terminated|closed|ECONNRESET|EPIPE|Connection lost/i.test((e as Error).message))
+      if (!dead) throw e
+      this.live.delete(id); await close(l!)
+      return fn(await this.get(id, t))
+    }
+  }
+
+  async schemas(id: string, t: DbTarget): Promise<DbSchema[]> {
+    return this.withLive(id, t, async (l) => {
+      let rows: Array<[string, string, string]>
+      if (l.pg) {
+        const r = await l.pg.query({ text: `SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema <> ALL($1) AND table_schema NOT LIKE 'pg\\_toast%' AND table_schema NOT LIKE 'pg\\_temp%' ORDER BY table_schema, table_name`, values: [SYSTEM_PG], rowMode: 'array' })
+        rows = r.rows as Array<[string, string, string]>
+        const empty = await l.pg.query({ text: `SELECT schema_name FROM information_schema.schemata WHERE schema_name <> ALL($1) AND schema_name NOT LIKE 'pg\\_toast%' AND schema_name NOT LIKE 'pg\\_temp%' ORDER BY schema_name`, values: [SYSTEM_PG], rowMode: 'array' })
+        const out = new Map<string, DbSchema>(); for (const [n] of empty.rows as string[][]) out.set(n!, { name: n!, tables: [] })
+        for (const [s, n, k] of rows) { (out.get(s) ?? out.set(s, { name: s, tables: [] }).get(s)!).tables.push({ name: n, kind: k === 'VIEW' ? 'view' : 'table' }) }
+        return [...out.values()]
+      }
+      const [r] = await l.my!.query({ sql: `SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema NOT IN (${SYSTEM_MY.map(() => '?').join(',')}) ORDER BY table_schema, table_name`, values: SYSTEM_MY, rowsAsArray: true })
+      rows = r as Array<[string, string, string]>
+      const out = new Map<string, DbSchema>()
+      for (const [s, n, k] of rows) (out.get(s) ?? out.set(s, { name: s, tables: [] }).get(s)!).tables.push({ name: n, kind: String(k).includes('VIEW') ? 'view' : 'table' })
+      return [...out.values()]
+    })
+  }
+
+  async columns(id: string, t: DbTarget, schema: string, table: string): Promise<DbColumn[]> {
+    return this.withLive(id, t, async (l) => {
+      if (l.pg) {
+        const r = await l.pg.query({
+          text: `SELECT c.column_name, c.data_type, c.is_nullable = 'YES', EXISTS (SELECT 1 FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage k ON k.constraint_name = tc.constraint_name AND k.table_schema = tc.table_schema WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = c.table_schema AND tc.table_name = c.table_name AND k.column_name = c.column_name)
+                 FROM information_schema.columns c WHERE c.table_schema = $1 AND c.table_name = $2 ORDER BY c.ordinal_position`, values: [schema, table], rowMode: 'array'
+        })
+        return (r.rows as Array<[string, string, boolean, boolean]>).map(([name, type, nullable, pk]) => ({ name, type, nullable, pk }))
+      }
+      const [r] = await l.my!.query({ sql: 'SELECT column_name, column_type, is_nullable = \'YES\', column_key = \'PRI\' FROM information_schema.columns WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position', values: [schema, table], rowsAsArray: true })
+      return (r as Array<[string, string, number, number]>).map(([name, type, nullable, pk]) => ({ name, type: String(type), nullable: !!Number(nullable), pk: !!Number(pk) }))
+    })
+  }
+
+  /** Runs a statement. `runId` names this run so it can be cancelled from the window. */
+  async run(id: string, t: DbTarget, sql: string, runId: string): Promise<DbResult> {
+    const at = Date.now()
+    return this.withLive(id, t, async (l) => {
+      this.running.set(runId, { id, stop: () => this.stop(l) })
+      try {
+        const out = await this.exec(l, sql, at)
+        if (this.cancelled.has(runId)) throw new Error('Query cancelled')
+        return out
+      } catch (e) {
+        if (this.cancelled.has(runId)) throw new Error('Query cancelled')
+        throw e
+      } finally { this.running.delete(runId); this.cancelled.delete(runId) }
+    })
+  }
+
+  private async exec(l: Live, sql: string, at: number): Promise<DbResult> {
+    if (l.pg) {
+      const res = await l.pg.query({ text: sql, rowMode: 'array' })
+      const r = Array.isArray(res) ? res[res.length - 1]! : res // several statements: the last one's result
+      const columns = (r.fields ?? []).map((f: { name: string }) => f.name)
+      const isRows = columns.length > 0
+      return { columns, rows: isRows ? (r.rows as unknown[][]).slice(0, MAX_ROWS).map((row) => row.map(plain)) : [], truncated: isRows && r.rows.length > MAX_ROWS, ms: Date.now() - at, affected: isRows ? null : r.rowCount, command: r.command ?? '' }
+    }
+    const [out, fields] = await l.my!.query({ sql, rowsAsArray: true, timeout: QUERY_SECONDS * 1000 })
+    if (Array.isArray(out)) {
+      const rows = out as unknown[][]
+      const columns = ((fields ?? []) as Array<{ name: string }>).map((f) => f.name)
+      return { columns, rows: rows.slice(0, MAX_ROWS).map((row) => (Array.isArray(row) ? row.map(plain) : [plain(row)])), truncated: rows.length > MAX_ROWS, ms: Date.now() - at, affected: null, command: 'SELECT' }
+    }
+    const h = out as { affectedRows?: number }
+    return { columns: [], rows: [], truncated: false, ms: Date.now() - at, affected: Number(h.affectedRows ?? 0), command: 'OK' }
+  }
+
+  /** Asks the server to stop what a run is doing, from a second connection. */
+  async cancel(runId: string): Promise<void> {
+    const r = this.running.get(runId)
+    if (!r) return
+    this.cancelled.add(runId)
+    await r.stop()
+  }
+  private async stop(l: Live): Promise<void> {
+    const side = await openLive({ ...l.target, readOnly: false })
+    try {
+      if (l.pg && l.pid) await side.pg!.query('SELECT pg_cancel_backend($1)', [l.pid])
+      else if (l.my && l.thread) await side.my!.query(`KILL QUERY ${Math.trunc(Number(l.thread))}`)
+    } finally { await close(side) }
+  }
+}

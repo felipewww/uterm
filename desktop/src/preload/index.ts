@@ -68,6 +68,11 @@ const api = {
     save: (p: unknown) => call('diagrams:save', p), rename: (p: unknown) => call('diagrams:rename', p), setFolder: (p: unknown) => call('diagrams:setFolder', p),
     duplicate: (p: unknown) => call('diagrams:duplicate', p), library: () => call('diagrams:library'), librarySave: (p: unknown) => call('diagrams:librarySave', p), libraryRemove: (p: unknown) => call('diagrams:libraryRemove', p), remove: (p: unknown) => call('diagrams:remove', p)
   },
+  databases: {
+    list: () => call('databases:list'), create: (p: unknown) => call('databases:create', p), update: (p: unknown) => call('databases:update', p), remove: (p: unknown) => call('databases:remove', p),
+    test: (p: unknown) => call('databases:test', p), schemas: (p: unknown) => call('databases:schemas', p), columns: (p: unknown) => call('databases:columns', p),
+    query: (p: unknown) => call('databases:query', p), cancel: (p: unknown) => call('databases:cancel', p)
+  },
   time: { presence: (p: unknown) => call('time:presence', p), range: (p: unknown) => call('time:range', p) },
   system: { sample: (p: unknown) => call('system:sample', p) },
   docker: { list: () => call('docker:list'), stats: () => call('docker:stats'), action: (p: unknown) => call('docker:action', p), details: (p: unknown) => call('docker:details', p), openFolder: (p: unknown) => call('docker:openFolder', p), remove: (p: unknown) => call('docker:remove', p), logs: (p: unknown) => call('docker:logs', p), logsStop: (p: unknown) => call('docker:logsStop', p), logsExternal: (p: unknown) => call('docker:logsExternal', p) },

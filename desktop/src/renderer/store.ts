@@ -26,7 +26,7 @@ export const store = reactive({
   /** containers with a panel in the Logs tab (not remembered between runs) */
   logs: [] as string[],
   /** a tab that is not a session, on screen instead of one */
-  page: null as 'logs' | 'personal' | 'diagrams' | null,
+  page: null as 'logs' | 'personal' | 'diagrams' | 'databases' | null,
   /** the diagram on screen (one of diagramTabs) */
   diagramId: null as string | null,
   /** diagrams open as tabs, in order; the picker lists and creates them */
@@ -213,7 +213,7 @@ export function openLogs(names: string[]): void {
   if (store.logs.length) openPage('logs')
 }
 /** No session is selected on a page, so voice and keys never reach a hidden terminal. */
-export function openPage(page: 'logs' | 'personal' | 'diagrams'): void {
+export function openPage(page: 'logs' | 'personal' | 'diagrams' | 'databases'): void {
   store.selectedId = null
   void window.echo.sessions.select(null)
   store.page = page
@@ -249,6 +249,12 @@ export async function refreshDiagrams(): Promise<void> {
 }
 /** Diagrams and data models are a module of their own: its own sidebar, its own tabs. The sessions module is everything else. */
 export const inDiagrams = computed(() => store.page === 'diagrams')
+/** The database module: connections, their tables, and SQL tabs. */
+export const inDatabases = computed(() => store.page === 'databases')
+/** Agents and terminals: everything that is not one of the other two modules. */
+export const inSessions = computed(() => store.page !== 'diagrams' && store.page !== 'databases')
+/** The right-hand panel is on every module, but Activity and Commands belong to the session on screen: elsewhere it shows Computer or Docker. */
+export const sideTabNow = computed(() => (inSessions.value || store.sideTab === 'docker' || store.sideTab === 'computer' ? store.sideTab : 'computer'))
 /** The folders of each list: sessions and diagrams keep separate ones. */
 export const sessionFolders = computed(() => store.folders.filter((f) => f.scope !== 'diagrams'))
 export const diagramFolders = computed(() => store.folders.filter((f) => f.scope === 'diagrams'))

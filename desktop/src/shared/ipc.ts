@@ -81,6 +81,22 @@ export const schemas = {
   ]),
   diagramRename: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),
   diagramFolder: z.object({ id: Id, folderId: Id.nullable() }),
+  dbConnection: z.object({
+    name: z.string().trim().min(1).max(80), driver: z.enum(['postgres', 'mysql']), host: z.string().trim().min(1).max(255), port: z.number().int().min(1).max(65535),
+    database: z.string().trim().max(128), user: z.string().trim().min(1).max(128), ssl: z.boolean(), readOnly: z.boolean(), password: z.string().max(512).optional()
+  }),
+  dbUpdate: z.object({
+    id: Id, name: z.string().trim().min(1).max(80), driver: z.enum(['postgres', 'mysql']), host: z.string().trim().min(1).max(255), port: z.number().int().min(1).max(65535),
+    database: z.string().trim().max(128), user: z.string().trim().min(1).max(128), ssl: z.boolean(), readOnly: z.boolean(), password: z.string().max(512).optional()
+  }),
+  /** A test of what is in the form: with an id (and no new password) it uses the password saved for that connection. */
+  dbTest: z.object({
+    id: Id.optional(), name: z.string().trim().max(80), driver: z.enum(['postgres', 'mysql']), host: z.string().trim().min(1).max(255), port: z.number().int().min(1).max(65535),
+    database: z.string().trim().max(128), user: z.string().trim().min(1).max(128), ssl: z.boolean(), readOnly: z.boolean(), password: z.string().max(512).optional()
+  }),
+  dbColumns: z.object({ id: Id, schema: z.string().min(1).max(256), table: z.string().min(1).max(256) }),
+  dbQuery: z.object({ id: Id, sql: z.string().trim().min(1).max(200_000), runId: z.string().min(1).max(64) }),
+  dbCancel: z.object({ runId: z.string().min(1).max(64) }),
   diagramDuplicate: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),
   timeRange: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }),
   dockerName: z.object({ name: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/) }),

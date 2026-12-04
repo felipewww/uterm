@@ -622,6 +622,7 @@
 /* the module buttons: the one of the module on screen is joined to its sidebar while that is open (same background, reaching across the gap) */
 .tool.mod { --accent: var(--pick-sessions, #8b6cf0); height: 38px; }
 .tool.mod.k-diagrams { --accent: var(--pick-diagrams, #8b6cf0); }
+.tool.mod.k-databases { --accent: var(--pick-databases, #14b8a6); }
 .tool.mod.first { margin-top: -4px; border-radius: 0 0 var(--radius-md) var(--radius-md); } /* level with the top of the panel (the bar has 4px of padding) */
 .tool.mod.joined.on { align-self: flex-start; width: calc(100% + var(--space-1)); margin-right: calc(-1 * var(--space-1)); border-radius: var(--radius-md) 0 0 var(--radius-md); color: color-mix(in srgb, var(--accent) 62%, #fff);
   background: color-mix(in srgb, var(--accent) 15%, var(--box-bg)); }

@@ -248,6 +248,9 @@ export async function refreshDiagrams(): Promise<void> {
     for (const id of store.diagramTabs.filter((t) => !alive.has(t))) closeDiagram(id)
   } catch { /* the list stays as it was */ }
 }
+// A diagram or data model wants the room: whichever way it is reached (a tab, the sidebar, the New dialog), coming in from anything else
+// the side panels step aside. They come back from the edge bars, and moving between diagrams does not hide them again.
+watch(() => store.page, (page, before) => { if (page === 'diagrams' && before !== 'diagrams') { store.showSessions = false; store.showActivity = false } })
 export function openDiagram(id: string): void {
   if (!store.diagramTabs.includes(id)) store.diagramTabs.push(id)
   store.diagramId = id

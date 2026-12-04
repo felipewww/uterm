@@ -4,6 +4,22 @@ import { AGENT_TYPES, VOICE_MODES } from './types'
 export const Id = z.string().uuid()
 const mode = z.enum(VOICE_MODES as unknown as [string, ...string[]])
 
+const FlowDoc = z.object({
+  nodes: z.array(z.object({ id: z.string().min(1).max(64), kind: z.string().regex(/^[a-z0-9-]{1,40}$/), x: z.number().finite(), y: z.number().finite(), label: z.string().max(400), color: z.string().regex(/^[a-z0-9-]{1,16}$/).nullable().optional(),
+style: z.object({ fill: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), stroke: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), ink: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), text: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), width: z.number().min(0).max(12).nullable().optional(), line: z.enum(['none', 'solid', 'dashed', 'dotted']).nullable().optional() }).optional(),
+width: z.number().min(40).max(4000).nullable().optional(), height: z.number().min(24).max(4000).nullable().optional(),
+columns: z.array(z.object({ id: z.string().min(1).max(40), name: z.string().max(80), type: z.string().max(40), key: z.enum(['pk', 'fk']).nullable().optional() })).max(200).optional() })).max(2000),
+  edges: z.array(z.object({ id: z.string().min(1).max(64), source: z.string().min(1).max(64), target: z.string().min(1).max(64), label: z.string().max(200), sourceHandle: z.string().max(60).nullable().optional(), targetHandle: z.string().max(60).nullable().optional(), from: z.enum(['1', 'N', '0..1', '0..N']).nullable().optional(), to: z.enum(['1', 'N', '0..1', '0..N']).nullable().optional() })).max(4000)
+})
+const ErCol = z.object({ id: z.string().min(1).max(40), name: z.string().max(80), type: z.string().max(60), pk: z.boolean().optional(), fk: z.boolean().optional(), nn: z.boolean().optional(), unique: z.boolean().optional(), autoIncrement: z.boolean().optional(), unsigned: z.boolean().optional(), default: z.string().max(120).optional(), note: z.string().max(400).optional() })
+const ErRef = z.object({ table: z.string().min(1).max(64), column: z.string().max(40).nullable().optional() })
+const ErEnd = z.enum(['one', 'many'])
+const RefActionSchema = z.enum(['no action', 'restrict', 'cascade', 'set null', 'set default'])
+const ErDocSchema = z.object({
+  tables: z.array(z.object({ id: z.string().min(1).max(64), name: z.string().max(80), x: z.number().finite(), y: z.number().finite(), w: z.number().finite().min(120).max(1600).optional(), columns: z.array(ErCol).max(200), domain: z.boolean().optional(), seed: z.array(z.record(z.string().max(40), z.string().max(400))).max(500).optional(), note: z.string().max(600).optional() })).max(500),
+  relations: z.array(z.object({ id: z.string().min(1).max(64), from: ErRef, to: ErRef, fromEnd: ErEnd, toEnd: ErEnd, onDelete: RefActionSchema.optional(), onUpdate: RefActionSchema.optional() })).max(2000)
+})
+
 export const schemas = {
   create: z.object({
     agentType: z.enum(AGENT_TYPES as unknown as [string, ...string[]]),
@@ -55,17 +71,8 @@ export const schemas = {
   dockerAction: z.object({ id: z.string().regex(/^[0-9a-f]{12,64}$/), action: z.enum(['start', 'stop']) }),
   dockerIds: z.object({ ids: z.array(z.string().regex(/^[0-9a-f]{12,64}$/)).min(1).max(500) }),
   dockerId: z.object({ id: z.string().regex(/^[0-9a-f]{12,64}$/) }),
-  diagramCreate: z.object({ name: z.string().trim().min(1).max(120), folderId: Id.nullable(), parentId: Id.nullable().optional(), parentNodeId: z.string().min(1).max(64).nullable().optional() }),
-  diagramSave: z.object({
-    id: Id,
-    doc: z.object({
-      nodes: z.array(z.object({ id: z.string().min(1).max(64), kind: z.string().regex(/^[a-z0-9-]{1,40}$/), x: z.number().finite(), y: z.number().finite(), label: z.string().max(400), color: z.string().regex(/^[a-z0-9-]{1,16}$/).nullable().optional(),
-        style: z.object({ fill: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), stroke: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), ink: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), text: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), width: z.number().min(0).max(12).nullable().optional(), line: z.enum(['none', 'solid', 'dashed', 'dotted']).nullable().optional() }).optional(),
-        width: z.number().min(40).max(4000).nullable().optional(), height: z.number().min(24).max(4000).nullable().optional(),
-        columns: z.array(z.object({ id: z.string().min(1).max(40), name: z.string().max(80), type: z.string().max(40), key: z.enum(['pk', 'fk']).nullable().optional() })).max(200).optional() })).max(2000),
-      edges: z.array(z.object({ id: z.string().min(1).max(64), source: z.string().min(1).max(64), target: z.string().min(1).max(64), label: z.string().max(200), sourceHandle: z.string().max(60).nullable().optional(), targetHandle: z.string().max(60).nullable().optional(), from: z.enum(['1', 'N', '0..1', '0..N']).nullable().optional(), to: z.enum(['1', 'N', '0..1', '0..N']).nullable().optional() })).max(4000)
-    })
-  }),
+  diagramCreate: z.object({ kind: z.enum(['flow', 'er']).optional(), name: z.string().trim().min(1).max(120), folderId: Id.nullable(), parentId: Id.nullable().optional(), parentNodeId: z.string().min(1).max(64).nullable().optional() }),
+  diagramSave: z.object({ id: Id, doc: z.union([FlowDoc, ErDocSchema]) }),
   diagramLibSave: z.discriminatedUnion('type', [
     z.object({ id: Id, type: z.literal('element'), name: z.string().trim().min(1).max(60), data: z.object({ icon: z.string().regex(/^[a-z0-9-]{1,40}$/), color: z.string().regex(/^[a-z0-9-]{1,16}$/),
       style: z.object({ fill: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), stroke: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), ink: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), text: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(), width: z.number().min(0).max(12).nullable().optional(), line: z.enum(['none', 'solid', 'dashed', 'dotted']).nullable().optional() }).optional() }) }),

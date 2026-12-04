@@ -6,14 +6,14 @@ import { folderPath } from '@shared/minutes'
 import { openDiagram, refreshDiagrams, selected, store, upsertSession } from '../store'
 import AgentIcon from './AgentIcon.vue'
 
-type Kind = 'agent' | 'terminal' | 'diagram'
+type Kind = 'agent' | 'terminal' | 'diagram' | 'model'
 const props = defineProps<{ folderName?: string; folderId?: string | null; kind?: Kind }>()
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 
 /** What to start: an agent session (Claude Code, Codex or Kiro), a fresh plain terminal, or a diagram. */
 // Opened from a Home card (a kind) the dialog is only that thing; opened from a "+" it lets you pick: session, terminal or diagram.
 const mode = ref<Kind>(props.kind ?? 'agent')
-const TITLES = { agent: 'New session', terminal: 'New terminal', diagram: 'New diagram' } as const
+const TITLES = { agent: 'New session', terminal: 'New terminal', diagram: 'New diagram', model: 'New data model' } as const
 
 // An agent is usable unless detection has run and did not find it (unknown yet = assume usable).
 const usable = (t: AgentType) => !store.agents[t] || store.agents[t]!.installed
@@ -54,7 +54,7 @@ async function pickTerminalDir() { const d = await window.echo.sessions.pickDire
 
 async function create() {
   error.value = ''
-  if (mode.value === 'diagram') return createDiagram()
+  if (mode.value === 'diagram' || mode.value === 'model') return createDiagram()
   if (mode.value === 'agent' && !dir.value) { error.value = 'Choose a working directory first.'; return }
   busy.value = true
   try {
@@ -66,13 +66,14 @@ async function create() {
 }
 async function createDiagram() {
   const name = diagramName.value.trim()
-  if (!name) { error.value = 'Give the diagram a name first.'; return }
+  if (!name) { error.value = 'Give it a name first.'; return }
   busy.value = true
   try {
-    const m = await window.echo.diagrams.create({ name, folderId: diagramFolder.value || null }) as DiagramMeta
+    const m = await window.echo.diagrams.create({ name, folderId: diagramFolder.value || null, kind: mode.value === 'model' ? 'er' : 'flow' }) as DiagramMeta
     await refreshDiagrams(); openDiagram(m.id); emit('close')
   } catch (e) { error.value = clean(e) } finally { busy.value = false }
 }
+const existing = computed(() => store.diagrams.filter((d) => (d.kind === 'er') === (mode.value === 'model')))
 const openExisting = (id: string) => { openDiagram(id); emit('close') }
 const manageDiagrams = () => { emit('close'); store.diagramPicker = 'open' }
 async function importOne(i: (typeof imports.value)[number]) {
@@ -111,6 +112,10 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
           <span>Diagram</span>
         </button>
+        <button class="nm-mode-btn k-model" role="tab" :aria-selected="mode === 'model'" :class="{ active: mode === 'model' }" @click="mode = 'model'">
+          <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6.5h12M6.5 6.5V13" /></svg>
+          <span>Data model</span>
+        </button>
       </div>
     </div>
 
@@ -140,10 +145,10 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
         </div>
       </template>
 
-      <!-- diagram -->
-      <template v-else-if="mode === 'diagram'">
-        <p class="nm-note">Draw a flow for a project. Any step can open a diagram of its own, as deep as you need.</p>
-        <label class="nm-field"><span class="nm-label">Name</span><input v-model="diagramName" placeholder="e.g. Eligibility flow" @keydown.enter="create" /></label>
+      <!-- diagram or data model -->
+      <template v-else-if="mode === 'diagram' || mode === 'model'">
+        <p class="nm-note">{{ mode === 'model' ? 'Model data with tables, columns and relationships (1:1, 1:N, N:M): an entity-relationship model (MER).' : 'Draw a flow for a project. Any step can open a diagram of its own, as deep as you need.' }}</p>
+        <label class="nm-field"><span class="nm-label">Name</span><input v-model="diagramName" :placeholder="mode === 'model' ? 'e.g. Orders data model' : 'e.g. Eligibility flow'" @keydown.enter="create" /></label>
         <label class="nm-field"><span class="nm-label">Project</span>
           <select v-model="diagramFolder"><option v-for="f in store.folders" :key="f.id" :value="f.id">{{ folderLabel(f.id) }}</option><option value="">No project</option></select>
         </label>
@@ -162,12 +167,12 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
       <p v-if="error" class="error-text">{{ error }}</p>
       <div class="modal-actions">
         <button class="btn" @click="emit('close')">Cancel</button>
-        <button class="btn primary" :disabled="!canCreate" @click="create">{{ mode === 'terminal' ? 'Open terminal' : mode === 'diagram' ? 'Create diagram' : 'Start session' }}</button>
+        <button class="btn primary" :disabled="!canCreate" @click="create">{{ mode === 'terminal' ? 'Open terminal' : mode === 'diagram' ? 'Create diagram' : mode === 'model' ? 'Create data model' : 'Start session' }}</button>
       </div>
 
-      <details v-if="mode === 'diagram' && store.diagrams.length" class="import">
-        <summary>Open an existing diagram ({{ store.diagrams.length }})</summary>
-        <div v-for="d in store.diagrams" :key="d.id" class="import-row" @click="openExisting(d.id)">
+      <details v-if="(mode === 'diagram' || mode === 'model') && existing.length" class="import">
+        <summary>Open an existing {{ mode === 'model' ? 'data model' : 'diagram' }} ({{ existing.length }})</summary>
+        <div v-for="d in existing" :key="d.id" class="import-row" @click="openExisting(d.id)">
           <strong>{{ d.name }}</strong>
           <span class="muted">{{ d.folderId ? folderLabel(d.folderId) : 'No project' }}{{ d.parentId ? ' · zoom' : '' }}</span>
         </div>

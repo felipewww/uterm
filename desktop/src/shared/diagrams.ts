@@ -1,6 +1,6 @@
 /** Diagrams: a flow per project, any step of which can open a diagram of its own (a "zoom"). */
 
-export type DiagramKind = 'flow'
+export type DiagramKind = 'flow' | 'er'
 /** The id of an element in the catalog (`step`, `ec2`, `database`…). The catalog itself is in the renderer. */
 export type NodeKind = string
 /** The id of one of the colours an element can wear (`blue`, `red`…). Absent means the element's own default. */
@@ -29,6 +29,55 @@ export interface DiagramMeta {
 }
 
 export const EMPTY_DOC: DiagramDoc = { nodes: [], edges: [] }
+
+// ---- data models (ER): tables, columns and the relationships between them. Plain structure, no looks, so it can be exported later.
+export interface ErColumn {
+  id: string
+  name: string
+  /** The type as written (`uuid`, `varchar(120)`, `numeric(10,2)`…); not checked against any database. */
+  type: string
+  pk?: boolean
+  fk?: boolean
+  /** NOT NULL */
+  nn?: boolean
+  unique?: boolean
+  autoIncrement?: boolean
+  /** For numbers: no negative values. */
+  unsigned?: boolean
+  default?: string
+  note?: string
+}
+export interface ErTable { id: string; name: string; x: number; y: number; /** Width in pixels when the table was widened; absent means the default. */ w?: number; /** A lookup table (statuses, types...): drawn with its own header colour, and its rows in `seed` are inserted automatically. */ domain?: boolean; /** The rows of a domain table: one object per row, keyed by column id, values as text. */ seed?: Array<Record<string, string>>; columns: ErColumn[]; note?: string }
+/** How many rows of that table one row of the other can be tied to: exactly one, or many. */
+export type ErEnd = 'one' | 'many'
+/** What the database does to the rows holding a foreign key when the row they point at is deleted or its key changes. Left out means "no action". */
+export const REF_ACTIONS = ['no action', 'restrict', 'cascade', 'set null', 'set default'] as const
+export type RefAction = (typeof REF_ACTIONS)[number]
+export interface ErRelation {
+  id: string
+  from: { table: string; column?: string | null }
+  to: { table: string; column?: string | null }
+  /** The end at `from` and the end at `to`: one/many is 1:N, many/one is N:1, many/many is N:M. */
+  fromEnd: ErEnd
+  toEnd: ErEnd
+  /** ON DELETE and ON UPDATE of the foreign key (N:M has none). */
+  onDelete?: RefAction
+  onUpdate?: RefAction
+}
+export interface ErDoc { tables: ErTable[]; relations: ErRelation[] }
+export const EMPTY_ER: ErDoc = { tables: [], relations: [] }
+export type ErKind = '1:1' | '1:N' | 'N:1' | 'N:M'
+export const relationKind = (r: Pick<ErRelation, 'fromEnd' | 'toEnd'>): ErKind =>
+  r.fromEnd === 'one' ? (r.toEnd === 'one' ? '1:1' : '1:N') : (r.toEnd === 'one' ? 'N:1' : 'N:M')
+export const endsOf = (k: ErKind): { fromEnd: ErEnd; toEnd: ErEnd } =>
+  k === '1:1' ? { fromEnd: 'one', toEnd: 'one' } : k === '1:N' ? { fromEnd: 'one', toEnd: 'many' } : k === 'N:1' ? { fromEnd: 'many', toEnd: 'one' } : { fromEnd: 'many', toEnd: 'many' }
+/** A "many to one" line is the same relationship as a "one to many" one seen from the other table, so it is turned around: the "one" side is always `from`. */
+export function normalizeRelation(r: ErRelation): ErRelation {
+  if (!(r.fromEnd === 'many' && r.toEnd === 'one')) return r
+  const { from, to, ...rest } = r
+  return { ...rest, from: to, to: from, fromEnd: 'one', toEnd: 'many' }
+}
+export const emptyDoc = (kind: DiagramKind): DiagramDoc | ErDoc => (kind === 'er' ? { tables: [], relations: [] } : { nodes: [], edges: [] })
 
 /** The chain from the top-level diagram down to `id`, for the breadcrumb. Stops if the chain is broken or loops. */
 export function trail(id: string, all: DiagramMeta[]): DiagramMeta[] {

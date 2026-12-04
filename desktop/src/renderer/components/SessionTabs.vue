@@ -90,6 +90,7 @@ function startRename(g: string) { editing.value = g; editText.value = groupById(
 const tabMenu = ref<{ x: number; y: number; s: SessionView } | null>(null)
 const groupMenu = ref<{ x: number; y: number; id: string } | null>(null)
 const closeMenus = () => { tabMenu.value = null; groupMenu.value = null }
+const isModel = (id: string) => store.diagrams.find((d) => d.id === id)?.kind === 'er'
 const diagramName = (id: string) => store.diagrams.find((d) => d.id === id)?.name ?? 'Diagram'
 const showDiagramTab = (id: string) => { store.diagramId = id; openPage('diagrams') }
 const at = (e: MouseEvent) => ({ x: Math.min(e.clientX, window.innerWidth - 230), y: Math.min(e.clientY, window.innerHeight - 260) })
@@ -214,7 +215,8 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
       draggable="true" @dragstart="onDragStart($event, d)" @dragover="onDragOver($event, d)" @dragleave="drop = null" @drop="onDrop" @dragend="onDragEnd"
       @click="showDiagramTab(d)" @keydown.enter="showDiagramTab(d)" @auxclick.middle.prevent="closeDiagram(d)"
     >
-      <svg aria-hidden="true" viewBox="0 0 16 16" class="diagram-icon"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
+      <svg v-if="isModel(d)" aria-hidden="true" viewBox="0 0 16 16" class="diagram-icon"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6.5h12M6.5 6.5V13" /></svg>
+      <svg v-else aria-hidden="true" viewBox="0 0 16 16" class="diagram-icon"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
       <span class="tab-title">{{ diagramName(d) }}</span>
       <button class="tab-close" title="Close this diagram" aria-label="Close this diagram" @click.stop="closeDiagram(d)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg></button>
     </div>
@@ -241,7 +243,7 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
     <button v-if="waiting.length" class="tab-alert" :title="`Jump to ${waiting[0]!.title}`" @click="emit('select', waiting[0]!.id)">
       <i></i>{{ waiting.length }} {{ waiting.length === 1 ? 'needs' : 'need' }} you
     </button>
-    <button class="tab-new" title="New session, terminal or diagram" aria-label="New" @click="emit('create')">
+    <button class="tab-new" title="New session, terminal, diagram or data model" aria-label="New" @click="emit('create')">
       <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
     </button>
     <Teleport to="body">

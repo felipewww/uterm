@@ -30,7 +30,7 @@ const c = inject('sbx') as any
         <svg class="sb-folder-ico" aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.25h4l1.5 1.75H14v6.5H2z" /></svg>
         <input v-if="c.editingFolder === n.id" v-model="c.folderText" class="rename sb-folder-input" aria-label="Folder name" @click.stop @dblclick.stop @keydown.enter="c.commitRenameFolder" @keydown.esc.stop="c.editingFolder = null" @blur="c.commitRenameFolder" />
         <span v-else class="sb-folder-name">{{ n.name }}</span>
-        <button class="sb-folder-add" :title="`New session, terminal or diagram in ${n.name}`" :aria-label="`New session, terminal or diagram in ${n.name}`" @click.stop="c.createIn(n.id)" @dblclick.stop>
+        <button class="sb-folder-add" :title="`New session, terminal, diagram or data model in ${n.name}`" :aria-label="`New session, terminal, diagram or data model in ${n.name}`" @click.stop="c.createIn(n.id)" @dblclick.stop>
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
         </button>
         <span class="sb-count">{{ n.count }}</span>
@@ -56,13 +56,14 @@ const c = inject('sbx') as any
       @click="c.openDiagram(n.d.id)" @dblclick.stop="c.startRenameDiagram(n.d)" @contextmenu.prevent="c.openDiagramMenu($event, n.d)"
       @dragstart="c.onDragStart($event, 'diagram', n.d.id)" @dragend="c.onDragEnd"
     >
-      <svg class="sb-diagram-ico" aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
+      <svg v-if="n.d.kind === 'er'" class="sb-diagram-ico" aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6.5h12M6.5 6.5V13" /></svg>
+      <svg v-else class="sb-diagram-ico" aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
       <div class="sb-main">
         <div class="sb-line">
           <input v-if="c.editingDiagram === n.d.id" v-model="c.diagramText" class="rename sb-edit-input sb-diagram-input" aria-label="Diagram name" @click.stop @dblclick.stop @keydown.enter="c.commitRenameDiagram" @keydown.esc.stop="c.editingDiagram = null" @blur="c.commitRenameDiagram" />
           <span v-else class="sb-title">{{ n.d.name }}</span>
         </div>
-        <div class="sb-sub"><span class="sb-agent">Diagram</span><span v-if="n.zooms" class="sb-path">{{ n.zooms }} {{ n.zooms === 1 ? 'zoom' : 'zooms' }}</span></div>
+        <div class="sb-sub"><span class="sb-agent">{{ n.d.kind === 'er' ? 'Data model' : 'Diagram' }}</span><span v-if="n.zooms" class="sb-path">{{ n.zooms }} {{ n.zooms === 1 ? 'zoom' : 'zooms' }}</span></div>
       </div>
     </div>
 

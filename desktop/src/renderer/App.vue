@@ -26,9 +26,9 @@ import { selected, usd, openPage, ingestEvent, layout, markSpoken, notify, refre
 import { disposeTerminal, focusTerminal, writeTo } from './terminals'
 
 const showNew = ref(false)
-const newKind = ref<'agent' | 'terminal' | 'diagram' | undefined>(undefined)
+const newKind = ref<'agent' | 'terminal' | 'diagram' | 'model' | undefined>(undefined)
 const newInFolder = ref<string | null>(null) // the sidebar folder whose "+" was clicked
-function openNew(folderId?: string, kind?: 'agent' | 'terminal' | 'diagram') { newInFolder.value = folderId ?? null; newKind.value = kind; showNew.value = true }
+function openNew(folderId?: string, kind?: 'agent' | 'terminal' | 'diagram' | 'model') { newInFolder.value = folderId ?? null; newKind.value = kind; showNew.value = true }
 const showSettings = ref(false)
 const settingsPane = ref<string | undefined>(undefined) // which pane the Settings dialog opens on
 const showSessionSettings = ref(false)
@@ -187,7 +187,7 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
       <button class="tool" :class="{ on: !store.selectedId && !store.page }" :aria-pressed="!store.selectedId && !store.page" title="Home" aria-label="Home" @click="select(null)">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 7.75 8 3l5.5 4.75M4 6.75V13h8V6.75M6.75 13V9.75h2.5V13" /></svg>
       </button>
-        <button class="tool" title="New session, terminal or diagram" aria-label="New" @click="openNew()">
+        <button class="tool" title="New session, terminal, diagram or data model" aria-label="New" @click="openNew()">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
         </button>
       <button class="tool" :class="{ on: store.page === 'personal' }" :aria-pressed="store.page === 'personal'" title="Personal: your time in uTerm" aria-label="Personal" @click="store.page === 'personal' ? (store.page = null) : openPage('personal')">

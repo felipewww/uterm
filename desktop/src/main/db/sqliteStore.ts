@@ -12,7 +12,7 @@ import type { NewSession, SessionRepository } from './sessionStore'
 import type { UsageRecord, UsageRepository } from './usageStore'
 import { estimateMinutes } from '../activity/backfill'
 import { folderPath, type MinuteFlags, type MinuteRow, type SessionInfo } from '@shared/minutes'
-import { EMPTY_DOC, subtree, type DiagramDoc, type DiagramMeta, type LibraryEntry } from '@shared/diagrams'
+import { emptyDoc, subtree, type DiagramDoc, type DiagramKind, type DiagramMeta, type ErDoc, type LibraryEntry } from '@shared/diagrams'
 import type { TimeRepo } from '../activity/recorder'
 
 /**
@@ -256,7 +256,7 @@ export class SqliteTimeStore implements TimeRepo {
 }
 
 const metaOf = (r: Row): DiagramMeta => ({
-  id: r.id as string, folderId: (r.folder_id as string) ?? null, name: r.name as string, kind: 'flow',
+  id: r.id as string, folderId: (r.folder_id as string) ?? null, name: r.name as string, kind: (r.kind === 'er' ? 'er' : 'flow') as DiagramKind,
   parentId: (r.parent_id as string) ?? null, parentNodeId: (r.parent_node_id as string) ?? null, createdAt: Number(r.created_at), updatedAt: Number(r.updated_at)
 })
 const META = 'id, folder_id, name, kind, parent_id, parent_node_id, created_at, updated_at'
@@ -281,15 +281,16 @@ export class SqliteDiagramStore {
   constructor(private d: LocalDb) {}
   list(): DiagramMeta[] { return this.d.all(`SELECT ${META} FROM diagrams ORDER BY created_at, name`).map(metaOf) }
   private meta(id: string): DiagramMeta | null { const r = this.d.one(`SELECT ${META} FROM diagrams WHERE id = ?`, id); return r ? metaOf(r) : null }
-  get(id: string): { meta: DiagramMeta; doc: DiagramDoc } | null {
+  get(id: string): { meta: DiagramMeta; doc: DiagramDoc | ErDoc } | null {
     const r = this.d.one('SELECT * FROM diagrams WHERE id = ?', id)
     if (!r) return null
-    let doc: DiagramDoc = EMPTY_DOC
-    try { doc = JSON.parse(r.doc as string) as DiagramDoc } catch { /* a damaged document opens empty rather than blocking the diagram */ }
+    const kind: DiagramKind = r.kind === 'er' ? 'er' : 'flow'
+    let doc: DiagramDoc | ErDoc = emptyDoc(kind)
+    try { doc = JSON.parse(r.doc as string) as DiagramDoc | ErDoc } catch { /* a damaged document opens empty rather than blocking the diagram */ }
     return { meta: metaOf(r), doc }
   }
   /** A diagram opened from a step belongs to that step's project. A step has at most one. */
-  create(i: { name: string; folderId: string | null; parentId?: string | null; parentNodeId?: string | null }): DiagramMeta {
+  create(i: { kind?: DiagramKind; name: string; folderId: string | null; parentId?: string | null; parentNodeId?: string | null }): DiagramMeta {
     const parent = i.parentId ? this.meta(i.parentId) : null
     if (i.parentId && !parent) throw new Error('The diagram this step belongs to no longer exists.')
     if (parent && i.parentNodeId) {
@@ -298,10 +299,10 @@ export class SqliteDiagramStore {
     }
     const id = randomUUID(); const now = Date.now()
     this.d.run('INSERT INTO diagrams (id, folder_id, name, kind, parent_id, parent_node_id, doc, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
-      id, parent ? parent.folderId : i.folderId, i.name, 'flow', parent?.id ?? null, parent ? (i.parentNodeId ?? null) : null, JSON.stringify(EMPTY_DOC), now, now)
+      id, parent ? parent.folderId : i.folderId, i.name, i.kind ?? 'flow', parent?.id ?? null, parent ? (i.parentNodeId ?? null) : null, JSON.stringify(emptyDoc(i.kind ?? 'flow')), now, now)
     return this.meta(id)!
   }
-  save(id: string, doc: DiagramDoc): void { this.d.run('UPDATE diagrams SET doc = ?, updated_at = ? WHERE id = ?', JSON.stringify(doc), Date.now(), id) }
+  save(id: string, doc: DiagramDoc | ErDoc): void { this.d.run('UPDATE diagrams SET doc = ?, updated_at = ? WHERE id = ?', JSON.stringify(doc), Date.now(), id) }
   rename(id: string, name: string): void { this.d.run('UPDATE diagrams SET name = ? WHERE id = ?', name, id) }
   /** Moves a top-level diagram, and the zooms below it, to another project. */
   setFolder(id: string, folderId: string | null): void {
@@ -323,7 +324,7 @@ export class SqliteDiagramStore {
       const row = this.d.one('SELECT doc FROM diagrams WHERE id = ?', d.id)
       const copy = randomUUID(); ids.set(d.id, copy)
       this.d.run('INSERT INTO diagrams (id, folder_id, name, kind, parent_id, parent_node_id, doc, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
-        copy, d.folderId, d.id === id ? name : d.name, 'flow', d.id === id ? src.parentId : (d.parentId ? ids.get(d.parentId) ?? null : null), d.parentNodeId, (row?.doc as string) ?? JSON.stringify(EMPTY_DOC), now, now)
+        copy, d.folderId, d.id === id ? name : d.name, d.kind, d.id === id ? src.parentId : (d.parentId ? ids.get(d.parentId) ?? null : null), d.parentNodeId, (row?.doc as string) ?? JSON.stringify(emptyDoc(d.kind)), now, now)
     }
     return this.meta(ids.get(id)!)
   }

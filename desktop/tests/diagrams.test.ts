@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LocalDb, SqliteDiagramLibrary, SqliteDiagramStore } from '../src/main/db/sqliteStore'
-import { cloneSelection, migrateNode, subtree, trail } from '../src/shared/diagrams'
+import { cloneSelection, endsOf, migrateNode, normalizeRelation, relationKind, subtree, trail, type ErDoc } from '../src/shared/diagrams'
 import { schemas } from '../src/shared/ipc'
+import { TYPES, TYPE_GROUPS, formatType, keyMismatch, parseType, typeDef } from '../src/shared/columnTypes'
 
 const store = () => new SqliteDiagramStore(new LocalDb(':memory:'))
 const doc = { nodes: [{ id: 'a', kind: 'step' as const, x: 1, y: 2, label: 'Receive event' }], edges: [] }
@@ -131,5 +132,130 @@ describe('library of own elements and imported icons', () => {
     expect(schemas.diagramLibSave.safeParse({ ...ok, data: { icon: 'Bad Icon!', color: 'red' } }).success).toBe(false)
     expect(schemas.diagramLibSave.safeParse({ id: ID1, type: 'icon', name: 'x', data: { svg: 'not an svg at all, but long enough' } }).success).toBe(false)
     expect(schemas.diagramLibSave.safeParse({ id: ID1, type: 'icon', name: 'x', data: { svg: '<svg>' + 'a'.repeat(130000) } }).success).toBe(false)
+  })
+})
+
+describe('data models (ER)', () => {
+  const doc: ErDoc = {
+    tables: [
+      { id: 't1', name: 'users', x: 0, y: 0, columns: [{ id: 'c1', name: 'id', type: 'uuid', pk: true, nn: true }, { id: 'c2', name: 'email', type: 'varchar(120)', unique: true }] },
+      { id: 't2', name: 'orders', x: 300, y: 0, columns: [{ id: 'c3', name: 'id', type: 'uuid', pk: true }, { id: 'c4', name: 'user_id', type: 'uuid', fk: true, nn: true }] },
+      { id: 't3', name: 'tags', x: 0, y: 300, columns: [] }
+    ],
+    relations: [{ id: 'r1', from: { table: 't1', column: 'c1' }, to: { table: 't2', column: 'c4' }, fromEnd: 'one', toEnd: 'many' }]
+  }
+  it('is created with the kind asked for, saved and read back as the same structure', () => {
+    const s = store(); const d = s.create({ name: 'Model', folderId: null, kind: 'er' })
+    expect(d.kind).toBe('er')
+    expect(s.get(d.id)?.doc).toEqual({ tables: [], relations: [] })
+    s.save(d.id, doc)
+    expect(s.get(d.id)?.doc).toEqual(doc)
+    expect(schemas.diagramSave.safeParse({ id: d.id, doc }).success).toBe(true)
+  })
+  it('a flow is still a flow and a copy keeps the kind', () => {
+    const s = store(); const f = s.create({ name: 'Flow', folderId: null }); const m = s.create({ name: 'Model', folderId: null, kind: 'er' })
+    expect(f.kind).toBe('flow')
+    expect(s.duplicate(m.id, 'Model copy')?.kind).toBe('er')
+    expect(s.duplicate(f.id, 'Flow copy')?.kind).toBe('flow')
+  })
+  it('names the relationship from its two ends', () => {
+    expect(relationKind({ fromEnd: 'one', toEnd: 'many' })).toBe('1:N')
+    expect(relationKind({ fromEnd: 'many', toEnd: 'one' })).toBe('N:1')
+    expect(relationKind({ fromEnd: 'many', toEnd: 'many' })).toBe('N:M')
+    expect(relationKind({ fromEnd: 'one', toEnd: 'one' })).toBe('1:1')
+    for (const k of ['1:1', '1:N', 'N:1', 'N:M'] as const) expect(relationKind(endsOf(k))).toBe(k)
+  })
+  it('rejects ends and sizes that are not ours', () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const bad = { tables: [], relations: [{ id: 'r', from: { table: 'a' }, to: { table: 'b' }, fromEnd: 'few', toEnd: 'many' }] }
+    expect(schemas.diagramSave.safeParse({ id, doc: bad }).success).toBe(false)
+    const huge = { tables: [{ id: 't', name: 'x', x: 0, y: 0, columns: Array.from({ length: 201 }, (_, i) => ({ id: `c${i}`, name: 'a', type: 'int' })) }], relations: [] }
+    expect(schemas.diagramSave.safeParse({ id, doc: huge }).success).toBe(false)
+  })
+})
+
+describe('column types', () => {
+  it('offers whole numbers (that can auto increment), decimals, text, binary, dates and the rest', () => {
+    expect(TYPE_GROUPS.length).toBeGreaterThanOrEqual(6)
+    for (const t of ['tinyint', 'int', 'bigint', 'decimal', 'varchar', 'text', 'boolean', 'uuid', 'json', 'timestamp', 'date', 'enum']) expect(typeDef(t), t).toBeTruthy()
+    expect(typeDef('int')?.integer).toBe(true)
+    expect(typeDef('varchar')?.integer).toBeFalsy()
+    expect(new Set(TYPES.map((t) => t.id)).size).toBe(TYPES.length) // no type listed twice
+  })
+  it('takes a type apart and puts it back together', () => {
+    expect(parseType('varchar(255)')).toEqual({ base: 'varchar', params: '255', known: true })
+    expect(parseType('DECIMAL( 10, 2 )')).toEqual({ base: 'decimal', params: '10,2', known: true })
+    expect(parseType('int')).toEqual({ base: 'int', params: '', known: true })
+    expect(parseType("enum('a','b')")).toMatchObject({ base: 'enum', params: "'a','b'" })
+    expect(parseType('citext').known).toBe(false)
+    expect(formatType('varchar', '120')).toBe('varchar(120)')
+    expect(formatType('int', '')).toBe('int')
+    expect(formatType(parseType('numeric(8,3)').base, parseType('numeric(8,3)').params)).toBe('numeric(8,3)')
+  })
+})
+
+describe('foreign key types', () => {
+  it('refuses a key of another type, allows the same type with another length', () => {
+    expect(keyMismatch({ type: 'uuid' }, { type: 'varchar(36)' })).toMatch(/uuid cannot point at varchar/)
+    expect(keyMismatch({ type: 'uuid' }, { type: 'uuid' })).toBeNull()
+    expect(keyMismatch({ type: 'varchar(50)' }, { type: 'varchar(255)' })).toBeNull()
+    expect(keyMismatch({ type: 'integer' }, { type: 'int' })).toBeNull()
+    expect(keyMismatch({ type: 'int' }, { type: 'bigint' })).not.toBeNull()
+    expect(keyMismatch({ type: 'int', unsigned: true }, { type: 'int' })).toMatch(/unsigned/)
+    expect(keyMismatch({ type: '' }, { type: 'int' })).toBeNull()
+  })
+})
+
+describe('table width', () => {
+  it('keeps a widened table and refuses an absurd width', () => {
+    const s = store()
+    const m = s.create({ name: 'Wide', folderId: null, kind: 'er' })
+    const doc: ErDoc = { tables: [{ id: 't', name: 'a', x: 0, y: 0, w: 400, columns: [] }], relations: [] }
+    expect(schemas.diagramSave.safeParse({ id: m.id, doc }).success).toBe(true)
+    s.save(m.id, doc)
+    expect((s.get(m.id)!.doc as ErDoc).tables[0]!.w).toBe(400)
+    expect(schemas.diagramSave.safeParse({ id: m.id, doc: { ...doc, tables: [{ ...doc.tables[0]!, w: 50 }] } }).success).toBe(false)
+  })
+})
+
+describe('many to one lines', () => {
+  it('are turned around into one to many', () => {
+    const r = { id: 'r', from: { table: 'orders', column: 'user_id' }, to: { table: 'users', column: 'id' }, fromEnd: 'many' as const, toEnd: 'one' as const }
+    expect(normalizeRelation(r)).toEqual({ id: 'r', from: { table: 'users', column: 'id' }, to: { table: 'orders', column: 'user_id' }, fromEnd: 'one', toEnd: 'many' })
+    const ok = { ...r, fromEnd: 'one' as const, toEnd: 'many' as const }
+    expect(normalizeRelation(ok)).toBe(ok)
+  })
+})
+
+describe('ON DELETE / ON UPDATE', () => {
+  const rel = { id: 'r', from: { table: 'a', column: 'x' }, to: { table: 'b', column: 'y' }, fromEnd: 'one', toEnd: 'many', onDelete: 'cascade', onUpdate: 'set null' }
+  const id = '00000000-0000-4000-8000-000000000002'
+  it('are kept with the relationship and only the known actions are accepted', () => {
+    const s = store(); const m = s.create({ name: 'Actions', folderId: null, kind: 'er' })
+    const doc = { tables: [], relations: [rel] } as unknown as ErDoc
+    expect(schemas.diagramSave.safeParse({ id, doc }).success).toBe(true)
+    s.save(m.id, doc)
+    expect((s.get(m.id)!.doc as ErDoc).relations[0]).toMatchObject({ onDelete: 'cascade', onUpdate: 'set null' })
+    expect(schemas.diagramSave.safeParse({ id, doc: { tables: [], relations: [{ ...rel, onDelete: 'explode' }] } }).success).toBe(false)
+  })
+  it('survive turning a many-to-one line around', () => {
+    const r = { id: 'r', from: { table: 'b', column: 'y' }, to: { table: 'a', column: 'x' }, fromEnd: 'many' as const, toEnd: 'one' as const, onDelete: 'cascade' as const }
+    expect(normalizeRelation(r)).toMatchObject({ from: { table: 'a' }, fromEnd: 'one', toEnd: 'many', onDelete: 'cascade' })
+  })
+})
+
+describe('domain tables', () => {
+  const id = '00000000-0000-4000-8000-000000000003'
+  const table = { id: 't', name: 'status', x: 0, y: 0, domain: true, columns: [{ id: 'c1', name: 'id', type: 'int' }, { id: 'c2', name: 'label', type: 'text' }], seed: [{ c1: '1', c2: 'Open' }, { c1: '2', c2: 'Closed' }] }
+  it('keep the flag and the seed rows, and refuse an oversized seed', () => {
+    const s = store(); const m = s.create({ name: 'Domain', folderId: null, kind: 'er' })
+    const doc = { tables: [table], relations: [] } as unknown as ErDoc
+    expect(schemas.diagramSave.safeParse({ id, doc }).success).toBe(true)
+    s.save(m.id, doc)
+    expect((s.get(m.id)!.doc as ErDoc).tables[0]).toMatchObject({ domain: true, seed: [{ c1: '1', c2: 'Open' }, { c1: '2', c2: 'Closed' }] })
+    const many = { tables: [{ ...table, seed: Array.from({ length: 501 }, () => ({ c1: '1' })) }], relations: [] }
+    expect(schemas.diagramSave.safeParse({ id, doc: many }).success).toBe(false)
+    const long = { tables: [{ ...table, seed: [{ c1: 'x'.repeat(401) }] }], relations: [] }
+    expect(schemas.diagramSave.safeParse({ id, doc: long }).success).toBe(false)
   })
 })

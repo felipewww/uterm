@@ -1,4 +1,5 @@
 /* Sessions box (left): same language as the side panel and the tabs. No borders anywhere. */
+.app .sidebar.diagrams { --accent: var(--pick-diagrams, #8b6cf0); }
 .app .sidebar { --accent: var(--pick-sessions, #8b6cf0); /* the user's color (Settings → Colors) */
   --accent-hover: color-mix(in srgb, var(--accent) 75%, #fff); --accent-text: color-mix(in srgb, var(--accent) 62%, #fff); --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent); --accent-outline: color-mix(in srgb, var(--accent-hover) 50%, transparent);
   --text-secondary: #a7adb8; --text-tertiary: #737a86;

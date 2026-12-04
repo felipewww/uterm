@@ -239,7 +239,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
 <template>
   <aside class="sidebar">
     <div class="sidebar-head">
-      <span class="brand">Sessions</span>
+      <span class="brand">Agents</span>
       <span class="head-count">{{ totalCount }}</span>
       <span v-if="liveCount" class="head-live" :title="`${liveCount} running`"><i></i>{{ liveCount }}</span>
       <span class="head-tools">

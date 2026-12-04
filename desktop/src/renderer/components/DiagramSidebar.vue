@@ -160,7 +160,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
 </script>
 
 <template>
-  <aside class="sidebar">
+  <aside class="sidebar diagrams">
     <div class="sidebar-head">
       <span class="brand">Diagrams</span>
       <span class="head-count">{{ total }}</span>

@@ -192,10 +192,10 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
 <template>
   <div class="app" :style="{ '--sidebar-width': layout.sidebarW + 'px', '--activity-width': layout.activityW + 'px' }">
     <nav class="edgebar left" aria-label="Panels">
-      <button class="tool mod first" :class="{ on: !inDiagrams, joined: !inDiagrams && store.showSessions }" :aria-pressed="!inDiagrams" title="Sessions and terminals: click again to hide or show the list" aria-label="Sessions and terminals" @click="goSessions">
+      <button class="tool mod first" :class="{ on: !inDiagrams, joined: !inDiagrams && store.showSessions }" :aria-pressed="!inDiagrams" title="Agents: click again to hide or show the list" aria-label="Agents" @click="goSessions">
         <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg>
       </button>
-      <button class="tool mod" :class="{ on: inDiagrams, joined: inDiagrams && store.showSessions }" :aria-pressed="inDiagrams" title="Diagrams and data models: click again to hide or show the list" aria-label="Diagrams and data models" @click="goDiagrams">
+      <button class="tool mod k-diagrams" :class="{ on: inDiagrams, joined: inDiagrams && store.showSessions }" :aria-pressed="inDiagrams" title="Diagrams and data models: click again to hide or show the list" aria-label="Diagrams and data models" @click="goDiagrams">
         <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
       </button>
       <span class="edge-sep" aria-hidden="true"></span>

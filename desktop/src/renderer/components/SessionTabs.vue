@@ -192,7 +192,7 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
 </script>
 
 <template>
-  <div class="tabbar" @wheel="onWheel">
+  <div class="tabbar" :class="{ diagrams: inDiagrams }" @wheel="onWheel">
     <div v-if="store.logs.length && !inDiagrams" class="tab logs-tab" :class="{ active: store.page === 'logs' }" role="tab" :aria-selected="store.page === 'logs'" title="Container logs" tabindex="0" @click="openPage('logs')" @keydown.enter="openPage('logs')" @auxclick.middle.prevent="closeLogs()">
       <svg aria-hidden="true" viewBox="0 0 16 16" class="logs-icon"><path d="M3 4h10M3 6.75h7M3 9.5h10M3 12.25h5" /></svg>
       <span class="tab-title">Logs · {{ store.logs.length }}</span>

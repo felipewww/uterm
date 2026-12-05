@@ -28,3 +28,6 @@ docker-compose.gpu.generated.yml
 
 # built-in speech model bundled into the macOS build (downloaded once by scripts/fetch-stt-model.sh)
 desktop/build/models/
+
+site/.vitepress/cache/
+site/.vitepress/dist/

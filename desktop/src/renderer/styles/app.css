@@ -599,6 +599,8 @@
 
 
 .edge-spacer { flex: 1; }
+/* the logo sits at the top of the left bar and never moves; the module buttons start below it */
+.edge-logo { flex: none; width: 26px; height: 26px; margin: 6px 0 10px; object-fit: contain; user-select: none; pointer-events: none; }
 .tool.warn { color: var(--warning); }
 
 /* cloud spend in the bar: the icon with this month's amount under it */

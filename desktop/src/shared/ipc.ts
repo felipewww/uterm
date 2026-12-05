@@ -95,6 +95,7 @@ export const schemas = {
     database: z.string().trim().max(128), user: z.string().trim().min(1).max(128), ssl: z.boolean(), readOnly: z.boolean(), password: z.string().max(512).optional()
   }),
   dbColumns: z.object({ id: Id, schema: z.string().min(1).max(256), table: z.string().min(1).max(256) }),
+  dbToModel: z.object({ id: Id, schema: z.string().min(1).max(200), name: z.string().trim().min(1).max(120).optional(), tables: z.array(z.string().min(1).max(200)).min(1).max(2000).optional(), related: z.boolean().optional() }),
   dbQuery: z.object({ id: Id, sql: z.string().trim().min(1).max(200_000), runId: z.string().min(1).max(64), schema: z.string().min(1).max(200).optional() }),
   dbRows: z.object({
     id: Id, schema: z.string().min(1).max(256), table: z.string().min(1).max(256),

@@ -56,6 +56,8 @@ screen scraping is used for semantics.
 - **Recording shortcut** is an in-app (focused-window) shortcut; a global OS-level shortcut is a later option.
 - **Audio is optional:** STT/TTS failures surface as toasts/status-bar state and never touch terminals.
 
+- **One floating menu.** Every right-click / floating menu uses `FloatMenu.vue` (placement, stays inside the window, optional header) and `MenuItem.vue` (icon, label, hint, key, danger); the look is in `design/primitives.css` (`.menu*`). A new menu must use them, not its own markup.
+
 ## Capability differences
 | | Claude Code | Codex CLI |
 |---|---|---|

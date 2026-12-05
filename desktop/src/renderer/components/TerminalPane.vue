@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FloatMenu from './FloatMenu.vue'
+import MenuItem from './MenuItem.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AGENT_LABELS, ON_MAC } from '@shared/types'
 import { ingestHistory, selected, store } from '../store'
@@ -82,11 +84,11 @@ async function resume() {
   <div class="terminal-wrap">
     <div ref="container" class="terminal-container" @contextmenu.prevent="openMenu"></div>
     <Teleport to="body">
-      <div v-if="menu" class="menu" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop @contextmenu.prevent>
-        <button class="menu-item" role="menuitem" :disabled="!menu.copy" @click="act(copySelection)">Copy<kbd class="kbd">{{ ON_MAC ? '⌘C' : 'Ctrl+Shift+C' }}</kbd></button>
-        <button class="menu-item" role="menuitem" @click="act(pasteInto)">Paste<kbd class="kbd">{{ ON_MAC ? '⌘V' : 'Ctrl+Shift+V' }}</kbd></button>
-        <button class="menu-item" role="menuitem" @click="act(selectAllIn)">Select all</button>
-      </div>
+      <FloatMenu v-if="menu" :x="menu.x" :y="menu.y">
+        <MenuItem :disabled="!menu.copy" :kbd="ON_MAC ? '⌘C' : 'Ctrl+Shift+C'" @click="act(copySelection)">Copy</MenuItem>
+        <MenuItem :kbd="ON_MAC ? '⌘V' : 'Ctrl+Shift+V'" @click="act(pasteInto)">Paste</MenuItem>
+        <MenuItem @click="act(selectAllIn)">Select all</MenuItem>
+      </FloatMenu>
     </Teleport>
     <div v-if="closed" class="terminal-overlay">
       <div class="resume-card" role="dialog" aria-label="Closed session">

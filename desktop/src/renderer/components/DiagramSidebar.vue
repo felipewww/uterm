@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FloatMenu from './FloatMenu.vue'
+import MenuItem from './MenuItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref } from 'vue'
 import type { DiagramMeta } from '@shared/diagrams'
 import { deleteDiagram, diagramFolders, inDiagrams, notify, openDiagram, refreshDiagrams, store } from '../store'
@@ -212,27 +214,29 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       </div>
     </div>
 
-    <div v-if="dmenu" class="menu" role="menu" :style="{ left: dmenu.x + 'px', top: dmenu.y + 'px' }" @click.stop @contextmenu.prevent>
-      <button class="menu-item" role="menuitem" @click="act(() => openDiagram(dmenu!.d.id))">Open</button>
-      <button class="menu-item" role="menuitem" @click="act(() => startRenameDiagram(dmenu!.d))">Rename</button>
-      <button class="menu-item" role="menuitem" @click="act(() => duplicateDiagram(dmenu!.d))">Duplicate<small class="menu-hint">with its sub-diagrams</small></button>
+    <FloatMenu v-if="dmenu" :x="dmenu.x" :y="dmenu.y">
+      <MenuItem @click="act(() => openDiagram(dmenu!.d.id))">Open</MenuItem>
+      <MenuItem @click="act(() => startRenameDiagram(dmenu!.d))">Rename</MenuItem>
+      <MenuItem hint="with its sub-diagrams" @click="act(() => duplicateDiagram(dmenu!.d))">Duplicate</MenuItem>
       <div class="menu-sep"></div>
       <div class="menu-label">Move to group</div>
-      <button v-for="f in folderOptions()" :key="f.id" class="menu-item" role="menuitem" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveDiagram(dmenu!.d.id, f.id))">{{ f.name }}<span v-if="dmenu.d.folderId === f.id" class="menu-check">✓</span></button>
-      <button v-if="dmenu.d.folderId" class="menu-item" role="menuitem" @click="act(() => moveDiagram(dmenu!.d.id, null))">Remove from group</button>
+      <MenuItem v-for="f in folderOptions()" :key="f.id" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveDiagram(dmenu!.d.id, f.id))">
+        {{ f.name }}<template #end><span v-if="dmenu.d.folderId === f.id" class="menu-check">✓</span></template>
+      </MenuItem>
+      <MenuItem v-if="dmenu.d.folderId" @click="act(() => moveDiagram(dmenu!.d.id, null))">Remove from group</MenuItem>
       <div class="menu-sep"></div>
-      <button v-if="!dmenu.sure" class="menu-item danger" role="menuitem" @click="dmenu.sure = true">Delete…</button>
-      <button v-else class="menu-item danger" role="menuitem" @click="act(() => removeDiagram(dmenu!.d))">Click again to delete{{ zoomsOf(dmenu.d) ? ` it and ${zoomsOf(dmenu.d)} ${zoomsOf(dmenu.d) === 1 ? 'zoom' : 'zooms'}` : '' }}</button>
-    </div>
-    <div v-if="folderMenu" class="menu" role="menu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }" @click.stop @contextmenu.prevent>
-      <button class="menu-item" role="menuitem" @click="act(() => startNewFolder(folderMenu!.id))">New subgroup</button>
-      <button class="menu-item" role="menuitem" @click="act(() => startRenameFolder(folderMenu!.id, folderMenu!.name))">Rename group</button>
+      <MenuItem v-if="!dmenu.sure" danger @click="dmenu.sure = true">Delete…</MenuItem>
+      <MenuItem v-else danger @click="act(() => removeDiagram(dmenu!.d))">Click again to delete{{ zoomsOf(dmenu.d) ? ` it and ${zoomsOf(dmenu.d)} ${zoomsOf(dmenu.d) === 1 ? 'zoom' : 'zooms'}` : '' }}</MenuItem>
+    </FloatMenu>
+    <FloatMenu v-if="folderMenu" :x="folderMenu.x" :y="folderMenu.y">
+      <MenuItem @click="act(() => startNewFolder(folderMenu!.id))">New subgroup</MenuItem>
+      <MenuItem @click="act(() => startRenameFolder(folderMenu!.id, folderMenu!.name))">Rename group</MenuItem>
       <div class="menu-sep"></div>
       <div class="menu-label">Move group to</div>
-      <button class="menu-item" role="menuitem" @click="act(() => moveFolder(folderMenu!.id, null))">Top level</button>
-      <button v-for="f in folderOptions(folderMenu.id)" :key="f.id" class="menu-item" role="menuitem" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveFolder(folderMenu!.id, f.id))">{{ f.name }}</button>
+      <MenuItem @click="act(() => moveFolder(folderMenu!.id, null))">Top level</MenuItem>
+      <MenuItem v-for="f in folderOptions(folderMenu.id)" :key="f.id" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveFolder(folderMenu!.id, f.id))">{{ f.name }}</MenuItem>
       <div class="menu-sep"></div>
-      <button class="menu-item" role="menuitem" @click="act(() => deleteFolder(folderMenu!.id))">Delete group (contents move up)</button>
-    </div>
+      <MenuItem @click="act(() => deleteFolder(folderMenu!.id))">Delete group (contents move up)</MenuItem>
+    </FloatMenu>
   </aside>
 </template>

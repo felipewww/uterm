@@ -31,6 +31,7 @@ import { McpManager } from './mcp/manager'
 import { NO_MCP } from './mcp/launch'
 import { SECRET_NAMES, SecretStore, type SecretName } from './secrets'
 import { DbManager, type DbTarget } from './databases'
+import { MAX_MODEL_TABLES, pickTables, schemaToModel } from '@shared/reverse'
 import type { DbConnection } from '@shared/databases'
 import { ShellAdapter } from './agents/shell'
 import { SystemSampler } from './system'
@@ -305,6 +306,19 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   })
   ipcMain.handle('databases:schemas', (_e, p) => { const { id } = parse(schemas.id, p); return dbManager.schemas(id, savedTarget(id)) })
   ipcMain.handle('databases:columns', (_e, p) => { const a = parse(schemas.dbColumns, p); return dbManager.columns(a.id, savedTarget(a.id), a.schema, a.table) })
+  ipcMain.handle('databases:toModel', async (_e, p) => {
+    const a = parse(schemas.dbToModel, p)
+    const all = await dbManager.reverse(a.id, savedTarget(a.id), a.schema)
+    const picked = pickTables(all.tables, all.fks, a.tables, !!a.related)
+    const r = { ...all, tables: picked.tables }
+    if (!r.tables.length) throw new Error(`There are no tables in ${a.schema} to turn into a model.`)
+    if (r.tables.length > MAX_MODEL_TABLES) throw new Error(`${a.schema} has ${r.tables.length} tables; a model takes up to ${MAX_MODEL_TABLES}. Export a smaller schema.`)
+    const doc = schemaToModel(r.tables, r.fks)
+    const conn = dbs().get(a.id, hasPass)
+    const meta = diagrams().create({ kind: 'er', name: a.name ?? `${conn?.name ?? 'Database'} · ${a.schema}`.slice(0, 120), folderId: null })
+    diagrams().save(meta.id, doc); send('diagrams:changed')
+    return { id: meta.id, name: meta.name, tables: doc.tables.length, relations: doc.relations.length, outside: r.outside, added: picked.added.length }
+  })
   ipcMain.handle('databases:allColumns', (_e, p) => { const { id } = parse(schemas.id, p); return dbManager.allColumns(id, savedTarget(id)) })
   ipcMain.handle('databases:query', async (_e, p) => {
     const a = parse(schemas.dbQuery, p)

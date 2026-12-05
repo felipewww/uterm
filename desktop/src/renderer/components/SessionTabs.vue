@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FloatMenu from './FloatMenu.vue'
+import MenuItem from './MenuItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AGENT_LABELS, type SessionView } from '@shared/types'
 import { closeDiagram, closeLogs, inDiagrams, openPage, store } from '../store'
@@ -254,23 +256,27 @@ watch(() => [grouped.value.map((g) => `${g.group ?? ''}:${g.tabs.length}`).join(
       <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
     </button>
     <Teleport to="body">
-      <div v-if="tabMenu" class="menu" role="menu" :style="{ left: tabMenu.x + 'px', top: tabMenu.y + 'px' }" @click.stop @contextmenu.prevent>
-        <button class="menu-item" role="menuitem" @click="act(() => newGroupWith(tabMenu!.id))">Add to new group</button>
+      <FloatMenu v-if="tabMenu" :x="tabMenu.x" :y="tabMenu.y">
+        <MenuItem @click="act(() => newGroupWith(tabMenu!.id))">Add to new group</MenuItem>
         <template v-if="mine.length">
           <div class="menu-label">Add to group</div>
-          <button v-for="g in mine" :key="g.id" class="menu-item" role="menuitem" @click="act(() => addTo(tabMenu!.id, g.id))"><i class="menu-dot" :style="{ background: colorCss(g.color) }"></i>{{ g.name }}<span v-if="gs.members[tabMenu.id] === g.id" class="menu-check">✓</span></button>
+          <MenuItem v-for="g in mine" :key="g.id" @click="act(() => addTo(tabMenu!.id, g.id))">
+            <template #icon><i class="menu-dot" :style="{ background: colorCss(g.color) }"></i></template>
+            {{ g.name }}
+            <template #end><span v-if="gs.members[tabMenu.id] === g.id" class="menu-check">✓</span></template>
+          </MenuItem>
         </template>
-        <button v-if="gs.members[tabMenu.id]" class="menu-item" role="menuitem" @click="act(() => removeFromGroup(tabMenu!.id))">Remove from group</button>
+        <MenuItem v-if="gs.members[tabMenu.id]" @click="act(() => removeFromGroup(tabMenu!.id))">Remove from group</MenuItem>
         <div class="menu-sep"></div>
-        <button class="menu-item" role="menuitem" @click="act(() => tabMenu!.close())">Close tab</button>
-      </div>
-      <div v-if="groupMenu" class="menu" role="menu" :style="{ left: groupMenu.x + 'px', top: groupMenu.y + 'px' }" @click.stop @contextmenu.prevent>
-        <button class="menu-item" role="menuitem" @click="act(() => startRename(groupMenu!.id))">Rename group</button>
+        <MenuItem @click="act(() => tabMenu!.close())">Close tab</MenuItem>
+      </FloatMenu>
+      <FloatMenu v-if="groupMenu" :x="groupMenu.x" :y="groupMenu.y">
+        <MenuItem @click="act(() => startRename(groupMenu!.id))">Rename group</MenuItem>
         <div class="menu-label">Color</div>
         <div class="menu-swatches"><button v-for="c in COLORS" :key="c.id" class="swatch" :class="{ on: groupById(groupMenu.id).color === c.id }" :style="{ background: c.css }" :aria-label="c.id" @click="groupById(groupMenu!.id).color = c.id"></button></div>
         <div class="menu-sep"></div>
-        <button class="menu-item" role="menuitem" @click="act(() => ungroup(groupMenu!.id))">Delete group (keeps the tabs)</button>
-      </div>
+        <MenuItem @click="act(() => ungroup(groupMenu!.id))">Delete group (keeps the tabs)</MenuItem>
+      </FloatMenu>
     </Teleport>
   </div>
 </template>

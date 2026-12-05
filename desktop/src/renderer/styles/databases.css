@@ -150,3 +150,18 @@
 .mcpd-chips { display: flex; gap: 8px; } .mcpd-chip { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 7px 14px; border: 1px solid var(--border-subtle); border-radius: 999px; background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--text-sm); cursor: pointer; } .mcpd-chip input { position: absolute; opacity: 0; pointer-events: none; } .mcpd-chip.on { color: var(--text-primary); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface-sunken)); } .mcpd-chip:has(input:focus-visible) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .mcpd-error { margin: 0; padding: 9px 12px; border-radius: var(--radius-md); background: var(--danger-soft); color: var(--danger); font-size: var(--text-xs); line-height: 1.4; overflow-wrap: anywhere; }
 .mcpd-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+
+/* export to a data model: pick the tables */
+.exm { width: min(520px, 92vw); display: flex; flex-direction: column; gap: 12px; padding: 20px; --accent: #4cc38a; --accent-hover: #6fd6a2; --text-on-accent: #0c1f16; }
+.exm header h2 { margin: 0 0 4px; font-size: var(--text-lg); } .exm header p { margin: 0; color: var(--text-secondary); font-size: var(--text-sm); }
+.exm-field { display: flex; flex-direction: column; gap: 5px; font-size: var(--text-sm); color: var(--text-secondary); }
+.exm-field input, .exm-search { padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--text-primary); font: inherit; }
+.exm-field input:focus, .exm-search:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+.exm-tools { display: flex; gap: 8px; } .exm-search { flex: 1; min-width: 0; }
+.exm-list { max-height: 300px; overflow: auto; padding: 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-sunken); }
+.exm-row { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; } .exm-row:hover { background: var(--accent-soft, rgba(255,255,255,.04)); } .exm-row.on { color: var(--text-primary); }
+.exm input[type="checkbox"] { accent-color: var(--accent); }
+.exm-none { margin: 10px; color: var(--text-tertiary); font-size: var(--text-sm); }
+.exm-opt { display: flex; align-items: center; gap: 9px; font-size: var(--text-sm); color: var(--text-secondary); } .exm-opt small { color: var(--text-tertiary); }
+.exm footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; } .exm-count { margin-right: auto; color: var(--text-tertiary); font-size: var(--text-sm); }
+.exm .exm-row, .exm .exm-opt { flex-direction: row; justify-content: flex-start; text-align: left; align-items: center; width: auto; } .exm input[type="checkbox"] { width: auto; flex: none; margin: 0; padding: 0; }

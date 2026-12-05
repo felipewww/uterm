@@ -241,7 +241,6 @@
 .folder-empty { padding: 9px 12px; border: 1px dashed var(--border-subtle); border-radius: var(--radius-md); color: var(--text-tertiary); font-size: var(--text-sm); }
 .root-drop { padding: 12px; border: 1px dashed var(--border-subtle); border-radius: var(--radius-md); color: var(--text-tertiary); font-size: var(--text-sm); text-align: center; }
 .root-drop.drop-target { color: var(--accent-text); }
-.menu-label { padding: 4px 10px 2px; color: var(--text-tertiary); font-size: 11px; font-weight: var(--weight-semibold); }
 .menu-check { color: var(--accent-text); }
 
 /* Activity as a conversation */
@@ -570,7 +569,6 @@
 .pane-title.first { margin-top: 14px; }
 /* Settings → Voice: try a phrase */
 .field.wide textarea { width: 100%; min-height: 76px; resize: vertical; padding: 8px 10px; font-size: var(--text-sm); line-height: 1.5; }
-.menu-item:disabled { opacity: .4; cursor: default; } .menu-item:disabled:hover { background: none; }
 
 /* Settings → Colors */
 .colors-note { margin: 0 0 4px; color: var(--text-secondary); font-size: var(--text-sm); }

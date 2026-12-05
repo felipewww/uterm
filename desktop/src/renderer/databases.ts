@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue'
 import { fromRef, fromTable, isSimpleSelect, previewSql, type DbColumn, type DbConnection, type DbHistoryItem, type DbResult, type DbSchema } from '@shared/databases'
-import { notify, openPage } from './store'
+import { notify, openDiagram, openPage } from './store'
 
 /** One SQL tab: the text, and what the last run of it gave. Nothing here is saved between runs of the app. */
 export interface QueryTab {
@@ -95,6 +95,15 @@ export function openQuery(connId: string, opts: { sql?: string; title?: string; 
   const live = dbs.tabs.find((t) => t.id === tab.id)!
   if (opts.run && opts.sql) void runQuery(live.id)
   return live
+}
+/** Reads a schema of the database and makes a data model of it (tables, columns, keys, relations), then opens it in Diagrams. */
+export async function exportToModel(connId: string, schema: string, pick: { tables?: string[]; related?: boolean; name?: string } = {}): Promise<void> {
+  notify('info', `Reading ${schema}…`, 3000)
+  try {
+    const r = await window.echo.databases.toModel({ id: connId, schema, ...(pick.tables ? { tables: pick.tables } : {}), ...(pick.related ? { related: true } : {}), ...(pick.name ? { name: pick.name } : {}) }) as { id: string; name: string; tables: number; relations: number; outside: number; added: number }
+    openDiagram(r.id)
+    notify('info', `${r.name}: ${r.tables} tables, ${r.relations} relations.${r.added ? ` ${r.added} related table${r.added === 1 ? '' : 's'} came along.` : ''}${r.outside ? ` ${r.outside} relation${r.outside === 1 ? '' : 's'} to other schemas left out.` : ''}`)
+  } catch (e) { notify('error', clean(e)) }
 }
 export function openTable(connId: string, schema: string, table: string): void {
   const c = connectionOf(connId)

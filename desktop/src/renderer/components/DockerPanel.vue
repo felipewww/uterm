@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FloatMenu from './FloatMenu.vue'
+import MenuItem from './MenuItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { removalCommands, type DockerAction, type DockerContainer, type DockerDetails, type DockerList, type DockerRemoval, type DockerStats } from '@shared/docker'
 import { assign, bytes, hostPorts, imageSize, matching, parseGroups, shortFolder, removeGroup, runLine, sections, staleness } from '../dockerGroups'
@@ -234,12 +236,12 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       </button>
     </div>
     <Teleport to="body">
-      <div v-if="menu" class="menu" role="menu" :style="{ left: menu.left + 'px', bottom: menu.bottom + 'px' }" @click.stop @contextmenu.prevent>
+      <FloatMenu v-if="menu" :left="menu.left" :bottom="menu.bottom">
         <div class="menu-label">Move to</div>
-        <button v-for="group in g.groups" :key="group.id" class="menu-item" role="menuitem" @click="moveTo(group.id)">{{ group.name }}<span v-if="allIn(group.id)" class="menu-check">✓</span></button>
-        <button class="menu-item" role="menuitem" @click="moveToNewGroup">New group…</button>
-        <template v-if="anyGrouped"><div class="menu-sep"></div><button class="menu-item" role="menuitem" @click="moveTo(null)">Remove from group</button></template>
-      </div>
+        <MenuItem v-for="group in g.groups" :key="group.id" @click="moveTo(group.id)">{{ group.name }}<template #end><span v-if="allIn(group.id)" class="menu-check">✓</span></template></MenuItem>
+        <MenuItem @click="moveToNewGroup">New group…</MenuItem>
+        <template v-if="anyGrouped"><div class="menu-sep"></div><MenuItem @click="moveTo(null)">Remove from group</MenuItem></template>
+      </FloatMenu>
       <div v-if="removal" class="modal-backdrop" v-backdrop-close="closeRemoval" @keydown.esc="closeRemoval">
         <div class="modal dk-modal" role="alertdialog" aria-labelledby="dk-del-title">
           <h2 id="dk-del-title">Delete {{ removal.list.length === 1 ? 'container' : `${removal.list.length} containers` }}?</h2>

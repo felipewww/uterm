@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FloatMenu from './FloatMenu.vue'
+import MenuItem from './MenuItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref } from 'vue'
 import { AGENT_LABELS, type SessionView } from '@shared/types'
 import { notify, sessionFolders, store } from '../store'
@@ -290,29 +292,31 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       </div>
     </div>
 
-    <div v-if="menu" class="menu" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop @contextmenu.prevent>
-      <button class="menu-item" role="menuitem" @click="act(() => startEdit(menu!.s))">Rename<kbd class="kbd">F2</kbd></button>
-      <button v-if="menu.s.running" class="menu-item" role="menuitem" @click="act(() => close(menu!.s))">Stop session</button>
+    <FloatMenu v-if="menu" :x="menu.x" :y="menu.y">
+      <MenuItem kbd="F2" @click="act(() => startEdit(menu!.s))">Rename</MenuItem>
+      <MenuItem v-if="menu.s.running" @click="act(() => close(menu!.s))">Stop session</MenuItem>
       <div class="menu-sep"></div>
       <div class="menu-label">Move to folder</div>
-      <button v-for="f in folderOptions()" :key="f.id" class="menu-item" role="menuitem" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveTo(menu!.s, f.id))">{{ f.name }}<span v-if="menu.s.folderId === f.id" class="menu-check">✓</span></button>
-      <button class="menu-item" role="menuitem" @click="act(() => moveToNewFolder(menu!.s))">New folder…</button>
-      <button v-if="menu.s.folderId" class="menu-item" role="menuitem" @click="act(() => moveTo(menu!.s, null))">Remove from folder</button>
+      <MenuItem v-for="f in folderOptions()" :key="f.id" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveTo(menu!.s, f.id))">
+        {{ f.name }}<template #end><span v-if="menu.s.folderId === f.id" class="menu-check">✓</span></template>
+      </MenuItem>
+      <MenuItem @click="act(() => moveToNewFolder(menu!.s))">New folder…</MenuItem>
+      <MenuItem v-if="menu.s.folderId" @click="act(() => moveTo(menu!.s, null))">Remove from folder</MenuItem>
       <div class="menu-sep"></div>
-      <button class="menu-item" role="menuitem" @click="act(() => copyPath(menu!.s))">Copy path</button>
-      <button class="menu-item" role="menuitem" @click="act(() => openVscode(menu!.s))">Open in VS Code</button>
+      <MenuItem @click="act(() => copyPath(menu!.s))">Copy path</MenuItem>
+      <MenuItem @click="act(() => openVscode(menu!.s))">Open in VS Code</MenuItem>
       <div class="menu-sep"></div>
-      <button class="menu-item danger" role="menuitem" @click="act(() => { store.confirmDelete = menu!.s })">Delete<kbd class="kbd">Del</kbd></button>
-    </div>
-    <div v-if="folderMenu" class="menu" role="menu" :style="{ left: folderMenu.x + 'px', top: folderMenu.y + 'px' }" @click.stop @contextmenu.prevent>
-      <button class="menu-item" role="menuitem" @click="act(() => startNewFolder(folderMenu!.id))">New subfolder</button>
-      <button class="menu-item" role="menuitem" @click="act(() => startRenameFolder(folderMenu!.id, folderMenu!.name))">Rename folder</button>
+      <MenuItem danger kbd="Del" @click="act(() => { store.confirmDelete = menu!.s })">Delete</MenuItem>
+    </FloatMenu>
+    <FloatMenu v-if="folderMenu" :x="folderMenu.x" :y="folderMenu.y">
+      <MenuItem @click="act(() => startNewFolder(folderMenu!.id))">New subfolder</MenuItem>
+      <MenuItem @click="act(() => startRenameFolder(folderMenu!.id, folderMenu!.name))">Rename folder</MenuItem>
       <div class="menu-sep"></div>
       <div class="menu-label">Move folder to</div>
-      <button class="menu-item" role="menuitem" @click="act(() => moveFolder(folderMenu!.id, null))">Top level</button>
-      <button v-for="f in folderOptions(folderMenu.id)" :key="f.id" class="menu-item" role="menuitem" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveFolder(folderMenu!.id, f.id))">{{ f.name }}</button>
+      <MenuItem @click="act(() => moveFolder(folderMenu!.id, null))">Top level</MenuItem>
+      <MenuItem v-for="f in folderOptions(folderMenu.id)" :key="f.id" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveFolder(folderMenu!.id, f.id))">{{ f.name }}</MenuItem>
       <div class="menu-sep"></div>
-      <button class="menu-item" role="menuitem" @click="act(() => deleteFolder(folderMenu!.id))">Delete folder (contents move up)</button>
-    </div>
+      <MenuItem @click="act(() => deleteFolder(folderMenu!.id))">Delete folder (contents move up)</MenuItem>
+    </FloatMenu>
   </aside>
 </template>

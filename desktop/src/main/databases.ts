@@ -1,6 +1,7 @@
 import { Client as PgClient, types as pgTypes } from 'pg'
 import { createConnection as mysqlConnect, type Connection as MyConnection } from 'mysql2/promise'
 import { QUERY_SECONDS, rowCap, quoteIdent, type DbColumn, type DbDriver, type DbResult, type DbRowChange, type DbSchema } from '@shared/databases'
+import type { RevColumn, RevFk, RevTable } from '@shared/reverse'
 
 /** Everything needed to open one connection. The password comes from the key store, never from the renderer's records. */
 export interface DbTarget { driver: DbDriver; host: string; port: number; database: string; user: string; ssl: boolean; readOnly: boolean; password: string }
@@ -34,6 +35,18 @@ export function buildUpdate(driver: DbDriver, schema: string, table: string, c: 
 
 const SYSTEM_PG = ['pg_catalog', 'information_schema']
 const SYSTEM_MY = ['mysql', 'information_schema', 'performance_schema', 'sys']
+
+/** PRIMARY KEY / UNIQUE rows of information_schema (table, type, constraint, column): marks the columns. A unique key counts only when it is on one column. */
+function markKeys(by: Map<string, RevTable>, rows: string[][]): void {
+  const size = new Map<string, number>()
+  for (const [, , name] of rows) size.set(name!, (size.get(name!) ?? 0) + 1)
+  for (const [table, type, name, column] of rows) {
+    const c = by.get(table!)?.columns.find((x) => x.name === column)
+    if (!c) continue
+    if (type === 'PRIMARY KEY') c.pk = true
+    else if (size.get(name!) === 1) c.unique = true
+  }
+}
 
 async function openLive(t: DbTarget): Promise<Live> {
   if (t.driver === 'postgres') {
@@ -135,6 +148,61 @@ export class DbManager {
       const out: Record<string, string[]> = {}
       for (const [s, n, c] of rows) (out[`${s}.${n}`] ??= []).push(String(c))
       return out
+    })
+  }
+
+  /** Everything the data model needs from one schema: its tables (not views) with columns and keys, and the foreign keys inside it. */
+  async reverse(id: string, t: DbTarget, schema: string): Promise<{ tables: RevTable[]; fks: RevFk[]; outside: number }> {
+    return this.withLive(id, t, async (l) => {
+      const by = new Map<string, RevTable>()
+      const col = (table: string, c: RevColumn) => { (by.get(table) ?? by.set(table, { name: table, columns: [] }).get(table)!).columns.push(c) }
+      const short = (d: unknown): string | null => (d == null ? null : String(d).slice(0, 80))
+      let fks: RevFk[] = []; let outside = 0
+      if (l.pg) {
+        const cols = await l.pg.query({ text: `SELECT c.table_name, c.column_name, c.data_type, c.udt_name, c.character_maximum_length, c.numeric_precision, c.numeric_scale, c.is_nullable = 'YES', c.column_default, c.is_identity = 'YES'
+          FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+          WHERE c.table_schema = $1 ORDER BY c.table_name, c.ordinal_position`, values: [schema], rowMode: 'array' })
+        for (const [tn, cn, dt, udt, len, prec, scale, nullable, def, ident] of cols.rows as unknown[][]) {
+          let type = String(dt)
+          if (type === 'character varying') type = len ? `varchar(${len})` : 'varchar'
+          else if (type === 'character') type = `char(${len ?? 1})`
+          else if (type === 'timestamp without time zone') type = 'timestamp'
+          else if (type === 'timestamp with time zone') type = 'timestamptz'
+          else if (type === 'time without time zone') type = 'time'
+          else if (type === 'numeric' && prec) type = `numeric(${prec},${scale ?? 0})`
+          else if (type === 'ARRAY') type = `${String(udt).replace(/^_/, '')}[]`
+          else if (type === 'USER-DEFINED') type = String(udt)
+          const serial = typeof def === 'string' && def.startsWith('nextval(')
+          col(String(tn), { name: String(cn), type, nullable: !!nullable, pk: false, unique: false, auto: serial || !!ident, default: serial ? null : short(def) })
+        }
+        const keys = await l.pg.query({ text: `SELECT tc.table_name, tc.constraint_type, tc.constraint_name, kcu.column_name
+          FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON kcu.constraint_name = tc.constraint_name AND kcu.constraint_schema = tc.constraint_schema AND kcu.table_name = tc.table_name
+          WHERE tc.table_schema = $1 AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE')`, values: [schema], rowMode: 'array' })
+        markKeys(by, keys.rows as string[][])
+        const fk = await l.pg.query({ text: `SELECT con.conname, cl.relname, a.attname, fcl.relname, fa.attname, fn.nspname
+          FROM pg_constraint con JOIN pg_class cl ON cl.oid = con.conrelid JOIN pg_namespace n ON n.oid = cl.relnamespace
+          JOIN pg_class fcl ON fcl.oid = con.confrelid JOIN pg_namespace fn ON fn.oid = fcl.relnamespace
+          CROSS JOIN LATERAL unnest(con.conkey, con.confkey) AS k(ck, fk)
+          JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.ck JOIN pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = k.fk
+          WHERE con.contype = 'f' AND n.nspname = $1`, values: [schema], rowMode: 'array' })
+        for (const [constraint, table, column, refTable, refColumn, refSchema] of fk.rows as string[][]) {
+          if (refSchema === schema) fks.push({ constraint: constraint!, table: table!, column: column!, refTable: refTable!, refColumn: refColumn! }); else outside++
+        }
+      } else {
+        const [cols] = await l.my!.query({ sql: `SELECT c.table_name, c.column_name, c.column_type, c.is_nullable = 'YES', c.column_key, c.column_default, c.extra
+          FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
+          WHERE c.table_schema = ? ORDER BY c.table_name, c.ordinal_position`, values: [schema], rowsAsArray: true })
+        for (const [tn, cn, ct, nullable, key, def, extra] of cols as unknown[][]) {
+          const raw = String(ct); const unsigned = /\bunsigned\b/i.test(raw)
+          col(String(tn), { name: String(cn), type: raw.replace(/\s*unsigned\b/i, '').replace(/\s*zerofill\b/i, '').trim(), nullable: !!Number(nullable), pk: key === 'PRI', unique: key === 'UNI', auto: /auto_increment/i.test(String(extra)), unsigned, default: short(def) })
+        }
+        const [fk] = await l.my!.query({ sql: `SELECT constraint_name, table_name, column_name, referenced_table_name, referenced_column_name FROM information_schema.key_column_usage
+          WHERE table_schema = ? AND referenced_table_schema = ? AND referenced_table_name IS NOT NULL ORDER BY constraint_name, ordinal_position`, values: [schema, schema], rowsAsArray: true })
+        fks = (fk as string[][]).map(([constraint, table, column, refTable, refColumn]) => ({ constraint: constraint!, table: table!, column: column!, refTable: refTable!, refColumn: refColumn! }))
+        const [other] = await l.my!.query({ sql: 'SELECT COUNT(*) FROM information_schema.key_column_usage WHERE table_schema = ? AND referenced_table_schema IS NOT NULL AND referenced_table_schema <> table_schema', values: [schema], rowsAsArray: true })
+        outside = Number((other as unknown[][])[0]?.[0] ?? 0)
+      }
+      return { tables: [...by.values()], fks, outside }
     })
   }
 

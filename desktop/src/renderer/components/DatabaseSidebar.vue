@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import FloatMenu from './FloatMenu.vue'
+import MenuItem from './MenuItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { DRIVER_LABEL, type DbConnection, type DbSchema } from '@shared/databases'
-import { columnsOf, dbs, loadColumns, loadSchemas, openQuery, openTable, refreshConnections, reloadConnection, removeConnection } from '../databases'
+import ExportModelDialog from './ExportModelDialog.vue'
+import { columnsOf, dbs, exportToModel, loadColumns, loadSchemas, openQuery, openTable, refreshConnections, reloadConnection, removeConnection } from '../databases'
 import { inDatabases } from '../store'
 import DriverIcon from './DriverIcon.vue'
 
@@ -46,6 +49,10 @@ const isCurrent = (id: string) => inDatabases.value && dbs.tabs.some((t) => t.id
 const menu = ref<{ x: number; y: number; c: DbConnection; sure: boolean; schema?: string } | null>(null)
 function openMenu(e: MouseEvent, c: DbConnection, schema?: string) { menu.value = { x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 230), c, sure: false, ...(schema ? { schema } : {}) } }
 const closeMenu = () => { menu.value = null }
+const exporting = ref<{ c: DbConnection; schema: DbSchema } | null>(null)
+const startExport = (c: DbConnection, schema: string) => { const s = treeOf(c.id)?.schemas?.find((x) => x.name === schema); if (s) exporting.value = { c, schema: s } }
+/** The one schema of a connection that has only one (its menu exports it directly); with several, you pick one from its own menu. */
+const onlySchema = (c: DbConnection): string | null => { const s = treeOf(c.id)?.schemas; return s && s.length === 1 ? s[0]!.name : null }
 async function act(fn: () => unknown) { const done = fn(); closeMenu(); await done }
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMenu() }
 const refreshAll = () => { for (const c of dbs.connections) if (open[c.id]) void reloadConnection(c.id) }
@@ -144,14 +151,37 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       </div>
     </div>
 
-    <div v-if="menu" class="menu" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop @contextmenu.prevent>
-      <button v-if="menu.schema" class="menu-item" role="menuitem" @click="act(() => openQuery(menu!.c.id, { schema: menu!.schema }))">New SQL tab in {{ menu.schema }}</button>
-      <button class="menu-item" role="menuitem" @click="act(() => openQuery(menu!.c.id))">New SQL tab</button>
-      <button class="menu-item" role="menuitem" @click="act(() => { open[menu!.c.id] = true; return reloadConnection(menu!.c.id) })">Reload tables</button>
-      <button class="menu-item" role="menuitem" @click="act(() => emit('edit', menu!.c))">Edit connection</button>
+    <FloatMenu v-if="menu" :x="menu.x" :y="menu.y" :title="menu.schema ?? menu.c.name" :subtitle="menu.schema ? menu.c.name : DRIVER_LABEL[menu.c.driver]">
+      <template #icon><DriverIcon :driver="menu.c.driver" /></template>
+      <MenuItem :hint="menu.schema ? `only ${menu.schema}, no prefix` : undefined" @click="act(() => openQuery(menu!.c.id, menu!.schema ? { schema: menu!.schema } : {}))">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11zM2.5 6.5h11M5.5 9.5h3" /></svg></template>
+        New SQL tab
+      </MenuItem>
+      <MenuItem v-if="menu.schema || onlySchema(menu.c)" hint="pick tables, get a diagram" @click="act(() => startExport(menu!.c, menu!.schema ?? onlySchema(menu!.c)!))">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="1.75" y="2.5" width="5" height="4" rx="1" /><rect x="9.25" y="9.5" width="5" height="4" rx="1" /><path d="M4.25 6.5v3.25h5M7.5 11.5" /></svg></template>
+        Export to a data model…
+      </MenuItem>
       <div class="menu-sep"></div>
-      <button v-if="!menu.sure" class="menu-item danger" role="menuitem" @click="menu.sure = true">Delete…</button>
-      <button v-else class="menu-item danger" role="menuitem" @click="act(() => removeConnection(menu!.c.id))">Click again to delete it</button>
-    </div>
+      <MenuItem @click="act(() => { open[menu!.c.id] = true; return reloadConnection(menu!.c.id) })">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" /></svg></template>
+        Reload tables
+      </MenuItem>
+      <MenuItem v-if="!menu.schema" @click="act(() => emit('edit', menu!.c))">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 13 .6-2.8 6.6-6.6a1.4 1.4 0 0 1 2 0l.2.2a1.4 1.4 0 0 1 0 2L5.8 12.4z" /></svg></template>
+        Edit connection
+      </MenuItem>
+      <template v-if="!menu.schema">
+        <div class="menu-sep"></div>
+        <MenuItem v-if="!menu.sure" danger @click="menu.sure = true">
+          <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5" /></svg></template>
+          Delete…
+        </MenuItem>
+        <MenuItem v-else danger @click="act(() => removeConnection(menu!.c.id))">
+          <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5" /></svg></template>
+          Click again to delete it
+        </MenuItem>
+      </template>
+    </FloatMenu>
   </aside>
+  <ExportModelDialog v-if="exporting" :schema="exporting.schema" :connection="exporting.c.name" @close="exporting = null" @confirm="(p) => { const e = exporting!; exporting = null; void exportToModel(e.c.id, e.schema.name, { ...(p.tables ? { tables: p.tables } : {}), related: p.related, name: p.name }) }" />
 </template>

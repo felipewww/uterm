@@ -222,6 +222,11 @@ Written from the providers' public documentation and covered by unit tests with 
 - **History:** every run (and failure) on a connection goes to the local database (schema 7, `db_history`): newest first, the same text run again moves up instead of repeating, 500 per connection, removed with the connection. The History button in the SQL tab lists it; clicking one puts its text in the editor.
 - **Tested (unit):** the history store (order, repeat, limit, per connection, clear). **Not tested:** the real window (completion in the installed app, restoring tabs after a real restart, pins across connections). Queries are stored as typed, so a literal in a query (a token, a password) is kept in the history; the local database is not encrypted.
 
+### Data model: lines of the selected table
+
+- Selecting one table in an ER diagram lights every line that touches it (its own foreign keys and those pointing at it) in the accent color, thicker, with the key columns on both ends lit; the other lines fade to about a fifth. Selecting a line, several tables or nothing goes back to the normal look.
+- **Not tested** in the real window; typecheck and lint only.
+
 ### Databases: deleting tables
 
 - **Selecting:** Ctrl/⌘-click a table toggles it, Shift-click takes a range, in one schema at a time; plain click clears the selection and opens the editor; Esc clears it. A bar at the bottom of the list shows "N selected" with Delete…. Right-click a table: "Delete table…", or "Delete N selected tables…" when it is part of the selection. Views are not selectable for deletion.

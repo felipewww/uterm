@@ -8,6 +8,10 @@ const props = defineProps<EdgeProps>()
 const badIds = inject<Ref<Set<string>>>('er-bad', ref(new Set<string>()))
 /** The end that gets a circle, worked out from the foreign key being nullable. */
 const optionalEnds = inject<Ref<Map<string, 'from' | 'to'>>>('er-optional', ref(new Map<string, 'from' | 'to'>()))
+/** While a table is selected: the lines that touch it are lit, the others fade. */
+const lit = inject<Ref<{ active: boolean; ids: Set<string> }>>('er-lit', ref({ active: false, ids: new Set<string>() }))
+const isLit = computed(() => lit.value.ids.has(props.id))
+const faded = computed(() => lit.value.active && !isLit.value)
 const bad = computed(() => badIds.value.has(props.id))
 type End = { end: 'one' | 'many'; optional: boolean }
 const d = computed(() => props.data as { fromEnd: 'one' | 'many'; toEnd: 'one' | 'many' } | undefined)
@@ -32,8 +36,8 @@ const ends = computed(() => {
 </script>
 
 <template>
-  <BaseEdge :id="id" :path="path[0]" :class="{ bad }" />
-  <g v-for="(e, i) in ends" :key="i" :transform="e.tf" class="er-end" :class="{ bad }">
+  <BaseEdge :id="id" :path="path[0]" :class="{ bad, lit: isLit, faded }" />
+  <g v-for="(e, i) in ends" :key="i" :transform="e.tf" class="er-end" :class="{ bad, lit: isLit, faded }">
     <path v-if="e.ring" :d="e.ring" class="er-ring" />
     <path :d="e.lines" />
   </g>

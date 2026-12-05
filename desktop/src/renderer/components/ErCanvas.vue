@@ -293,9 +293,15 @@ function onConnect(c: { source: string; target: string; sourceHandle?: string | 
 }
 // the columns a line joins light up while the pointer is on it, or while it is selected
 const hovered = ref<string | null>(null)
+// selecting a table lights every line that touches it (the foreign keys it holds and those pointing at it), and the rest fade back
+const litEdges = computed(() => {
+  const t = selTable.value
+  return { active: !!t, ids: new Set(t ? edges.value.filter((e) => e.source === t.id || e.target === t.id).map((e) => e.id) : []) }
+})
+provide('er-lit', litEdges)
 const hot = computed(() => {
   const set = new Set<string>()
-  for (const e of edges.value) if (e.id === hovered.value || e.selected) { const d = e.data as RelData; if (d.fromCol) set.add(d.fromCol); if (d.toCol) set.add(d.toCol) }
+  for (const e of edges.value) if (e.id === hovered.value || e.selected || litEdges.value.ids.has(e.id)) { const d = e.data as RelData; if (d.fromCol) set.add(d.fromCol); if (d.toCol) set.add(d.toCol) }
   return set
 })
 provide('er-hot', hot)

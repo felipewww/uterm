@@ -472,3 +472,9 @@
 .dc-zoomdel.armed { color: #fff; background: var(--danger, #ef5350); animation: zd-shake .35s ease-in-out; }
 @keyframes zd-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) { .dc-zoomdel.armed { animation: none; } }
+
+/* the lines of the selected table: lit in the accent, thicker; the others step back */
+.dc-canvas .vue-flow__edge .vue-flow__edge-path.lit { stroke: var(--accent); stroke-width: 2.5; }
+.er-end.lit path { stroke: var(--accent); stroke-width: 2; }
+.dc-canvas .vue-flow__edge .vue-flow__edge-path.faded, .er-end.faded { opacity: .22; }
+.dc-canvas .vue-flow__edge .vue-flow__edge-path.lit.bad { stroke: #e05d5d; } .er-end.lit.bad path { stroke: #e05d5d; }

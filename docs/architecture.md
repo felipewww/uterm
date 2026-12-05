@@ -40,6 +40,7 @@ screen scraping is used for semantics.
   when recording started. Nothing ever answers a permission prompt.
 - **Persistence:** runtime state (`STARTING…CLOSED`) is memory-only, so a restart can't show dead processes as running. If the SQLite file
   cannot be opened the app falls back to an in-memory repository, shows a warning, and terminals keep working. Complete conversations are not stored.
+- **Databases, 2.1:** structure changes go through the same main-process manager and the same zod-validated IPC. The pure planning lives in `src/shared/alter.ts` (the `ALTER` steps, their problems and which are risky) and `src/shared/reverse.ts`, so it is unit-tested without a server; `DbManager` only runs the steps (one transaction on PostgreSQL, one by one on MySQL) and `dropTables` (one `DROP TABLE`, every name quoted, `CASCADE` or foreign key checks off only when asked). The window drafts, reviews and asks for confirmation; it never builds SQL from free text.
 - **Databases module (2.0):** the `pg` and `mysql2` drivers live only in the main process (`src/main/databases.ts`); the window talks to them through
   zod-validated IPC and never sees a password (it is in the encrypted key store under `db:<id>`). Light on purpose: 30 s per query, 100 rows shown
   (1000 with the query's own LIMIT), Stop cancels on the server, read-only connections are read-only on the server too. Editing a cell sends the table,

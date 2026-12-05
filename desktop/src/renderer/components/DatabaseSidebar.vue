@@ -56,19 +56,25 @@ const copyText = (t: string) => { void window.navigator.clipboard.writeText(t) }
 // selecting tables to delete: Ctrl/Cmd-click toggles, Shift-click takes a range; the selection lives in one schema
 const sel = ref<{ connId: string; schema: string; names: string[]; anchor: string | null } | null>(null)
 const isSel = (c: DbConnection, s: DbSchema, name: string): boolean => !!sel.value && sel.value.connId === c.id && sel.value.schema === s.name && sel.value.names.includes(name)
+// the last table clicked (plain or Ctrl) is where a Shift-click starts its range, even when that first click only opened the editor
+const anchor = ref<{ connId: string; schema: string; name: string } | null>(null)
 function clickTable(e: MouseEvent, c: DbConnection, s: DbSchema, t: { name: string; kind: string }): void {
-  if (t.kind === 'view') { sel.value = null; openTable(c.id, s.name, t.name); return }
+  if (t.kind === 'view') { sel.value = null; anchor.value = null; openTable(c.id, s.name, t.name); return }
   const here = sel.value && sel.value.connId === c.id && sel.value.schema === s.name ? sel.value : null
+  const from = anchor.value && anchor.value.connId === c.id && anchor.value.schema === s.name ? anchor.value.name : null
+  if (e.shiftKey && from) {
+    const list = s.tables.filter((x) => x.kind === 'table').map((x) => x.name)
+    const i = list.indexOf(from); const j = list.indexOf(t.name)
+    if (i >= 0 && j >= 0) { const [lo, hi] = i < j ? [i, j] : [j, i]; sel.value = { connId: c.id, schema: s.name, names: list.slice(lo, hi + 1), anchor: from }; return }
+  }
+  anchor.value = { connId: c.id, schema: s.name, name: t.name }
   if (e.ctrlKey || e.metaKey) {
     const names = new Set(here?.names ?? [])
     if (names.has(t.name)) names.delete(t.name); else names.add(t.name)
     sel.value = names.size ? { connId: c.id, schema: s.name, names: [...names], anchor: t.name } : null
-  } else if (e.shiftKey && here?.anchor) {
-    const list = s.tables.filter((x) => x.kind === 'table').map((x) => x.name)
-    const a = list.indexOf(here.anchor); const b = list.indexOf(t.name)
-    if (a >= 0 && b >= 0) { const [lo, hi] = a < b ? [a, b] : [b, a]; sel.value = { connId: c.id, schema: s.name, names: list.slice(lo, hi + 1), anchor: here.anchor } }
   } else { sel.value = null; openTableEditor(c.id, s.name, t.name) }
 }
+const isCurrentTable = (c: DbConnection, s: DbSchema, name: string): boolean => { const t = dbs.tabs.find((x) => x.id === dbs.current); return !!t?.table && t.connId === c.id && t.table.schema === s.name && t.table.name === name }
 const deleting = ref<{ c: DbConnection; schema: string; tables: string[] } | null>(null)
 const askDelete = (c: DbConnection, schema: string, tables: string[]) => { deleting.value = { c, schema, tables } }
 const selConn = computed(() => (sel.value ? dbs.connections.find((x) => x.id === sel.value!.connId) ?? null : null))
@@ -152,7 +158,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
                 </div>
                 <template v-if="isSchemaOpen(c, s, (treeOf(c.id)?.schemas?.length ?? 0) > 1)">
                   <template v-for="t in s.tables" :key="t.name">
-                    <div class="db-table" :class="{ view: t.kind === 'view', sel: isSel(c, s, t.name) }" role="treeitem" :aria-expanded="!!tableOpen[tkey(c, s, t.name)]" :title="t.kind === 'view' ? `Click: its rows. Right-click: more` : `Click to edit ${t.name}. Ctrl/⌘-click to select several (to delete). Right-click: more`" @click="clickTable($event, c, s, t)" @contextmenu.prevent.stop="openMenu($event, c, s.name, t.name)">
+                    <div class="db-table" :class="{ view: t.kind === 'view', sel: isSel(c, s, t.name), current: isCurrentTable(c, s, t.name) }" role="treeitem" :aria-expanded="!!tableOpen[tkey(c, s, t.name)]" :title="t.kind === 'view' ? `Click: its rows. Right-click: more` : `Click to edit ${t.name}. Ctrl/⌘-click or Shift-click to select several (to delete). Right-click: more`" @click="clickTable($event, c, s, t)" @contextmenu.prevent.stop="openMenu($event, c, s.name, t.name)">
                       <button class="db-cols" :title="tableOpen[tkey(c, s, t.name)] ? 'Hide the columns' : 'Show the columns'" :aria-label="`Columns of ${t.name}`" @click.stop="toggleTable(c, s, t.name)">
                         <svg class="sb-chev" :class="{ collapsed: !tableOpen[tkey(c, s, t.name)] }" aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.25 3.5 3.5 3.5-3.5" /></svg>
                       </button>

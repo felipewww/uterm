@@ -22,7 +22,7 @@
 .db-schema-row { position: relative; } .db-schema-add { position: absolute; right: 34px; top: 50%; transform: translateY(-50%); padding: 0; border: 0; background: none; font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .02em; color: var(--text-tertiary); cursor: pointer; } .db-schema-add:hover { color: var(--accent-text); }
 .db-schema:hover { color: var(--text-primary); } .db-schema small { margin-left: auto; color: var(--text-tertiary); }
 .db-table { display: flex; align-items: center; gap: 6px; margin: 0 6px; padding: 4px 8px 4px 4px; border-radius: var(--radius-md); color: var(--text-secondary); font-size: var(--text-sm); cursor: pointer; }
-.db-table:hover { background: var(--accent-soft, rgba(255, 255, 255, .06)); color: var(--text-primary); }
+.db-table:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); color: var(--text-primary); }
 .db-cols { flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--text-tertiary); cursor: pointer; } .db-cols:hover { color: var(--text-primary); background: var(--surface-sunken); }
 .db-ico { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
 .db-table.view .db-name { font-style: italic; }
@@ -178,7 +178,7 @@
 .ctd-sql { margin: 0; padding: 10px 12px; max-height: 180px; overflow: auto; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--text-secondary); font-family: var(--font-mono); font-size: 12px; white-space: pre; }
 
 /* the table editor */
-.te { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; --accent: var(--pick-databases, #14b8a6); }
+.te { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; --accent: var(--pick-databases, #14b8a6); --accent-text: color-mix(in srgb, var(--accent) 62%, #fff); --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent); }
 .te-bar { display: flex; align-items: center; gap: 12px; flex: none; padding: 8px 12px; background: var(--surface-sunken); border-bottom: 1px solid var(--border-subtle); }
 .te-crumb { display: inline-flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-sm); } .te-crumb i { color: var(--text-tertiary); font-style: normal; } .te-crumb span:first-of-type { color: var(--text-primary); font-weight: var(--weight-medium); }
 .te-msg { display: flex; align-items: center; gap: 8px; margin: 16px 18px; color: var(--text-secondary); font-size: var(--text-sm); }
@@ -209,7 +209,7 @@ select.te-in { background: var(--surface-sunken); border-color: var(--border-sub
 .te-chip { padding: 2px 8px; border: 1px solid var(--border-subtle); border-radius: 999px; background: none; color: var(--text-tertiary); font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em; cursor: pointer; }
 .te-chip:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-tertiary); } .te-chip:disabled { cursor: default; opacity: .6; }
 .te-chip.on { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-text, var(--accent)); } .te-chip.pk.on { border-color: #e0b341; background: color-mix(in srgb, #e0b341 18%, transparent); color: #e0b341; }
-.te-fkmark { width: 22px; text-align: center; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .04em; color: transparent; } .te-fkmark.on { color: #7aa2ff; cursor: help; }
+.te-fkmark { width: 22px; text-align: center; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .04em; color: transparent; } .te-fkmark.on { color: var(--accent-text); cursor: help; }
 .te-x { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-tertiary); cursor: pointer; opacity: .55; } .te-col:hover .te-x, .te-fk:hover .te-x, .te-x:focus-visible { opacity: 1; } .te-x:hover { background: var(--danger-soft); color: var(--danger); }
 .te-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .te-fk { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-top: 1px solid color-mix(in srgb, var(--border-subtle) 60%, transparent); } .te-card-head + .te-fk { border-top: 0; }
@@ -231,6 +231,9 @@ select.te-in { background: var(--surface-sunken); border-color: var(--border-sub
 .dtd-list { margin: 0; padding: 0; list-style: none; max-height: 150px; overflow: auto; font-family: var(--font-mono); } .dtd-list li { padding: 1px 0; }
 .dtd-force { display: flex; align-items: flex-start; gap: 10px; font-size: var(--text-sm); color: var(--text-secondary); } .dtd-force small { display: block; color: var(--text-tertiary); font-size: var(--text-xs); } .dtd-force input { margin-top: 3px; accent-color: var(--danger); }
 .btn.danger-solid { background: var(--danger); color: #fff; } .btn.danger-solid:hover:not(:disabled) { filter: brightness(1.1); }
-.db-table.sel { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text-primary); }
+.db-table.current { background: color-mix(in srgb, var(--text-primary) 10%, transparent); color: var(--text-primary); }
+.db-table.sel, .db-table.sel:hover { background: color-mix(in srgb, var(--text-primary) 16%, transparent); color: var(--text-primary); }
 .sb-selbar { display: flex; align-items: center; gap: 8px; flex: none; margin: 6px; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-raised); font-size: var(--text-sm); } .sb-selbar span { margin-right: auto; color: var(--text-secondary); }
 .dtd .dtd-force { flex-direction: row; align-items: flex-start; text-align: left; } .dtd-force input { flex: none; width: auto; } .dtd-force span { display: flex; flex-direction: column; gap: 2px; }
+.db-table { user-select: none; -webkit-user-select: none; }
+.db-table:focus { outline: none; } .db-table:focus-visible { outline: 2px solid color-mix(in srgb, var(--text-primary) 35%, transparent); outline-offset: -2px; }

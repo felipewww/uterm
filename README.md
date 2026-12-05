@@ -1,5 +1,11 @@
 <p align="center">
-  <img src="docs/images/logo.svg" alt="uTerm — voice-first workspace for your coding agents" width="760">
+  <img src="docs/images/icon.png" alt="uTerm" width="160">
+</p>
+
+<h1 align="center">uTerm</h1>
+
+<p align="center">
+  <a href="https://felipewww.github.io/uterm/"><img alt="Read the documentation" src="https://img.shields.io/badge/%F0%9F%93%96%20Read%20the%20documentation-felipewww.github.io%2Futerm-8f9bff?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -15,6 +21,8 @@ uTerm runs the **real, interactive [Claude Code](https://www.anthropic.com/claud
 [Kiro CLI](https://kiro.dev)** in embedded terminals and adds named, resumable sessions, folders, a structured activity feed,
 spoken updates when an agent finishes or needs you, and voice input. It is a workspace around the CLIs, not a replacement:
 uTerm never answers a permission prompt for you and never puts a chat UI between you and the agent.
+
+> 📖 **Full documentation, guides and install steps: [felipewww.github.io/uterm](https://felipewww.github.io/uterm/)**
 
 ## Features
 - **Sessions:** several agents at once, each in its own terminal; resume and import existing conversations; nested folders; live state (working, needs input, error); several Claude accounts; plain shell terminals.

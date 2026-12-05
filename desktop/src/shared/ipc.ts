@@ -96,6 +96,7 @@ export const schemas = {
   }),
   dbColumns: z.object({ id: Id, schema: z.string().min(1).max(256), table: z.string().min(1).max(256) }),
   dbCreateSchema: z.object({ id: Id, name: z.string().trim().min(1, 'Give it a name.').max(63, 'At most 63 characters.').refine((n) => !/[\u0000-\u001f\u007f]/.test(n), 'No control characters in the name.') }),
+  dbDropTables: z.object({ id: Id, schema: z.string().min(1).max(200), tables: z.array(z.string().min(1).max(200)).min(1).max(200), force: z.boolean().optional() }),
   dbDescribe: z.object({ id: Id, schema: z.string().min(1).max(200), table: z.string().min(1).max(200) }),
   dbDdl: z.object({ id: Id, statements: z.array(z.string().min(1).max(20_000)).min(1).max(200), summary: z.string().max(300).optional() }),
   dbToModel: z.object({ id: Id, schema: z.string().min(1).max(200), name: z.string().trim().min(1).max(120).optional(), tables: z.array(z.string().min(1).max(200)).min(1).max(2000).optional(), related: z.boolean().optional() }),

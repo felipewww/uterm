@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { DRIVER_LABEL, type DbConnection, type DbSchema } from '@shared/databases'
 import CreateSchemaDialog from './CreateSchemaDialog.vue'
 import CreateTableDialog from './CreateTableDialog.vue'
+import DeleteTablesDialog from './DeleteTablesDialog.vue'
 import ExportModelDialog from './ExportModelDialog.vue'
 import { columnsOf, dbs, exportToModel, loadColumns, loadSchemas, openQuery, openTable, openTableEditor, refreshConnections, reloadConnection, removeConnection } from '../databases'
 import { inDatabases } from '../store'
@@ -52,6 +53,31 @@ const menu = ref<{ x: number; y: number; c: DbConnection; sure: boolean; schema?
 function openMenu(e: MouseEvent, c: DbConnection, schema?: string, table?: string) { menu.value = { x: e.clientX, y: e.clientY, c, sure: false, ...(schema ? { schema } : {}), ...(table ? { table } : {}) } }
 const closeMenu = () => { menu.value = null }
 const copyText = (t: string) => { void window.navigator.clipboard.writeText(t) }
+// selecting tables to delete: Ctrl/Cmd-click toggles, Shift-click takes a range; the selection lives in one schema
+const sel = ref<{ connId: string; schema: string; names: string[]; anchor: string | null } | null>(null)
+const isSel = (c: DbConnection, s: DbSchema, name: string): boolean => !!sel.value && sel.value.connId === c.id && sel.value.schema === s.name && sel.value.names.includes(name)
+function clickTable(e: MouseEvent, c: DbConnection, s: DbSchema, t: { name: string; kind: string }): void {
+  if (t.kind === 'view') { sel.value = null; openTable(c.id, s.name, t.name); return }
+  const here = sel.value && sel.value.connId === c.id && sel.value.schema === s.name ? sel.value : null
+  if (e.ctrlKey || e.metaKey) {
+    const names = new Set(here?.names ?? [])
+    if (names.has(t.name)) names.delete(t.name); else names.add(t.name)
+    sel.value = names.size ? { connId: c.id, schema: s.name, names: [...names], anchor: t.name } : null
+  } else if (e.shiftKey && here?.anchor) {
+    const list = s.tables.filter((x) => x.kind === 'table').map((x) => x.name)
+    const a = list.indexOf(here.anchor); const b = list.indexOf(t.name)
+    if (a >= 0 && b >= 0) { const [lo, hi] = a < b ? [a, b] : [b, a]; sel.value = { connId: c.id, schema: s.name, names: list.slice(lo, hi + 1), anchor: here.anchor } }
+  } else { sel.value = null; openTableEditor(c.id, s.name, t.name) }
+}
+const deleting = ref<{ c: DbConnection; schema: string; tables: string[] } | null>(null)
+const askDelete = (c: DbConnection, schema: string, tables: string[]) => { deleting.value = { c, schema, tables } }
+const selConn = computed(() => (sel.value ? dbs.connections.find((x) => x.id === sel.value!.connId) ?? null : null))
+const clearSel = () => { sel.value = null }
+const onEsc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && sel.value && !deleting.value) clearSel() }
+onMounted(() => window.addEventListener('keydown', onEsc))
+onBeforeUnmount(() => window.removeEventListener('keydown', onEsc))
+const tableIsView = (c: DbConnection, schema?: string, table?: string): boolean => !!treeOf(c.id)?.schemas?.find((x) => x.name === schema)?.tables.find((x) => x.name === table && x.kind === 'view')
+const menuSel = computed(() => { const m = menu.value; const v = sel.value; return m && v && m.table && m.c.id === v.connId && m.schema === v.schema && v.names.includes(m.table) && v.names.length > 1 ? v : null })
 const creating = ref<DbConnection | null>(null)
 const designing = ref<{ c: DbConnection; schema: string } | null>(null)
 const exporting = ref<{ c: DbConnection; schema: DbSchema } | null>(null)
@@ -126,7 +152,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
                 </div>
                 <template v-if="isSchemaOpen(c, s, (treeOf(c.id)?.schemas?.length ?? 0) > 1)">
                   <template v-for="t in s.tables" :key="t.name">
-                    <div class="db-table" :class="{ view: t.kind === 'view' }" role="treeitem" :aria-expanded="!!tableOpen[tkey(c, s, t.name)]" :title="`Click to edit ${t.name}. Right-click: show its rows, a SQL tab`" @click="openTableEditor(c.id, s.name, t.name)" @contextmenu.prevent.stop="openMenu($event, c, s.name, t.name)">
+                    <div class="db-table" :class="{ view: t.kind === 'view', sel: isSel(c, s, t.name) }" role="treeitem" :aria-expanded="!!tableOpen[tkey(c, s, t.name)]" :title="t.kind === 'view' ? `Click: its rows. Right-click: more` : `Click to edit ${t.name}. Ctrl/⌘-click to select several (to delete). Right-click: more`" @click="clickTable($event, c, s, t)" @contextmenu.prevent.stop="openMenu($event, c, s.name, t.name)">
                       <button class="db-cols" :title="tableOpen[tkey(c, s, t.name)] ? 'Hide the columns' : 'Show the columns'" :aria-label="`Columns of ${t.name}`" @click.stop="toggleTable(c, s, t.name)">
                         <svg class="sb-chev" :class="{ collapsed: !tableOpen[tkey(c, s, t.name)] }" aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.25 3.5 3.5 3.5-3.5" /></svg>
                       </button>
@@ -170,6 +196,17 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
         <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></svg></template>
         Copy name
       </MenuItem>
+      <template v-if="!tableIsView(menu.c, menu.schema, menu.table)">
+        <div class="menu-sep"></div>
+        <MenuItem v-if="menuSel" danger @click="act(() => askDelete(menu!.c, menu!.schema!, menuSel!.names))">
+          <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5" /></svg></template>
+          Delete {{ menuSel.names.length }} selected tables…
+        </MenuItem>
+        <MenuItem v-else danger @click="act(() => askDelete(menu!.c, menu!.schema!, [menu!.table!]))">
+          <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5" /></svg></template>
+          Delete table…
+        </MenuItem>
+      </template>
     </FloatMenu>
     <FloatMenu v-else-if="menu" :x="menu.x" :y="menu.y" :title="menu.schema ?? menu.c.name" :subtitle="menu.schema ? menu.c.name : DRIVER_LABEL[menu.c.driver]">
       <template #icon><DriverIcon :driver="menu.c.driver" /></template>
@@ -210,8 +247,14 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
         </MenuItem>
       </template>
     </FloatMenu>
+    <div v-if="sel && selConn" class="sb-selbar" role="status">
+      <span>{{ sel.names.length }} selected in {{ sel.schema }}</span>
+      <button class="btn small" @click="clearSel">Clear</button>
+      <button class="btn small danger-solid" @click="askDelete(selConn, sel.schema, sel.names)">Delete…</button>
+    </div>
   </aside>
   <CreateSchemaDialog v-if="creating" :connection="creating" @close="creating = null" @created="(n) => { open[creating!.id] = true }" />
   <CreateTableDialog v-if="designing" :connection="designing.c" :schema="designing.schema" @close="designing = null" />
+  <DeleteTablesDialog v-if="deleting" :connection="deleting.c" :schema="deleting.schema" :tables="deleting.tables" @close="deleting = null" @done="clearSel" />
   <ExportModelDialog v-if="exporting" :schema="exporting.schema" :connection="exporting.c.name" @close="exporting = null" @confirm="(p) => { const e = exporting!; exporting = null; void exportToModel(e.c.id, e.schema.name, { ...(p.tables ? { tables: p.tables } : {}), related: p.related, name: p.name }) }" />
 </template>

@@ -315,6 +315,12 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
       dbHistory?.add(a.id, `CREATE ${word} ${a.name}`, { ms: null, rows: null, error: null })
     } catch (e) { dbHistory?.add(a.id, `CREATE ${word} ${a.name}`, { ms: null, rows: null, error: (e as Error).message }); throw e }
   })
+  ipcMain.handle('databases:dropTables', async (_e, p) => {
+    const a = parse(schemas.dbDropTables, p)
+    const c = dbs().get(a.id, hasPass)
+    const text = `DROP TABLE ${a.tables.map((n) => `${a.schema}.${n}`).join(', ')}${a.force ? (c?.driver === 'mysql' ? ' -- foreign key checks off' : ' CASCADE') : ''}`
+    try { await dbManager.dropTables(a.id, savedTarget(a.id), a.schema, a.tables, !!a.force); dbHistory?.add(a.id, text, { ms: null, rows: null, error: null }) } catch (e) { dbHistory?.add(a.id, text, { ms: null, rows: null, error: (e as Error).message }); throw e }
+  })
   ipcMain.handle('databases:describe', (_e, p) => { const a = parse(schemas.dbDescribe, p); return dbManager.describe(a.id, savedTarget(a.id), a.schema, a.table) })
   ipcMain.handle('databases:ddl', async (_e, p) => {
     const a = parse(schemas.dbDdl, p)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alterProblem, alterSteps, type EditColumn } from '../src/shared/alter'
+import { alterProblem, alterSteps, fkProblem, type EditColumn, type EditFk } from '../src/shared/alter'
 
 const c = (name: string, o: Partial<EditColumn> = {}): EditColumn => ({ orig: name, name, type: 'integer', notNull: false, pk: false, auto: false, default: '', ...o })
 const base = [c('id', { pk: true, notNull: true, auto: true }), c('email', { type: 'varchar(120)', notNull: true }), c('note', { type: 'text' })]
@@ -53,5 +53,32 @@ describe('alterProblem', () => {
     expect(alterProblem(base, [{ ...base[0]!, name: 'EMAIL' }, base[1]!], 't')).toMatch(/Two columns/)
     expect(alterProblem(base, base.map((x) => ({ ...x, dropped: true })), 't')).toMatch(/at least one/)
     expect(alterProblem(base, base, ' ')).toMatch(/name/)
+  })
+})
+
+describe('foreign keys', () => {
+  const fk = (o: Partial<EditFk> = {}): EditFk => ({ orig: 'fk_u', name: 'fk_u', pairs: [{ col: 'email', ref: 'email' }], refSchema: 'app', refTable: 'users', onDelete: 'NO ACTION', onUpdate: 'NO ACTION', ...o })
+  const steps = (d: 'postgres' | 'mysql', orig: EditFk[], edited: EditFk[]) => alterSteps(d, 's', 't', 't', base, base.map((x) => ({ ...x })), 't_pkey', orig, edited).map((x) => x.sql)
+  it('nothing to run when nothing changed', () => { expect(steps('postgres', [fk()], [fk()])).toEqual([]) })
+  it('adds one, with its actions', () => {
+    const f: EditFk = { name: 'fk_new', pairs: [{ col: 'id', ref: 'user_id' }, { col: 'email', ref: 'mail' }], refSchema: 'app', refTable: 'users', onDelete: 'CASCADE', onUpdate: 'SET NULL' }
+    expect(steps('postgres', [], [f])).toEqual(['ALTER TABLE "s"."t" ADD CONSTRAINT "fk_new" FOREIGN KEY ("id", "email") REFERENCES "app"."users" ("user_id", "mail") ON DELETE CASCADE ON UPDATE SET NULL;'])
+  })
+  it('drops one by the right word on each server', () => {
+    expect(steps('postgres', [fk()], [fk({ dropped: true })])).toEqual(['ALTER TABLE "s"."t" DROP CONSTRAINT "fk_u";'])
+    expect(steps('mysql', [fk()], [fk({ dropped: true })])).toEqual(['ALTER TABLE `s`.`t` DROP FOREIGN KEY `fk_u`;'])
+  })
+  it('a changed one is dropped and made again', () => {
+    expect(steps('mysql', [fk()], [fk({ onDelete: 'CASCADE' })])).toEqual(['ALTER TABLE `s`.`t` DROP FOREIGN KEY `fk_u`;', 'ALTER TABLE `s`.`t` ADD CONSTRAINT `fk_u` FOREIGN KEY (`email`) REFERENCES `app`.`users` (`email`) ON DELETE CASCADE ON UPDATE NO ACTION;'])
+  })
+  it('checks what was typed, and a key on a column being dropped', () => {
+    const cols = ['id', 'email']
+    expect(fkProblem([], [{ name: '', pairs: [], refSchema: '', refTable: '', onDelete: 'NO ACTION', onUpdate: 'NO ACTION' }], cols)).toMatch(/name/)
+    expect(fkProblem([], [fk({ orig: undefined, name: 'a b' })], cols)).toMatch(/not usable/)
+    expect(fkProblem([], [fk({ orig: undefined, pairs: [] })], cols)).toMatch(/at least one/)
+    expect(fkProblem([], [fk({ orig: undefined, pairs: [{ col: 'nope', ref: 'x' }] })], cols)).toMatch(/no column/)
+    expect(fkProblem([], [fk({ orig: undefined, refTable: '' })], cols)).toMatch(/choose the table/)
+    expect(fkProblem([fk()], [fk()], cols, new Map([['id', 'id']]))).toMatch(/being dropped/)
+    expect(fkProblem([fk()], [fk()], cols, new Map([['email', 'mail']]))).toBeNull()
   })
 })

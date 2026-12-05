@@ -73,3 +73,13 @@ describe('dbCreateSchema input', () => {
     expect(schemas.dbCreateSchema.safeParse({ id, name: 'x'.repeat(64) }).success).toBe(false)
   })
 })
+
+describe('dbDropTables input', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  it('needs a schema and at least one table', () => {
+    expect(schemas.dbDropTables.safeParse({ id, schema: 'app', tables: ['a', 'b'] }).success).toBe(true)
+    expect(schemas.dbDropTables.safeParse({ id, schema: 'app', tables: [] }).success).toBe(false)
+    expect(schemas.dbDropTables.safeParse({ id, schema: '', tables: ['a'] }).success).toBe(false)
+    expect(schemas.dbDropTables.safeParse({ id, schema: 'app', tables: Array(201).fill('t') }).success).toBe(false)
+  })
+})

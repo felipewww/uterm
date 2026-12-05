@@ -108,6 +108,13 @@ export async function createTable(connId: string, sql: string): Promise<void> {
   await window.echo.databases.query({ id: connId, sql, runId: crypto.randomUUID() })
   await reloadConnection(connId)
 }
+/** Drops tables of one schema, closes the editors that were open on them, and reads the connection again. Throws the server's message (a table that others point at is refused unless `force`). */
+export async function dropTables(connId: string, schema: string, tables: string[], force: boolean): Promise<void> {
+  await window.echo.databases.dropTables({ id: connId, schema, tables, force })
+  for (const t of [...dbs.tabs]) if (t.connId === connId && t.table?.schema === schema && tables.includes(t.table.name)) closeQuery(t.id)
+  for (const n of tables) delete dbs.columns[colKey(connId, schema, n)]
+  await reloadConnection(connId)
+}
 /** The editor of one table: its columns, to change them. One tab per table: opening it again shows the same one. */
 export function openTableEditor(connId: string, schema: string, table: string): void {
   const have = dbs.tabs.find((t) => t.connId === connId && t.table?.schema === schema && t.table.name === table)

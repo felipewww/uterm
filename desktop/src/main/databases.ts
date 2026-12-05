@@ -62,6 +62,8 @@ function myDefault(def: unknown, extra: string): string | null {
   return /^-?\d+(\.\d+)?$/.test(d) ? d : `'${d.replace(/'/g, "''")}'`
 }
 
+export interface DescribedFk { name: string; pairs: Array<{ col: string; ref: string }>; refSchema: string; refTable: string; onDelete: string; onUpdate: string }
+
 async function openLive(t: DbTarget): Promise<Live> {
   if (t.driver === 'postgres') {
     const c = new PgClient({
@@ -224,7 +226,7 @@ export class DbManager {
   }
 
   /** One table as the table editor needs it: its columns with keys and defaults, and the name of its primary key (PostgreSQL needs it to drop it). */
-  async describe(id: string, t: DbTarget, schema: string, table: string): Promise<{ columns: RevColumn[]; pkName: string | null }> {
+  async describe(id: string, t: DbTarget, schema: string, table: string): Promise<{ columns: RevColumn[]; pkName: string | null; fks: DescribedFk[] }> {
     const r = await this.reverse(id, t, schema, table)
     const found = r.tables.find((x) => x.name === table)
     if (!found) throw new Error(`The table ${schema}.${table} was not found.`)
@@ -235,7 +237,48 @@ export class DbManager {
         return (res.rows[0]?.[0] as string | undefined) ?? null
       })
     }
-    return { columns: found.columns, pkName }
+    const fks = await this.foreignKeys(id, t, schema, table)
+    return { columns: found.columns, pkName, fks }
+  }
+
+  /** The foreign keys of one table, a composite one as one entry with its pairs in order. */
+  private async foreignKeys(id: string, t: DbTarget, schema: string, table: string): Promise<DescribedFk[]> {
+    const act: Record<string, string> = { a: 'NO ACTION', r: 'RESTRICT', c: 'CASCADE', n: 'SET NULL', d: 'SET DEFAULT' }
+    return this.withLive(id, t, async (l) => {
+      let rows: string[][]
+      if (l.pg) {
+        const r = await l.pg.query({ text: `SELECT con.conname, a.attname, fa.attname, fn.nspname, fcl.relname, con.confdeltype::text, con.confupdtype::text
+          FROM pg_constraint con JOIN pg_class cl ON cl.oid = con.conrelid JOIN pg_namespace n ON n.oid = cl.relnamespace
+          JOIN pg_class fcl ON fcl.oid = con.confrelid JOIN pg_namespace fn ON fn.oid = fcl.relnamespace
+          CROSS JOIN LATERAL unnest(con.conkey, con.confkey) WITH ORDINALITY AS k(ck, fk, ord)
+          JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.ck JOIN pg_attribute fa ON fa.attrelid = con.confrelid AND fa.attnum = k.fk
+          WHERE con.contype = 'f' AND n.nspname = $1 AND cl.relname = $2 ORDER BY con.conname, k.ord`, values: [schema, table], rowMode: 'array' })
+        rows = (r.rows as string[][]).map(([n, c, rc, rs, rt, d, u]) => [n!, c!, rc!, rs!, rt!, act[d!] ?? 'NO ACTION', act[u!] ?? 'NO ACTION'])
+      } else {
+        const [r] = await l.my!.query({ sql: `SELECT k.constraint_name, k.column_name, k.referenced_column_name, k.referenced_table_schema, k.referenced_table_name, r.delete_rule, r.update_rule
+          FROM information_schema.key_column_usage k JOIN information_schema.referential_constraints r ON r.constraint_schema = k.constraint_schema AND r.constraint_name = k.constraint_name AND r.table_name = k.table_name
+          WHERE k.table_schema = ? AND k.table_name = ? AND k.referenced_table_name IS NOT NULL ORDER BY k.constraint_name, k.ordinal_position`, values: [schema, table], rowsAsArray: true })
+        rows = r as string[][]
+      }
+      const out = new Map<string, DescribedFk>()
+      for (const [name, col, ref, rs, rt, del, upd] of rows) {
+        const f = out.get(name!) ?? out.set(name!, { name: name!, pairs: [], refSchema: rs!, refTable: rt!, onDelete: del!, onUpdate: upd! }).get(name!)!
+        f.pairs.push({ col: col!, ref: ref! })
+      }
+      return [...out.values()]
+    })
+  }
+
+  /** Drops tables of one schema. PostgreSQL does it in one statement (all or none); `force` adds CASCADE there (what depends on them goes too) and, on MySQL, switches foreign key checks off for the drop only. Names are quoted. */
+  async dropTables(id: string, t: DbTarget, schema: string, tables: string[], force: boolean): Promise<void> {
+    if (t.readOnly) throw new Error('This connection is read-only: it refuses anything that writes.')
+    if (!tables.length) return
+    await this.withLive(id, t, async (l) => {
+      const list = tables.map((n) => `${quoteIdent(t.driver, schema)}.${quoteIdent(t.driver, n)}`).join(', ')
+      if (l.pg) { await l.pg.query(`DROP TABLE ${list}${force ? ' CASCADE' : ''}`); return }
+      if (force) await l.my!.query({ sql: 'SET FOREIGN_KEY_CHECKS = 0' })
+      try { await l.my!.query({ sql: `DROP TABLE ${list}` }) } finally { if (force) await l.my!.query({ sql: 'SET FOREIGN_KEY_CHECKS = 1' }).catch(() => undefined) }
+    })
   }
 
   /** Runs the statements of a table edit: all or nothing on PostgreSQL (one transaction); on MySQL one after the other (it cannot undo a CREATE or ALTER), stopping at the first that fails and saying how far it got. */

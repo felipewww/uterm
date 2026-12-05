@@ -3,8 +3,10 @@ import FloatMenu from './FloatMenu.vue'
 import MenuItem from './MenuItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { DRIVER_LABEL, type DbConnection, type DbSchema } from '@shared/databases'
+import CreateSchemaDialog from './CreateSchemaDialog.vue'
+import CreateTableDialog from './CreateTableDialog.vue'
 import ExportModelDialog from './ExportModelDialog.vue'
-import { columnsOf, dbs, exportToModel, loadColumns, loadSchemas, openQuery, openTable, refreshConnections, reloadConnection, removeConnection } from '../databases'
+import { columnsOf, dbs, exportToModel, loadColumns, loadSchemas, openQuery, openTable, openTableEditor, refreshConnections, reloadConnection, removeConnection } from '../databases'
 import { inDatabases } from '../store'
 import DriverIcon from './DriverIcon.vue'
 
@@ -46,9 +48,12 @@ function toggleTable(c: DbConnection, s: DbSchema, t: string): void {
 const isCurrent = (id: string) => inDatabases.value && dbs.tabs.some((t) => t.id === dbs.current && t.connId === id)
 
 // right-click menu
-const menu = ref<{ x: number; y: number; c: DbConnection; sure: boolean; schema?: string } | null>(null)
-function openMenu(e: MouseEvent, c: DbConnection, schema?: string) { menu.value = { x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 230), c, sure: false, ...(schema ? { schema } : {}) } }
+const menu = ref<{ x: number; y: number; c: DbConnection; sure: boolean; schema?: string; table?: string } | null>(null)
+function openMenu(e: MouseEvent, c: DbConnection, schema?: string, table?: string) { menu.value = { x: e.clientX, y: e.clientY, c, sure: false, ...(schema ? { schema } : {}), ...(table ? { table } : {}) } }
 const closeMenu = () => { menu.value = null }
+const copyText = (t: string) => { void window.navigator.clipboard.writeText(t) }
+const creating = ref<DbConnection | null>(null)
+const designing = ref<{ c: DbConnection; schema: string } | null>(null)
 const exporting = ref<{ c: DbConnection; schema: DbSchema } | null>(null)
 const startExport = (c: DbConnection, schema: string) => { const s = treeOf(c.id)?.schemas?.find((x) => x.name === schema); if (s) exporting.value = { c, schema: s } }
 /** The one schema of a connection that has only one (its menu exports it directly); with several, you pick one from its own menu. */
@@ -121,7 +126,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
                 </div>
                 <template v-if="isSchemaOpen(c, s, (treeOf(c.id)?.schemas?.length ?? 0) > 1)">
                   <template v-for="t in s.tables" :key="t.name">
-                    <div class="db-table" :class="{ view: t.kind === 'view' }" role="treeitem" :aria-expanded="!!tableOpen[tkey(c, s, t.name)]" :title="`Click to see the first rows of ${t.name}`" @click="openTable(c.id, s.name, t.name)">
+                    <div class="db-table" :class="{ view: t.kind === 'view' }" role="treeitem" :aria-expanded="!!tableOpen[tkey(c, s, t.name)]" :title="`Click to edit ${t.name}. Right-click: show its rows, a SQL tab`" @click="openTableEditor(c.id, s.name, t.name)" @contextmenu.prevent.stop="openMenu($event, c, s.name, t.name)">
                       <button class="db-cols" :title="tableOpen[tkey(c, s, t.name)] ? 'Hide the columns' : 'Show the columns'" :aria-label="`Columns of ${t.name}`" @click.stop="toggleTable(c, s, t.name)">
                         <svg class="sb-chev" :class="{ collapsed: !tableOpen[tkey(c, s, t.name)] }" aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.25 3.5 3.5 3.5-3.5" /></svg>
                       </button>
@@ -151,11 +156,34 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       </div>
     </div>
 
-    <FloatMenu v-if="menu" :x="menu.x" :y="menu.y" :title="menu.schema ?? menu.c.name" :subtitle="menu.schema ? menu.c.name : DRIVER_LABEL[menu.c.driver]">
+    <FloatMenu v-if="menu && menu.table" :x="menu.x" :y="menu.y" :title="menu.table" :subtitle="menu.schema">
+      <template #icon><DriverIcon :driver="menu.c.driver" /></template>
+      <MenuItem hint="the first rows, in a SQL tab" @click="act(() => openTable(menu!.c.id, menu!.schema!, menu!.table!))">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6.5h12M6.5 6.5V13" /></svg></template>
+        Show rows
+      </MenuItem>
+      <MenuItem @click="act(() => openQuery(menu!.c.id, { schema: menu!.schema! }))">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11zM2.5 6.5h11M5.5 9.5h3" /></svg></template>
+        New SQL tab in {{ menu.schema }}
+      </MenuItem>
+      <MenuItem @click="act(() => copyText(menu!.table!))">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></svg></template>
+        Copy name
+      </MenuItem>
+    </FloatMenu>
+    <FloatMenu v-else-if="menu" :x="menu.x" :y="menu.y" :title="menu.schema ?? menu.c.name" :subtitle="menu.schema ? menu.c.name : DRIVER_LABEL[menu.c.driver]">
       <template #icon><DriverIcon :driver="menu.c.driver" /></template>
       <MenuItem :hint="menu.schema ? `only ${menu.schema}, no prefix` : undefined" @click="act(() => openQuery(menu!.c.id, menu!.schema ? { schema: menu!.schema } : {}))">
         <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11zM2.5 6.5h11M5.5 9.5h3" /></svg></template>
         New SQL tab
+      </MenuItem>
+      <MenuItem v-if="!menu.schema" :hint="menu.c.driver === 'mysql' ? 'an empty database on this server' : 'an empty schema in this database'" @click="act(() => { creating = menu!.c })">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><ellipse cx="7" cy="3.75" rx="4.5" ry="1.75" /><path d="M2.5 3.75v8c0 1 2 1.75 4.5 1.75M2.5 7.75c0 1 2 1.75 4.5 1.75M11.5 3.75v3.5" /><path d="M12.25 9.5v5M9.75 12h5" /></svg></template>
+        {{ menu.c.driver === 'mysql' ? 'New database…' : 'New schema…' }}
+      </MenuItem>
+      <MenuItem v-if="menu.schema || onlySchema(menu.c)" hint="columns, keys, defaults" @click="act(() => { designing = { c: menu!.c, schema: menu!.schema ?? onlySchema(menu!.c)! } })">
+        <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6.5h12M6.5 6.5V13M11.5 8.5v4M9.5 10.5h4" /></svg></template>
+        New table…
       </MenuItem>
       <MenuItem v-if="menu.schema || onlySchema(menu.c)" hint="pick tables, get a diagram" @click="act(() => startExport(menu!.c, menu!.schema ?? onlySchema(menu!.c)!))">
         <template #icon><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="1.75" y="2.5" width="5" height="4" rx="1" /><rect x="9.25" y="9.5" width="5" height="4" rx="1" /><path d="M4.25 6.5v3.25h5M7.5 11.5" /></svg></template>
@@ -183,5 +211,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       </template>
     </FloatMenu>
   </aside>
+  <CreateSchemaDialog v-if="creating" :connection="creating" @close="creating = null" @created="(n) => { open[creating!.id] = true }" />
+  <CreateTableDialog v-if="designing" :connection="designing.c" :schema="designing.schema" @close="designing = null" />
   <ExportModelDialog v-if="exporting" :schema="exporting.schema" :connection="exporting.c.name" @close="exporting = null" @confirm="(p) => { const e = exporting!; exporting = null; void exportToModel(e.c.id, e.schema.name, { ...(p.tables ? { tables: p.tables } : {}), related: p.related, name: p.name }) }" />
 </template>

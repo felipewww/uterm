@@ -62,3 +62,14 @@ describe('pickTables', () => {
     expect(pickTables(tables, fks, ['zzz', 'd'], false).tables.map((x) => x.name)).toEqual(['d'])
   })
 })
+
+import { schemas } from '../src/shared/ipc'
+describe('dbCreateSchema input', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  it('takes a plain name, trims it, and refuses an empty or control-character one', () => {
+    expect(schemas.dbCreateSchema.parse({ id, name: '  sales  ' }).name).toBe('sales')
+    expect(schemas.dbCreateSchema.safeParse({ id, name: '   ' }).success).toBe(false)
+    expect(schemas.dbCreateSchema.safeParse({ id, name: 'a\u0000b' }).success).toBe(false)
+    expect(schemas.dbCreateSchema.safeParse({ id, name: 'x'.repeat(64) }).success).toBe(false)
+  })
+})

@@ -5,6 +5,8 @@ import { notify, openDiagram, openPage } from './store'
 /** One SQL tab: the text, and what the last run of it gave. Nothing here is saved between runs of the app. */
 export interface QueryTab {
   id: string; connId: string; title: string; sql: string
+  /** A tab of the table editor (and not of a query): the table it edits. */
+  table?: { schema: string; name: string }
   /** The database (MySQL) or schema (PostgreSQL) this tab works in: its queries run there, and the editor suggests its tables without a prefix. */
   schema?: string
   result: DbResult | null; error: string; running: boolean; runId: string | null
@@ -76,7 +78,7 @@ export async function reloadConnection(connId: string): Promise<void> {
   await loadCompletion(connId, true)
 }
 
-const colKey = (connId: string, schema: string, table: string) => `${connId}\u0000${schema}\u0000${table}`
+export const colKey = (connId: string, schema: string, table: string) => `${connId}\u0000${schema}\u0000${table}`
 export const columnsOf = (connId: string, schema: string, table: string) => dbs.columns[colKey(connId, schema, table)]
 export async function loadColumns(connId: string, schema: string, table: string): Promise<void> {
   const k = colKey(connId, schema, table)
@@ -95,6 +97,28 @@ export function openQuery(connId: string, opts: { sql?: string; title?: string; 
   const live = dbs.tabs.find((t) => t.id === tab.id)!
   if (opts.run && opts.sql) void runQuery(live.id)
   return live
+}
+/** Creates a schema (PostgreSQL) or a database (MySQL) on the connection, then reads the connection again so it shows in the list. Throws the server's message. */
+export async function createSchema(connId: string, name: string): Promise<void> {
+  await window.echo.databases.createSchema({ id: connId, name })
+  await reloadConnection(connId)
+}
+/** Runs a CREATE TABLE (already checked and quoted by `createTableSql`) and reads the connection again so the table shows. Throws the server's message. */
+export async function createTable(connId: string, sql: string): Promise<void> {
+  await window.echo.databases.query({ id: connId, sql, runId: crypto.randomUUID() })
+  await reloadConnection(connId)
+}
+/** The editor of one table: its columns, to change them. One tab per table: opening it again shows the same one. */
+export function openTableEditor(connId: string, schema: string, table: string): void {
+  const have = dbs.tabs.find((t) => t.connId === connId && t.table?.schema === schema && t.table.name === table)
+  if (have) { dbs.current = have.id; openPage('databases'); return }
+  const tab: QueryTab = { id: crypto.randomUUID(), connId, title: table, table: { schema, name: table }, sql: '', result: null, error: '', running: false, runId: null, ranSql: '' }
+  dbs.tabs.push(tab); dbs.current = tab.id; openPage('databases')
+}
+/** After a table was changed: its columns are read again where they are cached, and the names the editor suggests. */
+export async function tableChanged(connId: string, schema: string, table: string): Promise<void> {
+  delete dbs.columns[colKey(connId, schema, table)]
+  await reloadConnection(connId)
 }
 /** Reads a schema of the database and makes a data model of it (tables, columns, keys, relations), then opens it in Diagrams. */
 export async function exportToModel(connId: string, schema: string, pick: { tables?: string[]; related?: boolean; name?: string } = {}): Promise<void> {
@@ -156,14 +180,14 @@ function restoreTabs(): void {
     for (const t of Array.isArray(raw?.tabs) ? raw!.tabs : []) {
       const x = t as Partial<QueryTab>
       if (typeof x.id === 'string' && typeof x.connId === 'string' && alive.has(x.connId) && !dbs.tabs.some((y) => y.id === x.id) && dbs.tabs.length < 40) {
-        dbs.tabs.push({ id: x.id, connId: x.connId, title: typeof x.title === 'string' && x.title ? x.title.slice(0, 40) : 'Query', ...(typeof x.schema === 'string' && x.schema ? { schema: x.schema.slice(0, 200) } : {}), sql: typeof x.sql === 'string' ? x.sql.slice(0, 100_000) : '', result: null, error: '', running: false, runId: null, ranSql: '' })
+        dbs.tabs.push({ id: x.id, connId: x.connId, title: typeof x.title === 'string' && x.title ? x.title.slice(0, 40) : 'Query', ...(typeof x.schema === 'string' && x.schema ? { schema: x.schema.slice(0, 200) } : {}), ...(x.table && typeof x.table.schema === 'string' && typeof x.table.name === 'string' ? { table: { schema: x.table.schema.slice(0, 200), name: x.table.name.slice(0, 200) } } : {}), sql: typeof x.sql === 'string' ? x.sql.slice(0, 100_000) : '', result: null, error: '', running: false, runId: null, ranSql: '' })
       }
     }
     if (!dbs.current && typeof raw?.current === 'string' && dbs.tabs.some((t) => t.id === raw.current)) dbs.current = raw.current
   } catch { /* nothing to restore */ }
 }
 let saveTimer: number | undefined
-watch(() => JSON.stringify({ tabs: dbs.tabs.map((t) => ({ id: t.id, connId: t.connId, title: t.title, sql: t.sql, schema: t.schema })), current: dbs.current }), (json) => {
+watch(() => JSON.stringify({ tabs: dbs.tabs.map((t) => ({ id: t.id, connId: t.connId, title: t.title, sql: t.sql, schema: t.schema, table: t.table })), current: dbs.current }), (json) => {
   if (!restored) return // the saved tabs are read first, never overwritten by an empty list at start-up
   clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => { try { localStorage.setItem(TABS_KEY, json) } catch { /* storage unavailable */ } }, 400)

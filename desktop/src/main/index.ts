@@ -306,6 +306,21 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   })
   ipcMain.handle('databases:schemas', (_e, p) => { const { id } = parse(schemas.id, p); return dbManager.schemas(id, savedTarget(id)) })
   ipcMain.handle('databases:columns', (_e, p) => { const a = parse(schemas.dbColumns, p); return dbManager.columns(a.id, savedTarget(a.id), a.schema, a.table) })
+  ipcMain.handle('databases:createSchema', async (_e, p) => {
+    const a = parse(schemas.dbCreateSchema, p)
+    const c = dbs().get(a.id, hasPass)
+    const word = c?.driver === 'mysql' ? 'DATABASE' : 'SCHEMA'
+    try {
+      await dbManager.createSchema(a.id, savedTarget(a.id), a.name)
+      dbHistory?.add(a.id, `CREATE ${word} ${a.name}`, { ms: null, rows: null, error: null })
+    } catch (e) { dbHistory?.add(a.id, `CREATE ${word} ${a.name}`, { ms: null, rows: null, error: (e as Error).message }); throw e }
+  })
+  ipcMain.handle('databases:describe', (_e, p) => { const a = parse(schemas.dbDescribe, p); return dbManager.describe(a.id, savedTarget(a.id), a.schema, a.table) })
+  ipcMain.handle('databases:ddl', async (_e, p) => {
+    const a = parse(schemas.dbDdl, p)
+    const text = a.statements.join('\n')
+    try { await dbManager.applyDdl(a.id, savedTarget(a.id), a.statements); dbHistory?.add(a.id, text, { ms: null, rows: null, error: null }) } catch (e) { dbHistory?.add(a.id, text, { ms: null, rows: null, error: (e as Error).message }); throw e }
+  })
   ipcMain.handle('databases:toModel', async (_e, p) => {
     const a = parse(schemas.dbToModel, p)
     const all = await dbManager.reverse(a.id, savedTarget(a.id), a.schema)

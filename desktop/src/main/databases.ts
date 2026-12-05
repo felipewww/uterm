@@ -48,6 +48,20 @@ function markKeys(by: Map<string, RevTable>, rows: string[][]): void {
   }
 }
 
+/** A PostgreSQL default as the catalog prints it keeps a cast on a plain value (`'x'::character varying`): the cast is dropped, the value is what matters. */
+function pgDefault(d: string | null): string | null {
+  const m = d ? /^(\('(?:[^']|'')*'\)|'(?:[^']|'')*'|\(?-?\d+(?:\.\d+)?\)?)::[A-Za-z_][\w\s]*(?:\(\d+(?:,\s*\d+)?\))?(?:\[\])?$/.exec(d) : null
+  return m ? m[1]!.replace(/^\((.*)\)$/, '$1') : d
+}
+
+/** A MySQL column default as SQL text: information_schema gives text defaults without quotes, and expression defaults without parentheses. */
+function myDefault(def: unknown, extra: string): string | null {
+  if (def == null) return null
+  const d = String(def).slice(0, 200)
+  if (/DEFAULT_GENERATED/i.test(extra)) return /^current_timestamp(\(\d*\))?$/i.test(d) ? d.toUpperCase() : `(${d})`
+  return /^-?\d+(\.\d+)?$/.test(d) ? d : `'${d.replace(/'/g, "''")}'`
+}
+
 async function openLive(t: DbTarget): Promise<Live> {
   if (t.driver === 'postgres') {
     const c = new PgClient({
@@ -133,6 +147,9 @@ export class DbManager {
       const [r] = await l.my!.query({ sql: `SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema NOT IN (${SYSTEM_MY.map(() => '?').join(',')}) ORDER BY table_schema, table_name`, values: SYSTEM_MY, rowsAsArray: true })
       rows = r as Array<[string, string, string]>
       const out = new Map<string, DbSchema>()
+      // a database with no tables yet (one you just made) has no row above: it is listed from the schemata
+      const [empty] = await l.my!.query({ sql: `SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN (${SYSTEM_MY.map(() => '?').join(',')}) ORDER BY schema_name`, values: SYSTEM_MY, rowsAsArray: true })
+      for (const [n] of empty as string[][]) out.set(n!, { name: n!, tables: [] })
       for (const [s, n, k] of rows) (out.get(s) ?? out.set(s, { name: s, tables: [] }).get(s)!).tables.push({ name: n, kind: String(k).includes('VIEW') ? 'view' : 'table' })
       return [...out.values()]
     })
@@ -152,7 +169,7 @@ export class DbManager {
   }
 
   /** Everything the data model needs from one schema: its tables (not views) with columns and keys, and the foreign keys inside it. */
-  async reverse(id: string, t: DbTarget, schema: string): Promise<{ tables: RevTable[]; fks: RevFk[]; outside: number }> {
+  async reverse(id: string, t: DbTarget, schema: string, only?: string): Promise<{ tables: RevTable[]; fks: RevFk[]; outside: number }> {
     return this.withLive(id, t, async (l) => {
       const by = new Map<string, RevTable>()
       const col = (table: string, c: RevColumn) => { (by.get(table) ?? by.set(table, { name: table, columns: [] }).get(table)!).columns.push(c) }
@@ -161,7 +178,7 @@ export class DbManager {
       if (l.pg) {
         const cols = await l.pg.query({ text: `SELECT c.table_name, c.column_name, c.data_type, c.udt_name, c.character_maximum_length, c.numeric_precision, c.numeric_scale, c.is_nullable = 'YES', c.column_default, c.is_identity = 'YES'
           FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-          WHERE c.table_schema = $1 ORDER BY c.table_name, c.ordinal_position`, values: [schema], rowMode: 'array' })
+          WHERE c.table_schema = $1 ${only ? 'AND c.table_name = $2' : ''} ORDER BY c.table_name, c.ordinal_position`, values: only ? [schema, only] : [schema], rowMode: 'array' })
         for (const [tn, cn, dt, udt, len, prec, scale, nullable, def, ident] of cols.rows as unknown[][]) {
           let type = String(dt)
           if (type === 'character varying') type = len ? `varchar(${len})` : 'varchar'
@@ -173,11 +190,11 @@ export class DbManager {
           else if (type === 'ARRAY') type = `${String(udt).replace(/^_/, '')}[]`
           else if (type === 'USER-DEFINED') type = String(udt)
           const serial = typeof def === 'string' && def.startsWith('nextval(')
-          col(String(tn), { name: String(cn), type, nullable: !!nullable, pk: false, unique: false, auto: serial || !!ident, default: serial ? null : short(def) })
+          col(String(tn), { name: String(cn), type, nullable: !!nullable, pk: false, unique: false, auto: serial || !!ident, default: serial ? null : pgDefault(short(def)) })
         }
         const keys = await l.pg.query({ text: `SELECT tc.table_name, tc.constraint_type, tc.constraint_name, kcu.column_name
           FROM information_schema.table_constraints tc JOIN information_schema.key_column_usage kcu ON kcu.constraint_name = tc.constraint_name AND kcu.constraint_schema = tc.constraint_schema AND kcu.table_name = tc.table_name
-          WHERE tc.table_schema = $1 AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE')`, values: [schema], rowMode: 'array' })
+          WHERE tc.table_schema = $1 ${only ? 'AND tc.table_name = $2' : ''} AND tc.constraint_type IN ('PRIMARY KEY', 'UNIQUE')`, values: only ? [schema, only] : [schema], rowMode: 'array' })
         markKeys(by, keys.rows as string[][])
         const fk = await l.pg.query({ text: `SELECT con.conname, cl.relname, a.attname, fcl.relname, fa.attname, fn.nspname
           FROM pg_constraint con JOIN pg_class cl ON cl.oid = con.conrelid JOIN pg_namespace n ON n.oid = cl.relnamespace
@@ -191,10 +208,10 @@ export class DbManager {
       } else {
         const [cols] = await l.my!.query({ sql: `SELECT c.table_name, c.column_name, c.column_type, c.is_nullable = 'YES', c.column_key, c.column_default, c.extra
           FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-          WHERE c.table_schema = ? ORDER BY c.table_name, c.ordinal_position`, values: [schema], rowsAsArray: true })
+          WHERE c.table_schema = ? ${only ? 'AND c.table_name = ?' : ''} ORDER BY c.table_name, c.ordinal_position`, values: only ? [schema, only] : [schema], rowsAsArray: true })
         for (const [tn, cn, ct, nullable, key, def, extra] of cols as unknown[][]) {
           const raw = String(ct); const unsigned = /\bunsigned\b/i.test(raw)
-          col(String(tn), { name: String(cn), type: raw.replace(/\s*unsigned\b/i, '').replace(/\s*zerofill\b/i, '').trim(), nullable: !!Number(nullable), pk: key === 'PRI', unique: key === 'UNI', auto: /auto_increment/i.test(String(extra)), unsigned, default: short(def) })
+          col(String(tn), { name: String(cn), type: raw.replace(/\s*unsigned\b/i, '').replace(/\s*zerofill\b/i, '').trim(), nullable: !!Number(nullable), pk: key === 'PRI', unique: key === 'UNI', auto: /auto_increment/i.test(String(extra)), unsigned, default: myDefault(def, String(extra)) })
         }
         const [fk] = await l.my!.query({ sql: `SELECT constraint_name, table_name, column_name, referenced_table_name, referenced_column_name FROM information_schema.key_column_usage
           WHERE table_schema = ? AND referenced_table_schema = ? AND referenced_table_name IS NOT NULL ORDER BY constraint_name, ordinal_position`, values: [schema, schema], rowsAsArray: true })
@@ -203,6 +220,37 @@ export class DbManager {
         outside = Number((other as unknown[][])[0]?.[0] ?? 0)
       }
       return { tables: [...by.values()], fks, outside }
+    })
+  }
+
+  /** One table as the table editor needs it: its columns with keys and defaults, and the name of its primary key (PostgreSQL needs it to drop it). */
+  async describe(id: string, t: DbTarget, schema: string, table: string): Promise<{ columns: RevColumn[]; pkName: string | null }> {
+    const r = await this.reverse(id, t, schema, table)
+    const found = r.tables.find((x) => x.name === table)
+    if (!found) throw new Error(`The table ${schema}.${table} was not found.`)
+    let pkName: string | null = null
+    if (t.driver === 'postgres') {
+      pkName = await this.withLive(id, t, async (l) => {
+        const res = await l.pg!.query({ text: `SELECT con.conname FROM pg_constraint con JOIN pg_class cl ON cl.oid = con.conrelid JOIN pg_namespace n ON n.oid = cl.relnamespace WHERE con.contype = 'p' AND n.nspname = $1 AND cl.relname = $2`, values: [schema, table], rowMode: 'array' })
+        return (res.rows[0]?.[0] as string | undefined) ?? null
+      })
+    }
+    return { columns: found.columns, pkName }
+  }
+
+  /** Runs the statements of a table edit: all or nothing on PostgreSQL (one transaction); on MySQL one after the other (it cannot undo a CREATE or ALTER), stopping at the first that fails and saying how far it got. */
+  async applyDdl(id: string, t: DbTarget, statements: string[]): Promise<void> {
+    if (t.readOnly) throw new Error('This connection is read-only: it refuses anything that writes.')
+    await this.withLive(id, t, async (l) => {
+      if (l.pg) {
+        await l.pg.query('BEGIN')
+        try { for (const s of statements) await l.pg.query(s); await l.pg.query('COMMIT') } catch (e) { await l.pg.query('ROLLBACK').catch(() => undefined); throw e }
+        return
+      }
+      let done = 0
+      for (const s of statements) {
+        try { await l.my!.query({ sql: s }); done++ } catch (e) { throw new Error(`${(e as Error).message}${done ? ` (${done} of ${statements.length} statements were applied before this one; MySQL cannot undo them)` : ''}`) }
+      }
     })
   }
 
@@ -224,6 +272,15 @@ export class DbManager {
    * Changes cells of one table: one UPDATE per row, all in one transaction. The table's own primary key decides which row (checked here, not trusted
    * from the window), and every UPDATE must touch exactly one row, otherwise nothing is kept.
    */
+  /** Creates a schema (PostgreSQL) or a database (MySQL: the same thing) on the connection. The name is quoted, never pasted in. */
+  async createSchema(id: string, t: DbTarget, name: string): Promise<void> {
+    if (t.readOnly) throw new Error('This connection is read-only: it refuses anything that writes.')
+    await this.withLive(id, t, async (l) => {
+      const sql = l.pg ? `CREATE SCHEMA ${quoteIdent('postgres', name)}` : `CREATE DATABASE ${quoteIdent('mysql', name)}`
+      if (l.pg) await l.pg.query(sql); else await l.my!.query({ sql })
+    })
+  }
+
   async updateRows(id: string, t: DbTarget, schema: string, table: string, changes: DbRowChange[]): Promise<{ rows: number }> {
     const cols = await this.columns(id, t, schema, table)
     if (!cols.length) throw new Error(`The table ${schema}.${table} was not found.`)

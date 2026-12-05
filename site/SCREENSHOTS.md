@@ -1,6 +1,10 @@
-Screenshots go here (PNG, about 1600 px wide). A page shows an image only when its file exists, so none is required.
+# Screenshots
+
+The images in `public/screens/` are the real interface rendered with sample data (a made-up shop database, a checkout flow, three agent sessions), not captures of anyone's work. A page shows an image only when its file exists.
 
 home: hero.png
 guide/sessions: agents.png, voice.png
 guide/diagrams: diagrams.png, er-model.png
 guide/databases: databases.png, table-editor.png, delete-tables.png
+
+To replace one, drop a PNG (about 1600 px wide) with the same name.

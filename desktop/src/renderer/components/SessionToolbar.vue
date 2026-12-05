@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { AGENT_LABELS } from '@shared/types'
 import { generatingFor, notify, selected, store } from '../store'
+import { terminalSize } from '../terminals'
 
 const emit = defineEmits<{ settings: [] }>()
 const s = computed(() => selected())
@@ -13,6 +14,21 @@ async function popOut() {
   if (!s.value) return
   try { const app = await window.echo.sessions.popOut({ id: s.value.id }); notify('info', `Opened in ${app}. The session was stopped here so only one copy runs.`, 5000) }
   catch (e) { notify('error', (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 6000) }
+}
+/** The MCP servers are read when the agent starts, so a running one is stopped and brought back on the same conversation to see a change. */
+const restarting = ref(false)
+const canRestart = computed(() => !!s.value && s.value.running && s.value.agentType !== 'shell')
+async function restart() {
+  const cur = s.value
+  if (!cur || restarting.value) return
+  restarting.value = true
+  try {
+    await window.echo.sessions.stop({ id: cur.id })
+    const { cols, rows } = terminalSize(cur.id)
+    await window.echo.sessions.start({ id: cur.id, cols, rows })
+    notify('info', 'Restarted on the same conversation, with the current MCP servers.', 4000)
+  } catch (e) { notify('error', (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 6000) }
+  finally { restarting.value = false }
 }
 async function stopSession() { if (s.value) await window.echo.sessions.stop({ id: s.value.id }) }
 async function stopAudio() { await window.echo.voice.stopPlayback() }
@@ -39,6 +55,9 @@ async function stopAudio() { await window.echo.voice.stopPlayback() }
       </button>
       <button class="hdr-btn" title="Voice settings for this session" aria-label="Voice settings for this session" @click="emit('settings')">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 5h5.5M12 5h1.5M2.5 11h1.5M8 11h5.5" /><circle cx="10" cy="5" r="1.75" /><circle cx="6" cy="11" r="1.75" /></svg>
+      </button>
+      <button v-if="canRestart" class="hdr-btn" :disabled="restarting" title="Restart this agent on the same conversation, so it picks up the current MCP servers (stops what it is doing now)" aria-label="Restart with the current MCP servers" @click="restart">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" /></svg>
       </button>
       <button class="hdr-btn" title="Open the folder in VS Code" aria-label="Open in VS Code" @click="openVscode">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m5.5 4.5-3.5 3.5 3.5 3.5M10.5 4.5l3.5 3.5-3.5 3.5" /></svg>

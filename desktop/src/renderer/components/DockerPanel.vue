@@ -240,7 +240,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
         <button class="menu-item" role="menuitem" @click="moveToNewGroup">New group…</button>
         <template v-if="anyGrouped"><div class="menu-sep"></div><button class="menu-item" role="menuitem" @click="moveTo(null)">Remove from group</button></template>
       </div>
-      <div v-if="removal" class="modal-backdrop" @click.self="closeRemoval" @keydown.esc="closeRemoval">
+      <div v-if="removal" class="modal-backdrop" v-backdrop-close="closeRemoval" @keydown.esc="closeRemoval">
         <div class="modal dk-modal" role="alertdialog" aria-labelledby="dk-del-title">
           <h2 id="dk-del-title">Delete {{ removal.list.length === 1 ? 'container' : `${removal.list.length} containers` }}?</h2>
           <p><strong class="dk-names">{{ removal.list.map((d) => d.name).join(', ') }}</strong></p>

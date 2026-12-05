@@ -45,6 +45,14 @@ screen scraping is used for semantics.
   (1000 with the query's own LIMIT), Stop cancels on the server, read-only connections are read-only on the server too. Editing a cell sends the table,
   the key and the new text; the main process checks the real primary key and runs one parameterized UPDATE per row in a single transaction, undoing
   everything if any touches other than one row. Query tabs persist (name and SQL only, never results) and history is per connection.
+- **MCP (2.1):** `src/main/mcp/`. uTerm's own server is Streamable HTTP with JSON replies only, on 127.0.0.1 and a random port, written by hand (no SDK). Every call needs
+  `Authorization: Bearer <token>` and a loopback `Host` (DNS-rebinding guard); each session has its own token, so a call is tied to the session that made it, and a token
+  is forgotten when its session is deleted. Tools are read-only by default; the ones that create need "Allow tools that create", and each can be switched off. Agents get
+  servers at launch, never by editing their config: Claude `--mcp-config`, Codex per-process `-c mcp_servers.…` (the token travels in `ECHO_TERM_MCP_TOKEN`, not in the arguments).
+  Kiro has no such flag, so uTerm adds one `uterm` entry to `~/.kiro/settings/mcp.json` (never touching the others) that runs a small bridge script from uTerm's data folder.
+  Servers you add are only an HTTP address plus headers (uTerm starts no program for them; they run elsewhere); the headers are kept in the encrypted key store (`mcp:<id>`).
+  Claude and Codex get them as launch arguments. Kiro reads its own list, so uTerm adds an entry `{url, headers}` for each server given to Kiro, whose header values are `${UTERM_MCP_<NAME>_<HEADER>}` references (Kiro expands `${VAR}` in headers at runtime): the values travel only in the environment of the Kiro process uTerm starts, never in the file. uTerm keeps the list of names it wrote (`mcp/kiro-owned.json`) and changes or removes only those; an entry of the same name that is not uTerm's is left alone and reported. A running agent reads its servers only when it starts: the toolbar's
+  Restart stops it and resumes the same conversation.
 - **Recording shortcut** is an in-app (focused-window) shortcut; a global OS-level shortcut is a later option.
 - **Audio is optional:** STT/TTS failures surface as toasts/status-bar state and never touch terminals.
 

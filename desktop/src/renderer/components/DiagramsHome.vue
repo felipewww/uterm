@@ -21,7 +21,7 @@ const ago = (t: number) => {
         <p class="tagline">Flows and data models for your projects</p>
       </div>
 
-      <div class="welcome-actions two">
+      <div class="welcome-actions">
         <button class="start-btn primary" @click="$emit('create', 'diagram')">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="2.5" width="5" height="4" rx="1" /><rect x="9" y="9.5" width="5" height="4" rx="1" /><path d="M4.5 6.5v3h4.5" /></svg>
           <span><strong>New diagram</strong><small>A flow with diagrams inside its steps</small></span>

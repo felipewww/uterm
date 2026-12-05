@@ -1,0 +1,71 @@
+/** MCP (Model Context Protocol) servers that uTerm gives to the agents it launches: uTerm's own, and the ones you add. */
+import type { AgentType } from './types'
+
+/** The agents that can use MCP servers. Plain terminals have no agent. */
+export const MCP_AGENTS = ['claude', 'codex', 'kiro'] as const satisfies readonly AgentType[]
+export type McpAgent = (typeof MCP_AGENTS)[number]
+
+/** Only HTTP: uTerm runs no program for you. Your servers live elsewhere (a service, a container, another machine) and uTerm only hands their address to the agents. */
+export type McpTransport = 'http'
+
+/** A server you added. Its environment variables and headers (which may hold keys) are kept apart, in the encrypted key store. */
+export interface McpServer {
+  id: string
+  /** Letters, digits, `_` and `-`: it becomes part of the tool names the agent sees. */
+  name: string
+  enabled: boolean
+  transport: McpTransport
+  url: string
+  /** The agents that get it. */
+  agents: McpAgent[]
+  /** How many headers are saved (their values never leave the main process). */
+  secretCount: number
+}
+export interface McpServerInput {
+  id?: string
+  name: string
+  enabled: boolean
+  transport: McpTransport
+  url: string
+  agents: McpAgent[]
+  /** The request headers (for example `Authorization`). Replaces the saved ones when present; absent keeps what is saved. */
+  secrets?: Record<string, string>
+}
+
+/** What uTerm's own server can do. `write` tools change things in uTerm and are off until you allow them. */
+export interface McpToolInfo { name: string; title: string; description: string; write: boolean }
+export const INTERNAL_TOOLS: McpToolInfo[] = [
+  { name: 'uterm_about', title: 'About this session', description: 'What uTerm is, and which session the agent is running in.', write: false },
+  { name: 'list_sessions', title: 'List sessions', description: 'Your sessions: title, agent, folder and whether each is running.', write: false },
+  { name: 'get_session_history', title: 'Read a session history', description: 'The recent prompts, replies and tool calls of a session.', write: false },
+  { name: 'list_diagrams', title: 'List diagrams', description: 'Your diagrams and data models, with their zooms.', write: false },
+  { name: 'get_diagram', title: 'Read a diagram', description: 'The steps and arrows (or the tables and relations) of one diagram.', write: false },
+  { name: 'list_database_connections', title: 'List database connections', description: 'The saved connections (never the passwords).', write: false },
+  { name: 'get_database_schema', title: 'Read a database schema', description: 'The schemas, tables and columns of a saved connection.', write: false },
+  { name: 'create_flow_diagram', title: 'Create a flow diagram', description: 'A new diagram of steps and arrows, laid out for you.', write: true },
+  { name: 'create_data_model', title: 'Create a data model', description: 'A new ER diagram: tables, columns and relations.', write: true }
+]
+
+export interface McpInternal {
+  enabled: boolean
+  /** Lets the agents use the tools that create things (see `write`). */
+  allowWrite: boolean
+  /** Tools switched off one by one. */
+  disabledTools: string[]
+}
+export const DEFAULT_MCP_INTERNAL: McpInternal = { enabled: true, allowWrite: false, disabledTools: [] }
+
+export interface McpState {
+  internal: McpInternal
+  servers: McpServer[]
+  /** Where the internal server listens now, or null when it is off. */
+  url: string | null
+  /** Whether uTerm's server is registered in Kiro's own list (the only way to reach Kiro). */
+  kiro: 'registered' | 'absent' | 'unavailable'
+  /** Servers of yours that Kiro did not get because its list already has an entry of that name that is not uTerm's. */
+  kiroSkipped: string[]
+}
+
+export const MCP_NAME = /^[A-Za-z0-9_-]{1,40}$/
+/** The name uTerm's own server goes by in every agent. A server of yours cannot take it. */
+export const INTERNAL_NAME = 'uterm'

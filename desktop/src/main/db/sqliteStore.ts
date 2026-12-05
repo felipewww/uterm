@@ -14,13 +14,14 @@ import { estimateMinutes } from '../activity/backfill'
 import { folderPath, type MinuteFlags, type MinuteRow, type SessionInfo } from '@shared/minutes'
 import { emptyDoc, subtree, type DiagramDoc, type DiagramKind, type DiagramMeta, type ErDoc, type LibraryEntry } from '@shared/diagrams'
 import { HISTORY_PER_CONNECTION, type DbConnection, type DbHistoryItem } from '@shared/databases'
+import { DEFAULT_MCP_INTERNAL, MCP_AGENTS, type McpAgent, type McpInternal, type McpServer } from '@shared/mcp'
 import type { TimeRepo } from '../activity/recorder'
 
 /**
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 7
+const SCHEMA_VERSION = 8
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -62,6 +63,11 @@ CREATE TABLE IF NOT EXISTS db_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, conn_id TEXT NOT NULL, sql TEXT NOT NULL, ran_at INTEGER NOT NULL, ms INTEGER, rows INTEGER, error TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_db_history_conn ON db_history(conn_id, ran_at DESC);
+CREATE TABLE IF NOT EXISTS mcp_servers (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, transport TEXT NOT NULL, command TEXT NOT NULL DEFAULT '', args TEXT NOT NULL DEFAULT '[]',
+  url TEXT NOT NULL DEFAULT '', agents TEXT NOT NULL DEFAULT '[]', secret_count INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mcp_internal (id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL, allow_write INTEGER NOT NULL, disabled_tools TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS db_connections (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, driver TEXT NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL, database TEXT NOT NULL, user TEXT NOT NULL,
   ssl INTEGER NOT NULL DEFAULT 0, read_only INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
@@ -385,5 +391,44 @@ export class SqliteDiagramStore {
         copy, d.folderId, d.id === id ? name : d.name, d.kind, d.id === id ? src.parentId : (d.parentId ? ids.get(d.parentId) ?? null : null), d.parentNodeId, (row?.doc as string) ?? JSON.stringify(emptyDoc(d.kind)), now, now)
     }
     return this.meta(ids.get(id)!)
+  }
+}
+
+/** The MCP servers you added, and the switches of uTerm's own. Secrets (environment variables, headers) are not here: they are in the key store. */
+export class SqliteMcpStore {
+  constructor(private d: LocalDb) {}
+  private of(r: Row): McpServer {
+    const arr = <T>(t: unknown, fallback: T): T => { try { const v = JSON.parse(String(t)); return Array.isArray(v) ? v as T : fallback } catch { return fallback } }
+    return { id: r.id as string, name: r.name as string, enabled: !!r.enabled, transport: 'http', url: r.url as string,
+      agents: arr<McpAgent[]>(r.agents, []).filter((a) => (MCP_AGENTS as readonly string[]).includes(a)), secretCount: Number(r.secret_count) }
+  }
+  /** Only servers with an address: the first version could also run a command, and uTerm runs none now. */
+  list(): McpServer[] { return this.d.all("SELECT * FROM mcp_servers WHERE transport = 'http' ORDER BY created_at, name").map((r) => this.of(r)) }
+  /** Removes the servers that were a command to run, and gives back their ids (their secrets are to be removed too). */
+  removeCommands(): string[] {
+    const ids = this.d.all("SELECT id FROM mcp_servers WHERE transport <> 'http'").map((r) => r.id as string)
+    for (const id of ids) this.d.run('DELETE FROM mcp_servers WHERE id = ?', id)
+    return ids
+  }
+  get(id: string): McpServer | null { const r = this.d.one('SELECT * FROM mcp_servers WHERE id = ?', id); return r ? this.of(r) : null }
+  create(c: Omit<McpServer, 'id'>): string {
+    const id = randomUUID()
+    this.d.run('INSERT INTO mcp_servers (id, name, enabled, transport, command, args, url, agents, secret_count, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)', id, c.name, c.enabled ? 1 : 0, 'http', '', '[]', c.url, JSON.stringify(c.agents), c.secretCount, Date.now())
+    return id
+  }
+  update(id: string, c: Omit<McpServer, 'id'>): void {
+    this.d.run('UPDATE mcp_servers SET name = ?, enabled = ?, transport = ?, command = ?, args = ?, url = ?, agents = ?, secret_count = ? WHERE id = ?', c.name, c.enabled ? 1 : 0, 'http', '', '[]', c.url, JSON.stringify(c.agents), c.secretCount, id)
+  }
+  setEnabled(id: string, enabled: boolean): void { this.d.run('UPDATE mcp_servers SET enabled = ? WHERE id = ?', enabled ? 1 : 0, id) }
+  remove(id: string): void { this.d.run('DELETE FROM mcp_servers WHERE id = ?', id) }
+  internal(): McpInternal {
+    const r = this.d.one('SELECT * FROM mcp_internal WHERE id = 1')
+    if (!r) return { ...DEFAULT_MCP_INTERNAL }
+    let disabled: string[] = []
+    try { const v = JSON.parse(String(r.disabled_tools)); if (Array.isArray(v)) disabled = v.filter((x) => typeof x === 'string') } catch { /* ignore */ }
+    return { enabled: !!r.enabled, allowWrite: !!r.allow_write, disabledTools: disabled }
+  }
+  saveInternal(v: McpInternal): void {
+    this.d.run('INSERT INTO mcp_internal (id, enabled, allow_write, disabled_tools) VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, allow_write = excluded.allow_write, disabled_tools = excluded.disabled_tools', v.enabled ? 1 : 0, v.allowWrite ? 1 : 0, JSON.stringify(v.disabledTools))
   }
 }

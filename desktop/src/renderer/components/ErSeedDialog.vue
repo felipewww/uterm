@@ -21,7 +21,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 
 <template>
   <Teleport to="body">
-    <div class="modal-backdrop" @click.self="emit('close')">
+    <div class="modal-backdrop" v-backdrop-close="() => emit('close')">
       <div class="modal seed-modal" role="dialog" :aria-label="`Seed data for ${name}`">
         <header class="seed-head">
           <div><h2>{{ name }}</h2><p>Rows inserted automatically when the database is created. Leave a cell empty for null or the column default.</p></div>

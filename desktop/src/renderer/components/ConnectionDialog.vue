@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { DB_DRIVERS, DEFAULT_PORT, DRIVER_LABEL, type DbConnection, type DbDriver } from '@shared/databases'
 import { clean, refreshConnections } from '../databases'
+import DriverIcon from './DriverIcon.vue'
 
 /**
  * A connection to a server: just where it is and who you are. The password goes straight to the encrypted key store; it is never shown again
@@ -58,7 +59,7 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="emit('close')" @keydown.esc="emit('close')">
+  <div class="modal-backdrop" v-backdrop-close="() => emit('close')" @keydown.esc="emit('close')">
     <div class="modal cd" role="dialog" aria-label="Connection">
       <header class="nm-head">
         <h2>{{ edit ? 'Edit connection' : 'New connection' }}</h2>
@@ -67,7 +68,7 @@ async function save(): Promise<void> {
 
       <div class="cd-drivers" role="radiogroup" aria-label="Server type">
         <button v-for="d in DB_DRIVERS" :key="d" class="cd-driver" :class="[d, { active: driver === d }]" role="radio" :aria-checked="driver === d" @click="pickDriver(d)">
-          <i class="drv" :class="d">{{ d === 'postgres' ? 'Pg' : 'My' }}</i>{{ DRIVER_LABEL[d] }}
+          <DriverIcon :driver="d" />{{ DRIVER_LABEL[d] }}
         </button>
       </div>
 

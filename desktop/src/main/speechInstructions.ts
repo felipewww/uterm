@@ -7,6 +7,15 @@ const BASE_RULES = `VOICE INTERFACE RULES. Your replies are read aloud by a text
 const EXPRESSIVE_RULE = `
 4. Expressive tags: the voice performs these instead of reading them: [chuckle] [laugh] [sigh] [gasp] [groan] [cough] [clearthroat] [sniff] [shush] [happy] [surprised] [whispering] [dramatic] [sarcastic]. Use one in most replies when it fits the mood, but subtly: never more than two per reply, placed right before the words they colour. Good news or success: [happy]. Something light or funny: [chuckle]. A setback or bad news: [sigh]. Something unexpected: [surprised]. For long replies put the tags inside the <voice> block and keep the main text clean; for short plain replies put them directly in the text. Never use tags inside code, commands, file paths or technical detail, and never explain them. Example inside a voice block: <voice>[happy] Good news, the auth changes are done! All 24 tests pass.</voice>`
 
+/**
+ * Always given, whatever the voice settings are: tells the agent where it is running. Stays factual: it names only what exists today, so an agent
+ * is never told about a tool it does not have (the tools of uTerm's own MCP server will say so themselves when they arrive).
+ */
+export const UTERM_CONTEXT = `UTERM CONTEXT. You are running inside uTerm, a professional desktop workspace for coding agents (Claude Code, Codex, Kiro). The user works with you in an embedded terminal next to an activity feed of your prompts, tool calls and results; sessions are named and resumable, and uTerm also has diagrams, data models, a PostgreSQL/MySQL database client and a Docker panel. Treat it as a professional tool: be precise, say plainly when you are unsure, and never invent results. Only the user answers your permission prompts. This session's id is in the environment variable ECHO_TERM_SESSION_ID. uTerm may give you a tool server named uterm: when it is listed, use it to find out where you are and to read (or, if allowed, create) things in uTerm, such as sessions, diagrams and database schemas. Use only the tools you are actually given.`
+
+/** What a new session receives: the uTerm context, then the voice rules when they are switched on. */
+export const withContext = (speech: string | null): string => (speech ? `${UTERM_CONTEXT}\n\n${speech}` : UTERM_CONTEXT)
+
 /** The full set, with expressive tags. */
 export const SPEECH_INSTRUCTIONS = BASE_RULES + EXPRESSIVE_RULE
 /** The rules without the expressive tags, for the system voice. */

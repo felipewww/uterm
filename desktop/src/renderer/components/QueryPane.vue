@@ -4,6 +4,7 @@ import { isRiskyWrite } from '@shared/databases'
 import { cancelQuery, connectionOf, dbs, dock, loadCompletion, runQuery, setSql, type QueryTab } from '../databases'
 import QueryHistory from './QueryHistory.vue'
 import SqlEditor from './SqlEditor.vue'
+import DriverIcon from './DriverIcon.vue'
 
 /**
  * One SQL tab: the editor. What it returned shows in the results strip along the bottom of the window. Light on purpose: a query stops after 30 seconds and shows at most 1000 rows.
@@ -13,8 +14,10 @@ const props = defineProps<{ tab: QueryTab }>()
 const sql = computed({ get: () => props.tab.sql, set: (v: string) => setSql(props.tab.id, v) })
 const conn = computed(() => connectionOf(props.tab.connId))
 // what the editor suggests: loaded once per connection, in the background
-const names = computed(() => dbs.complete[props.tab.connId])
-const defaultSchema = computed(() => (conn.value?.driver === 'mysql' ? conn.value.database || undefined : 'public'))
+const allNames = computed(() => dbs.complete[props.tab.connId])
+// a tab of one schema suggests only that schema's tables
+const names = computed(() => { const n = allNames.value; const sc = props.tab.schema; return n && sc ? (sc in n ? { [sc]: n[sc]! } : {}) : n })
+const defaultSchema = computed(() => props.tab.schema ?? (conn.value?.driver === 'mysql' ? conn.value.database || undefined : 'public'))
 watch(() => props.tab.connId, (id) => void loadCompletion(id), { immediate: true })
 const editor = ref<InstanceType<typeof SqlEditor> | null>(null)
 
@@ -47,9 +50,10 @@ onBeforeUnmount(() => clearTimeout(disarm))
   <div class="qp" :class="{ ro: conn?.readOnly }">
     <div class="qp-bar">
       <span v-if="conn" class="qp-conn" :title="`${conn.user}@${conn.host}:${conn.port}`">
-        <i class="drv" :class="conn.driver">{{ conn.driver === 'postgres' ? 'Pg' : 'My' }}</i>
+        <DriverIcon :driver="conn.driver" />
         <strong>{{ conn.name }}</strong>
-        <small v-if="conn.database">{{ conn.database }}</small>
+        <small v-if="tab.schema" class="qp-schema" title="This tab runs in this schema: no need to write it before a table">{{ tab.schema }}</small>
+        <small v-else-if="conn.database">{{ conn.database }}</small>
         <em v-if="conn.readOnly" class="qp-ro" title="This connection refuses anything that writes">read-only</em>
       </span>
       <span v-else class="qp-conn gone">This connection was deleted.</span>

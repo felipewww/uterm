@@ -30,7 +30,9 @@ export function terminalArgv(app: TerminalApp, cwd: string, inner: string | null
   const script = inner ? `${inner}; exec ${shq(shell)} -i` : ''
   const run = inner ? [shell, '-ic', script] : []
   switch (app) {
-    case 'ptyxis': return { file: app, args: ['--new-window', '-d', cwd, ...(inner ? ['--', ...run] : [])] }
+    // No --new-window: when Ptyxis is not running yet it starts with its own window AND opens the requested one, so two windows came up. A command
+    // after `--` already means "in a new window". A plain shell gets an explicit command for the same reason.
+    case 'ptyxis': return { file: app, args: ['-d', cwd, '--', ...(inner ? run : [shell, '-i'])] }
     case 'gnome-terminal': return { file: app, args: [`--working-directory=${cwd}`, ...(inner ? ['--', ...run] : [])] }
     case 'konsole': return { file: app, args: ['--workdir', cwd, ...(inner ? ['-e', ...run] : [])] }
     case 'xfce4-terminal': return { file: app, args: [`--working-directory=${cwd}`, ...(inner ? ['-x', ...run] : [])] }

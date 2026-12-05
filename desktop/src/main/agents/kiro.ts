@@ -1,3 +1,4 @@
+import { mcpEnv } from '../mcp/launch'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -75,7 +76,7 @@ export class KiroAdapter implements AgentAdapter {
     const path = (await which('kiro-cli')) ?? 'kiro-cli'
     // A new session starts with the speech instructions as its first message (Kiro has no system-prompt flag); resumed ones already have them.
     const args = i.nativeSessionId ? ['chat', '--resume-id', i.nativeSessionId] : i.instructions ? ['chat', voiceSetupPrompt(i.instructions)] : ['chat']
-    return { file: path, args, env: { ECHO_TERM_SESSION_ID: i.sessionKey, ECHO_TERM_AGENT: 'kiro', ECHO_TERM_SOCKET: i.socketPath } }
+    return { file: path, args, env: { ECHO_TERM_SESSION_ID: i.sessionKey, ECHO_TERM_AGENT: 'kiro', ECHO_TERM_SOCKET: i.socketPath, ...(i.mcp ? mcpEnv(i.mcp) : {}) } }
   }
 
   createObserver(ctx: ObserverContext): AgentObserver {

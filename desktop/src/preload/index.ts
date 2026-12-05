@@ -63,6 +63,10 @@ const api = {
     reorder: (p: unknown) => call('commands:reorder', p),
     remove: (p: unknown) => call('commands:remove', p), run: (p: unknown) => call('commands:run', p)
   },
+  mcp: {
+    state: () => call('mcp:state'), saveInternal: (p: unknown) => call('mcp:saveInternal', p), save: (p: unknown) => call('mcp:save', p),
+    setEnabled: (p: unknown) => call('mcp:setEnabled', p), remove: (p: unknown) => call('mcp:remove', p)
+  },
   diagrams: {
     list: () => call('diagrams:list'), get: (p: unknown) => call('diagrams:get', p), create: (p: unknown) => call('diagrams:create', p),
     save: (p: unknown) => call('diagrams:save', p), rename: (p: unknown) => call('diagrams:rename', p), setFolder: (p: unknown) => call('diagrams:setFolder', p),
@@ -95,6 +99,7 @@ const api = {
     onAudioStop: (cb: () => void) => on('audio:stop', cb),
     onAudioState: (cb: (p: AudioState) => void) => on('audio:state', cb),
     onSpoken: (cb: (p: { sessionId: string; eventId: string }) => void) => on('activity:spoken', cb),
+    onDiagramsChanged: (cb: () => void) => on('diagrams:changed', cb),
     onNotice: (cb: (p: { level: 'info' | 'warn' | 'error'; message: string }) => void) => on('notice', cb),
     onSettings: (cb: (p: unknown) => void) => on('settings:changed', cb),
     onConfirmQuit: (cb: () => void) => on('app:confirm-quit', cb)

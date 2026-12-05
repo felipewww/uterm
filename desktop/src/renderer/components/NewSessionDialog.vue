@@ -89,7 +89,7 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="emit('close')" @keydown.esc="emit('close')">
+  <div class="modal-backdrop" v-backdrop-close="() => emit('close')" @keydown.esc="emit('close')">
     <div class="modal new-modal" :class="{ fixed: !kind }" role="dialog" aria-label="New">
     <div class="nm-top">
       <header class="nm-head">

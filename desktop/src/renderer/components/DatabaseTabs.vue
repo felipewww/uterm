@@ -2,6 +2,7 @@
 import { nextTick, ref } from 'vue'
 import { dbs, closeQuery, connectionOf, renameTab, showQuery } from '../databases'
 import { inDatabases } from '../store'
+import DriverIcon from './DriverIcon.vue'
 
 /** The open SQL tabs, along the top, in the order they were opened. The strip belongs to the database module only. */
 defineEmits<{ create: [] }>()
@@ -21,7 +22,7 @@ const on = (id: string) => inDatabases.value && dbs.current === id
         @click="showQuery(t.id)" @keydown.enter="showQuery(t.id)" @auxclick.middle.prevent="closeQuery(t.id)"
       >
         <i v-if="t.running" class="spin"></i>
-        <i v-else class="drv" :class="connectionOf(t.connId)?.driver ?? 'postgres'">{{ connectionOf(t.connId)?.driver === 'mysql' ? 'My' : 'Pg' }}</i>
+        <DriverIcon v-else :driver="connectionOf(t.connId)?.driver ?? 'postgres'" />
         <input v-if="editing === t.id" v-model="text" class="tab-rename" maxlength="40" aria-label="Tab name" @click.stop @dblclick.stop @mousedown.stop @keydown.enter.stop.prevent="commit" @keydown.esc.stop.prevent="editing = null" @blur="commit" />
         <span v-else class="tab-title" @dblclick.stop="startRename(t.id, t.title)">{{ t.title }}</span>
         <button class="tab-close" title="Close this tab" aria-label="Close this tab" @click.stop="closeQuery(t.id)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7" /></svg></button>

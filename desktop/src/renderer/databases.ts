@@ -5,6 +5,8 @@ import { notify, openPage } from './store'
 /** One SQL tab: the text, and what the last run of it gave. Nothing here is saved between runs of the app. */
 export interface QueryTab {
   id: string; connId: string; title: string; sql: string
+  /** The database (MySQL) or schema (PostgreSQL) this tab works in: its queries run there, and the editor suggests its tables without a prefix. */
+  schema?: string
   result: DbResult | null; error: string; running: boolean; runId: string | null
   /** the text of the last run (the selection, when only that ran): what Pin and Reload use */
   ranSql: string
@@ -84,9 +86,9 @@ export async function loadColumns(connId: string, schema: string, table: string)
 }
 
 /** Opens a SQL tab on a connection (a table's first rows when `table` is given). */
-export function openQuery(connId: string, opts: { sql?: string; title?: string; run?: boolean } = {}): QueryTab {
+export function openQuery(connId: string, opts: { sql?: string; title?: string; run?: boolean; schema?: string } = {}): QueryTab {
   const n = dbs.tabs.filter((t) => t.connId === connId).length + 1
-  const tab: QueryTab = { id: crypto.randomUUID(), connId, title: opts.title ?? `Query ${n}`, sql: opts.sql ?? '', result: null, error: '', running: false, runId: null, ranSql: '' }
+  const tab: QueryTab = { id: crypto.randomUUID(), connId, title: opts.title ?? (opts.schema ? `${opts.schema} ${n}` : `Query ${n}`), ...(opts.schema ? { schema: opts.schema } : {}), sql: opts.sql ?? '', result: null, error: '', running: false, runId: null, ranSql: '' }
   dbs.tabs.push(tab)
   dbs.current = tab.id
   openPage('databases')
@@ -117,7 +119,7 @@ export async function runQuery(id: string, sql?: string): Promise<void> {
   if (!t || t.running || !text) return
   t.running = true; t.error = ''; t.runId = crypto.randomUUID(); t.ranSql = text; dbs.view = 'live'; dock.hidden = false
   const runId = t.runId
-  try { t.result = await window.echo.databases.query({ id: t.connId, sql: text, runId }) as DbResult } catch (e) { t.result = null; t.error = clean(e) } finally { t.running = false; t.runId = null }
+  try { t.result = await window.echo.databases.query({ id: t.connId, sql: text, runId, ...(t.schema ? { schema: t.schema } : {}) }) as DbResult } catch (e) { t.result = null; t.error = clean(e) } finally { t.running = false; t.runId = null }
 }
 export async function cancelQuery(id: string): Promise<void> {
   const t = dbs.tabs.find((x) => x.id === id)
@@ -145,14 +147,14 @@ function restoreTabs(): void {
     for (const t of Array.isArray(raw?.tabs) ? raw!.tabs : []) {
       const x = t as Partial<QueryTab>
       if (typeof x.id === 'string' && typeof x.connId === 'string' && alive.has(x.connId) && !dbs.tabs.some((y) => y.id === x.id) && dbs.tabs.length < 40) {
-        dbs.tabs.push({ id: x.id, connId: x.connId, title: typeof x.title === 'string' && x.title ? x.title.slice(0, 40) : 'Query', sql: typeof x.sql === 'string' ? x.sql.slice(0, 100_000) : '', result: null, error: '', running: false, runId: null, ranSql: '' })
+        dbs.tabs.push({ id: x.id, connId: x.connId, title: typeof x.title === 'string' && x.title ? x.title.slice(0, 40) : 'Query', ...(typeof x.schema === 'string' && x.schema ? { schema: x.schema.slice(0, 200) } : {}), sql: typeof x.sql === 'string' ? x.sql.slice(0, 100_000) : '', result: null, error: '', running: false, runId: null, ranSql: '' })
       }
     }
     if (!dbs.current && typeof raw?.current === 'string' && dbs.tabs.some((t) => t.id === raw.current)) dbs.current = raw.current
   } catch { /* nothing to restore */ }
 }
 let saveTimer: number | undefined
-watch(() => JSON.stringify({ tabs: dbs.tabs.map((t) => ({ id: t.id, connId: t.connId, title: t.title, sql: t.sql })), current: dbs.current }), (json) => {
+watch(() => JSON.stringify({ tabs: dbs.tabs.map((t) => ({ id: t.id, connId: t.connId, title: t.title, sql: t.sql, schema: t.schema })), current: dbs.current }), (json) => {
   if (!restored) return // the saved tabs are read first, never overwritten by an empty list at start-up
   clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => { try { localStorage.setItem(TABS_KEY, json) } catch { /* storage unavailable */ } }, 400)

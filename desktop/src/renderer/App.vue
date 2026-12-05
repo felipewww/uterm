@@ -143,6 +143,7 @@ onMounted(async () => {
     ev.onAudioState((s) => { store.audio = s }),
     ev.onSpoken((p) => markSpoken(p.sessionId, p.eventId)),
     ev.onNotice((n) => notify(n.level, n.message)),
+    ev.onDiagramsChanged(() => { void refreshDiagrams() }), // an agent made or changed a diagram through uTerm's MCP server
     ev.onSettings((s) => { store.settings = s as typeof store.settings }),
     ev.onConfirmQuit(() => { store.confirmQuit = true }),
     installAudioPlayer()
@@ -285,7 +286,7 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
       </div>
     </div>
 
-    <div v-if="store.confirmDelete" class="modal-backdrop" @click.self="store.confirmDelete = null" @keydown.esc="store.confirmDelete = null">
+    <div v-if="store.confirmDelete" class="modal-backdrop" v-backdrop-close="() => { store.confirmDelete = null }" @keydown.esc="store.confirmDelete = null">
       <div class="modal" role="alertdialog" aria-labelledby="del-title">
         <h2 id="del-title">Delete this session?</h2>
         <p><strong>{{ store.confirmDelete.title }}</strong> will be removed from uTerm{{ store.confirmDelete.running ? ' and its running agent stopped' : '' }}, together with its saved activity and spoken-message history. This cannot be undone. The time you spent on it stays in your statistics.</p>

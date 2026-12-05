@@ -12,7 +12,7 @@ import { CodexAdapter } from './agents/codex'
 import { KiroAdapter } from './agents/kiro'
 import { findRepoRoot, readEnvFiles, readLegacyKeys, socketPath } from './config'
 import type { EventRepo, SettingsRepo } from './db/miscStores'
-import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteDbConnections, SqliteDbHistory, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
+import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteDbConnections, SqliteDbHistory, SqliteMcpStore, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
 import type { LibraryEntry } from '@shared/diagrams'
 import { folderPath } from '@shared/minutes'
 import { TimeRecorder } from './activity/recorder'
@@ -25,8 +25,10 @@ import { PtyManager } from './pty/ptyManager'
 import { nodePtyFactory } from './pty/nodePtyFactory'
 import { SessionManager, setEnvScrub } from './sessionManager'
 import { parseVoiceId } from '@shared/voices'
-import { PLAIN_SPEECH_INSTRUCTIONS, SPEECH_INSTRUCTIONS } from './speechInstructions'
+import { PLAIN_SPEECH_INSTRUCTIONS, SPEECH_INSTRUCTIONS, withContext } from './speechInstructions'
 import { claudeProfiles } from './agents/claudeProfiles'
+import { McpManager } from './mcp/manager'
+import { NO_MCP } from './mcp/launch'
 import { SECRET_NAMES, SecretStore, type SecretName } from './secrets'
 import { DbManager, type DbTarget } from './databases'
 import type { DbConnection } from '@shared/databases'
@@ -50,6 +52,7 @@ import { VoiceCoordinator } from './voice/voiceCoordinator'
 
 let win: BrowserWindow | null = null
 let settings: AppSettings = { ...DEFAULT_SETTINGS }
+let mcp: McpManager | null = null // uTerm's MCP servers: set once the database and the key store are up
 let quitting = false
 const pendingAudio = new Map<string, () => void>()
 /** The player can report a message as finished (e.g. paused for a long time) before main has pushed its last chunk. */
@@ -131,10 +134,11 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     adapters: { claude: new ClaudeCodeAdapter(repoRoot), codex: new CodexAdapter(), kiro: new KiroAdapter(), shell: new ShellAdapter() },
     settings: () => settings,
     // expressive tags for every voice but the system one (`say` / espeak-ng), which would read them out
-    speechInstructions: () => (!settings.injectSpeechInstructions ? null : parseVoiceId(settings.defaultVoiceId).provider === 'local' && settings.ttsEngine !== 'chatterbox' ? PLAIN_SPEECH_INSTRUCTIONS : SPEECH_INSTRUCTIONS),
+    speechInstructions: () => withContext(!settings.injectSpeechInstructions ? null : parseVoiceId(settings.defaultVoiceId).provider === 'local' && settings.ttsEngine !== 'chatterbox' ? PLAIN_SPEECH_INSTRUCTIONS : SPEECH_INSTRUCTIONS),
     onViewChanged: (v: SessionView) => send('session:view', { ...v, speaking: v.id === speakingSessionId }),
     onFoldersChanged: (f) => send('folders:changed', f),
-    onSessionRemoved: (id) => send('session:removed', { id }),
+    onSessionRemoved: (id) => { mcp?.forget(id); send('session:removed', { id }) },
+    mcp: (id, agent) => mcp?.launchFor(id, agent) ?? NO_MCP,
     onPersistenceError: (m) => { if (!dbWarned) { dbWarned = true; notice('warn', m) } }
   })
   await sessions.load()
@@ -305,7 +309,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   ipcMain.handle('databases:query', async (_e, p) => {
     const a = parse(schemas.dbQuery, p)
     try {
-      const r = await dbManager.run(a.id, savedTarget(a.id), a.sql, a.runId)
+      const r = await dbManager.run(a.id, savedTarget(a.id), a.sql, a.runId, a.schema)
       dbHistory?.add(a.id, a.sql, { ms: r.ms, rows: r.affected ?? r.rows.length, error: null })
       return r
     } catch (e) { dbHistory?.add(a.id, a.sql, { ms: null, rows: null, error: (e as Error).message }); throw e }
@@ -316,6 +320,25 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     dbHistory?.add(a.id, `-- edited in the results grid: ${a.changes.length} ${a.changes.length === 1 ? 'row' : 'rows'} of ${a.schema}.${a.table}`, { ms: null, rows: r.rows, error: null })
     return r
   })
+  // MCP: uTerm's own server and the ones you add. The agents get them at launch; a running terminal needs a restart to see a change.
+  mcp = new McpManager({
+    store: localDb ? new SqliteMcpStore(localDb) : null, secrets, dataDir: join(app.getPath('userData'), 'data'), kiroDir: join(homedir(), '.kiro', 'settings'), nodePath: process.execPath,
+    tools: {
+      settings: () => mcp!.state().internal,
+      sessions: () => sessions.views(speakingSessionId),
+      history: async (id, limit) => (await eventStore?.recent(id, limit)) ?? [],
+      diagrams: () => diagramStore,
+      dbConnections: () => dbs().list(hasPass),
+      dbSchemas: (id) => dbManager.schemas(id, savedTarget(id)),
+      diagramsChanged: () => send('diagrams:changed')
+    }
+  })
+  try { await mcp.init() } catch (e) { notice('warn', `uTerm's MCP server could not start: ${(e as Error).message}`) }
+  ipcMain.handle('mcp:state', () => mcp!.state())
+  ipcMain.handle('mcp:saveInternal', async (_e, p) => { await mcp!.saveInternal(parse(schemas.mcpInternal, p)); return mcp!.state() })
+  ipcMain.handle('mcp:save', async (_e, p) => { await mcp!.save(parse(schemas.mcpServer, p)); return mcp!.state() })
+  ipcMain.handle('mcp:setEnabled', (_e, p) => { const a = parse(schemas.mcpToggle, p); mcp!.setEnabled(a.id, a.enabled); return mcp!.state() })
+  ipcMain.handle('mcp:remove', (_e, p) => { mcp!.remove(parse(schemas.id, p).id); return mcp!.state() })
   ipcMain.handle('databases:history', (_e, p) => dbHistory?.list(parse(schemas.id, p).id) ?? [])
   ipcMain.handle('databases:historyClear', (_e, p) => dbHistory?.clear(parse(schemas.id, p).id))
   ipcMain.handle('databases:cancel', (_e, p) => dbManager.cancel(parse(schemas.dbCancel, p).runId))
@@ -490,6 +513,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     quitting = true
     await sessions.stopAll()
     await dbManager.closeAll()
+    await mcp?.close()
     localDb?.close()
     await hookServer.stop()
     app.quit()

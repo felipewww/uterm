@@ -1,3 +1,4 @@
+import { codexMcpArgs, mcpEnv } from '../mcp/launch'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -85,7 +86,8 @@ export class CodexAdapter implements AgentAdapter {
     const args = ['--no-alt-screen', ...(i.nativeSessionId ? ['resume', i.nativeSessionId] : [])]
     // `-c key=value` is a per-process override (a TOML value; a JSON string literal is a valid TOML string). Never overrides instructions the user set themselves.
     if (i.instructions && !hasOwnDeveloperInstructions()) args.unshift('-c', `developer_instructions=${JSON.stringify(i.instructions)}`) // options go before the subcommand
-    return { file: path, args, env: { ECHO_TERM_SESSION_ID: i.sessionKey, ECHO_TERM_AGENT: 'codex', ECHO_TERM_SOCKET: i.socketPath, ...nodeEnv() } }
+    if (i.mcp) args.unshift(...codexMcpArgs(i.mcp)) // per-process `-c mcp_servers.…`; ~/.codex/config.toml is not touched
+    return { file: path, args, env: { ECHO_TERM_SESSION_ID: i.sessionKey, ECHO_TERM_AGENT: 'codex', ECHO_TERM_SOCKET: i.socketPath, ...nodeEnv(), ...(i.mcp ? mcpEnv(i.mcp) : {}) } }
   }
 
   createObserver(ctx: ObserverContext): AgentObserver {

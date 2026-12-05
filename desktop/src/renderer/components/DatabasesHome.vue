@@ -2,6 +2,7 @@
 import { BANNER, COLS } from '../banner'
 import { DRIVER_LABEL } from '@shared/databases'
 import { dbs, openQuery } from '../databases'
+import DriverIcon from './DriverIcon.vue'
 
 /** The home of the database module: add a connection, or go straight into one. Same look as the other homes. */
 defineEmits<{ create: [] }>()
@@ -25,7 +26,7 @@ defineEmits<{ create: [] }>()
       <div v-if="dbs.connections.length" class="welcome-recent">
         <div class="eyebrow">Connections</div>
         <button v-for="c in dbs.connections" :key="c.id" class="recent-row db" @click="openQuery(c.id)">
-          <i class="drv" :class="c.driver">{{ c.driver === 'postgres' ? 'Pg' : 'My' }}</i>
+          <DriverIcon :driver="c.driver" />
           <span class="recent-title">{{ c.name }}</span>
           <span class="agent-tag">{{ DRIVER_LABEL[c.driver] }}</span>
           <span class="recent-path">{{ c.user }}@{{ c.host }}{{ c.database ? ` / ${c.database}` : '' }}</span>

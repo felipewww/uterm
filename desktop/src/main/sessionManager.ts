@@ -1,3 +1,4 @@
+import type { McpLaunch } from './mcp/launch'
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -33,6 +34,8 @@ export interface SessionManagerDeps {
   socketPath: string
   settings(): AppSettings
   speechInstructions(): string | null
+  /** The MCP servers a session starts with. */
+  mcp?(sessionId: string, agent: AgentType): McpLaunch
   onViewChanged(view: SessionView): void
   onFoldersChanged?(folders: FolderRecord[]): void
   onSessionRemoved?(id: string): void
@@ -152,7 +155,7 @@ export class SessionManager {
 
     const launch = await adapter.buildLaunch({
       sessionKey: id, nativeSessionId: rec.nativeSessionId, workingDirectory: rec.workingDirectory,
-      socketPath: this.d.socketPath, instructions: this.d.speechInstructions()
+      socketPath: this.d.socketPath, instructions: this.d.speechInstructions(), mcp: this.d.mcp?.(id, rec.agentType)
     })
     const observer = adapter.createObserver({
       sessionId: id, workingDirectory: rec.workingDirectory, startedAt: Date.now(), resumedNativeId: rec.nativeSessionId,

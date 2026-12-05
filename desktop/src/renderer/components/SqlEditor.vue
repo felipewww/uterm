@@ -70,8 +70,8 @@ function columnsHere(ctx: CompletionContext): ColumnHit | null {
   const dotted = before.endsWith('.')
   let options: Completion[]
   if (dotted) {
-    const qual = /([\w$]+)\.$/.exec(before)?.[1]?.toLowerCase()
-    const hit = qual ? scope.find((t) => t.alias?.toLowerCase() === qual) : undefined // `table.` is the sql() source's job
+    const qual = /([\w$]+)[`"]?\.$/.exec(before)?.[1]?.toLowerCase() // also `alias`. and "table".
+    const hit = qual ? (scope.find((t) => t.alias?.toLowerCase() === qual) ?? scope.find((t) => t.table.toLowerCase() === qual)) : undefined
     if (!hit) return null
     options = hit.columns.map((c) => ({ label: c, type: 'property', detail: hit.table, boost: 10 }))
   } else {
@@ -92,9 +92,19 @@ function tablesHere(ctx: CompletionContext): ColumnHit | null {
   const st = statementAt(ctx.state.doc.toString(), ctx.pos)
   const start = st ? Math.min(st.from, word.from) : Math.max(0, word.from - 200)
   const before = ctx.state.sliceDoc(Math.max(start, word.from - 200), word.from)
-  if (before.endsWith('.') || !TABLE_AFTER.test(before)) return null
-  const options: Completion[] = []
   const def = props.defaultSchema
+  if (before.endsWith('.')) {
+    // `FROM schema.|` or ``FROM `schema`.|``: the tables of that schema (quoted or not)
+    const m = /^([\s\S]*?)[`"]?([\w$]+)[`"]?\.$/.exec(before)
+    if (!m || !TABLE_AFTER.test(m[1]!)) return null
+    const key = Object.keys(props.names).find((k) => k.toLowerCase() === m[2]!.toLowerCase())
+    if (!key) return null
+    const only: Completion[] = Object.keys(props.names[key]!).map((t) => ({ label: t, type: 'class', detail: key, boost: 10 }))
+    const typedHere = word.text.toLowerCase()
+    return only.length ? { from: word.from, options: only, exclusive: !typedHere || only.some((o) => o.label.toLowerCase().startsWith(typedHere)) } : null
+  }
+  if (!TABLE_AFTER.test(before)) return null
+  const options: Completion[] = []
   for (const [schema, tables] of Object.entries(props.names)) {
     for (const t of Object.keys(tables)) options.push({ label: schema === def ? t : `${schema}.${t}`, type: 'class', detail: schema === def ? 'table' : undefined, boost: schema === def ? 10 : 5 })
   }

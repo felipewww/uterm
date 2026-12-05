@@ -95,7 +95,7 @@ export const schemas = {
     database: z.string().trim().max(128), user: z.string().trim().min(1).max(128), ssl: z.boolean(), readOnly: z.boolean(), password: z.string().max(512).optional()
   }),
   dbColumns: z.object({ id: Id, schema: z.string().min(1).max(256), table: z.string().min(1).max(256) }),
-  dbQuery: z.object({ id: Id, sql: z.string().trim().min(1).max(200_000), runId: z.string().min(1).max(64) }),
+  dbQuery: z.object({ id: Id, sql: z.string().trim().min(1).max(200_000), runId: z.string().min(1).max(64), schema: z.string().min(1).max(200).optional() }),
   dbRows: z.object({
     id: Id, schema: z.string().min(1).max(256), table: z.string().min(1).max(256),
     changes: z.array(z.object({
@@ -103,6 +103,17 @@ export const schemas = {
       set: z.record(z.string().min(1).max(256), z.string().max(100_000).nullable()).refine((k) => Object.keys(k).length >= 1 && Object.keys(k).length <= 100)
     })).min(1).max(500)
   }),
+  mcpServer: z.object({
+    id: Id.optional(),
+    name: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, 'Use letters, digits, _ and - (up to 40).').refine((n) => n.toLowerCase() !== 'uterm', 'That name is taken by uTerm\'s own server.'),
+    enabled: z.boolean(),
+    transport: z.literal('http'),
+    url: z.string().max(2000).regex(/^https?:\/\/\S+$/i, 'The address must start with http:// or https://.'),
+    agents: z.array(z.enum(['claude', 'codex', 'kiro'])).max(3),
+    secrets: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,80}$/), z.string().max(8000)).refine((r) => Object.keys(r).length <= 40).optional()
+  }),
+  mcpInternal: z.object({ enabled: z.boolean(), allowWrite: z.boolean(), disabledTools: z.array(z.string().max(80)).max(40) }),
+  mcpToggle: z.object({ id: Id, enabled: z.boolean() }),
   dbCancel: z.object({ runId: z.string().min(1).max(64) }),
   diagramDuplicate: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),
   timeRange: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }),

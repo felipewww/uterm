@@ -18,6 +18,8 @@ export interface LaunchInput {
   workingDirectory: string
   socketPath: string
   instructions: string | null      // optional session-scoped speech instructions
+  /** The MCP servers this session starts with (uTerm's own, and yours). Absent: none. */
+  mcp?: import('../mcp/launch').McpLaunch
 }
 
 export interface LaunchSpec { file: string; args: string[]; env: Record<string, string>; newNativeSessionId?: string }

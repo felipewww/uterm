@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import App from './App.vue'
+import { vBackdropClose } from './backdropClose'
 import './styles.css'
 import { initTerminalBackground, initTheme } from './design/theme'
 import '@xterm/xterm/css/xterm.css'
@@ -9,4 +10,4 @@ import '@vue-flow/node-resizer/dist/style.css'
 
 initTheme()
 initTerminalBackground()
-createApp(App).mount('#app')
+createApp(App).directive('backdrop-close', vBackdropClose).mount('#app')

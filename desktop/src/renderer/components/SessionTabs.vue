@@ -27,7 +27,7 @@ const order = ref<string[]>((() => { try { const v = JSON.parse(localStorage.get
 watch(order, (o) => { try { localStorage.setItem(ORDER_KEY, JSON.stringify(o.slice(-60))) } catch { /* storage unavailable */ } }, { deep: true })
 
 // a terminal in a group keeps its tab (shown as closed) until you take it out of the group: groups are yours, they do not come and go with what is running
-const isTab = (s: SessionView) => s.running || store.restoredTabs.includes(s.id) || !!groupOfId(s.id)
+const isTab = (s: SessionView) => s.running || store.restoredTabs.includes(s.id) || (!!groupOfId(s.id) && !gs.closed[s.id])
 const tabs = computed(() => {
   const natural = store.sessions.filter(isTab).sort((a, b) => (openedAt[a.id] ?? 0) - (openedAt[b.id] ?? 0))
   const open = applyOrder(natural, order.value)
@@ -46,9 +46,9 @@ const colorCss = (id: string) => COLORS.find((c) => c.id === id)?.css ?? COLORS[
 interface TabGroup { id: string; name: string; color: string; scope?: 'diagrams' }
 const scope = () => (inDiagrams.value ? 'diagrams' : undefined)
 const mine = computed(() => gs.groups.filter((g) => g.scope === scope()))
-const gs = reactive<{ groups: TabGroup[]; members: Record<string, string>; hidden: Record<string, boolean> }>((() => {
-  try { const v = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? 'null'); if (v && Array.isArray(v.groups) && v.members && v.hidden) return v } catch { /* start empty */ }
-  return { groups: [], members: {}, hidden: {} }
+const gs = reactive<{ groups: TabGroup[]; members: Record<string, string>; hidden: Record<string, boolean>; closed: Record<string, boolean> }>((() => {
+  try { const v = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? 'null'); if (v && Array.isArray(v.groups) && v.members && v.hidden) return { ...v, closed: v.closed ?? {} } } catch { /* start empty */ }
+  return { groups: [], members: {}, hidden: {}, closed: {} }
 })())
 watch(gs, (v) => { try { localStorage.setItem(GROUPS_KEY, JSON.stringify(v)) } catch { /* storage unavailable */ } }, { deep: true })
 const groupOfId = (id: string) => { const g = gs.members[id]; return g && gs.groups.some((x) => x.id === g) ? g : null }
@@ -73,7 +73,9 @@ watch(() => [...store.sessions.map((x) => x.id), ...store.diagrams.map((x) => x.
 })
 // selecting a tab inside a hidden group (from the list, a notification…) shows the group again
 watch(() => store.diagramId, (id) => { const g = id ? gs.members[id] : null; if (g && gs.hidden[g]) gs.hidden[g] = false })
-watch(() => store.selectedId, (id) => { const g = id ? gs.members[id] : null; if (g && gs.hidden[g]) gs.hidden[g] = false })
+// opening it again (selected, or running again) puts its tab back in its group
+watch(() => store.sessions.filter((x) => x.running).map((x) => x.id).join('|'), () => { for (const x of store.sessions) if (x.running) delete gs.closed[x.id] })
+watch(() => store.selectedId, (id) => { if (id) delete gs.closed[id]; const g = id ? gs.members[id] : null; if (g && gs.hidden[g]) gs.hidden[g] = false })
 function newGroupWith(tab: string) {
   const id = crypto.randomUUID()
   gs.groups.push({ id, name: `Group ${mine.value.length + 1}`, color: COLORS[gs.groups.length % COLORS.length]!.id, ...(inDiagrams.value ? { scope: 'diagrams' as const } : {}) })
@@ -151,6 +153,7 @@ async function close(s: SessionView) {
   const list = tabs.value
   const i = list.findIndex((t) => t.id === s.id)
   store.restoredTabs = store.restoredTabs.filter((x) => x !== s.id)
+  if (groupOfId(s.id)) gs.closed[s.id] = true // closed: no tab, but it keeps its group, and comes back to it when it is opened again
   if (s.running) await window.echo.sessions.stop({ id: s.id })
   if (s.id === store.selectedId) { // like closing the active file: land on its neighbour, or on Home
     const next = list.filter((t) => t.id !== s.id && isTab(t))[Math.min(i, list.length - 2)]

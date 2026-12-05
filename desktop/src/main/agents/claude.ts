@@ -1,3 +1,4 @@
+import { claudeMcpArgs, mcpEnv } from '../mcp/launch'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -45,9 +46,10 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     if (i.nativeSessionId) args.push('--resume', i.nativeSessionId)
     else { newNativeSessionId = randomUUID(); args.push('--session-id', newNativeSessionId) }
     if (i.instructions) args.push('--append-system-prompt', i.instructions)
+    if (i.mcp) args.push(...claudeMcpArgs(i.mcp))
     return {
       file: path, args, newNativeSessionId,
-      env: { ECHO_TERM_SESSION_ID: i.sessionKey, ECHO_TERM_AGENT: 'claude', ECHO_TERM_SOCKET: i.socketPath, ...nodeEnv() }
+      env: { ECHO_TERM_SESSION_ID: i.sessionKey, ECHO_TERM_AGENT: 'claude', ECHO_TERM_SOCKET: i.socketPath, ...nodeEnv(), ...(i.mcp ? mcpEnv(i.mcp) : {}) }
     }
   }
 

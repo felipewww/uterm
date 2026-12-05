@@ -12,8 +12,8 @@ export interface Crypto {
 export type SecretName = 'openai' | 'gemini'
 export const SECRET_NAMES: SecretName[] = ['openai', 'gemini']
 /** What can be kept here: a cloud key, or the password of a database connection (`db:<connection id>`). */
-export type StoredName = SecretName | `db:${string}`
-const isStored = (n: string): n is StoredName => (SECRET_NAMES as string[]).includes(n) || /^db:[0-9a-f-]{36}$/.test(n)
+export type StoredName = SecretName | `db:${string}` | `mcp:${string}`
+const isStored = (n: string): n is StoredName => (SECRET_NAMES as string[]).includes(n) || /^(db|mcp):[0-9a-f-]{36}$/.test(n)
 
 /**
  * API keys typed in Settings. Stored encrypted in their own file (never in the database, never in the environment of agents or terminals);

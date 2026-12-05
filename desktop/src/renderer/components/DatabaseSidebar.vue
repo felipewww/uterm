@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import { DRIVER_LABEL, type DbConnection, type DbSchema } from '@shared/databases'
 import { columnsOf, dbs, loadColumns, loadSchemas, openQuery, openTable, refreshConnections, reloadConnection, removeConnection } from '../databases'
 import { inDatabases } from '../store'
+import DriverIcon from './DriverIcon.vue'
 
 /**
  * The list of the database module: each connection is a container (like a group of sessions) that opens into its schemas and tables.
@@ -42,8 +43,8 @@ function toggleTable(c: DbConnection, s: DbSchema, t: string): void {
 const isCurrent = (id: string) => inDatabases.value && dbs.tabs.some((t) => t.id === dbs.current && t.connId === id)
 
 // right-click menu
-const menu = ref<{ x: number; y: number; c: DbConnection; sure: boolean } | null>(null)
-function openMenu(e: MouseEvent, c: DbConnection) { menu.value = { x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 230), c, sure: false } }
+const menu = ref<{ x: number; y: number; c: DbConnection; sure: boolean; schema?: string } | null>(null)
+function openMenu(e: MouseEvent, c: DbConnection, schema?: string) { menu.value = { x: Math.min(e.clientX, window.innerWidth - 220), y: Math.min(e.clientY, window.innerHeight - 230), c, sure: false, ...(schema ? { schema } : {}) } }
 const closeMenu = () => { menu.value = null }
 async function act(fn: () => unknown) { const done = fn(); closeMenu(); await done }
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMenu() }
@@ -87,7 +88,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
         <div v-for="c in dbs.connections" :key="c.id" class="sb-folder" :class="{ current: isCurrent(c.id) }">
           <div class="sb-folder-head" role="treeitem" tabindex="-1" :aria-expanded="!!open[c.id]" :title="`${DRIVER_LABEL[c.driver]} · ${c.user}@${c.host}:${c.port}`" @click="toggle(c)" @dblclick.stop="openQuery(c.id)" @contextmenu.prevent="openMenu($event, c)">
             <svg class="sb-chev" :class="{ collapsed: !open[c.id] }" aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.25 3.5 3.5 3.5-3.5" /></svg>
-            <i class="drv" :class="c.driver">{{ c.driver === 'postgres' ? 'Pg' : 'My' }}</i>
+            <DriverIcon :driver="c.driver" />
             <span class="sb-folder-name">{{ c.name }}</span>
             <em v-if="c.readOnly" class="db-ro" title="Read-only">RO</em>
             <button class="sb-folder-add" title="New SQL tab on this connection" aria-label="New SQL tab" @click.stop="openQuery(c.id)" @dblclick.stop>
@@ -104,10 +105,13 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
             <template v-else-if="treeOf(c.id)?.schemas">
               <p v-if="!visible(c.id).length" class="db-note">{{ filtering ? 'No table matches.' : 'No tables here.' }}</p>
               <template v-for="s in visible(c.id)" :key="s.name">
-                <button v-if="(treeOf(c.id)?.schemas?.length ?? 0) > 1" class="db-schema" :aria-expanded="isSchemaOpen(c, s, true)" @click="toggleSchema(c, s, true)">
+                <div v-if="(treeOf(c.id)?.schemas?.length ?? 0) > 1" class="db-schema-row">
+                <button class="db-schema" :aria-expanded="isSchemaOpen(c, s, true)" :title="`${s.name}: click to fold, + for a SQL tab of only this schema`" @click="toggleSchema(c, s, true)" @contextmenu.prevent.stop="openMenu($event, c, s.name)">
                   <svg class="sb-chev" :class="{ collapsed: !isSchemaOpen(c, s, true) }" aria-hidden="true" viewBox="0 0 16 16"><path d="m4.5 6.25 3.5 3.5 3.5-3.5" /></svg>
                   <span>{{ s.name }}</span><small>{{ s.tables.length }}</small>
                 </button>
+                  <button class="db-schema-add" :title="`New SQL tab in ${s.name}: only its tables, no prefix`" :aria-label="`New SQL tab in ${s.name}`" @click.stop="openQuery(c.id, { schema: s.name })">+SQL</button>
+                </div>
                 <template v-if="isSchemaOpen(c, s, (treeOf(c.id)?.schemas?.length ?? 0) > 1)">
                   <template v-for="t in s.tables" :key="t.name">
                     <div class="db-table" :class="{ view: t.kind === 'view' }" role="treeitem" :aria-expanded="!!tableOpen[tkey(c, s, t.name)]" :title="`Click to see the first rows of ${t.name}`" @click="openTable(c.id, s.name, t.name)">
@@ -141,6 +145,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
     </div>
 
     <div v-if="menu" class="menu" role="menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @click.stop @contextmenu.prevent>
+      <button v-if="menu.schema" class="menu-item" role="menuitem" @click="act(() => openQuery(menu!.c.id, { schema: menu!.schema }))">New SQL tab in {{ menu.schema }}</button>
       <button class="menu-item" role="menuitem" @click="act(() => openQuery(menu!.c.id))">New SQL tab</button>
       <button class="menu-item" role="menuitem" @click="act(() => { open[menu!.c.id] = true; return reloadConnection(menu!.c.id) })">Reload tables</button>
       <button class="menu-item" role="menuitem" @click="act(() => emit('edit', menu!.c))">Edit connection</button>

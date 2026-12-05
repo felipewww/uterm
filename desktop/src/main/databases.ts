@@ -188,11 +188,30 @@ export class DbManager {
   }
 
   /** Runs a statement. `runId` names this run so it can be cancelled from the window. */
-  async run(id: string, t: DbTarget, sql: string, runId: string): Promise<DbResult> {
+  /** Runs on one connection are lined up: a tab that works in one schema must not see the schema of the tab that ran just before. */
+  private lanes = new Map<string, Promise<unknown>>()
+  async run(id: string, t: DbTarget, sql: string, runId: string, schema?: string): Promise<DbResult> {
+    const prev = this.lanes.get(id) ?? Promise.resolve()
+    const mine = prev.catch(() => undefined).then(() => this.runNow(id, t, sql, runId, schema))
+    this.lanes.set(id, mine.catch(() => undefined))
+    return mine
+  }
+  /** The schema the tab works in (`USE` / `search_path`), or back to the connection's own when it has none. */
+  private async setSchema(l: Live, schema: string | undefined): Promise<void> {
+    if (l.pg) {
+      if (schema) await l.pg.query(`SET search_path TO "${schema.replace(/"/g, '""')}", public`)
+      else await l.pg.query('RESET search_path')
+    } else {
+      const db = schema ?? l.target.database
+      if (db) await l.my!.query({ sql: `USE \`${db.replace(/`/g, '``')}\`` })
+    }
+  }
+  private async runNow(id: string, t: DbTarget, sql: string, runId: string, schema?: string): Promise<DbResult> {
     const at = Date.now()
     return this.withLive(id, t, async (l) => {
       this.running.set(runId, { id, stop: () => this.stop(l) })
       try {
+        await this.setSchema(l, schema)
         const out = await this.exec(l, sql, at)
         if (this.cancelled.has(runId)) throw new Error('Query cancelled')
         return out

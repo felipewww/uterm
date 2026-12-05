@@ -21,3 +21,10 @@ describe('open in system terminal', () => {
   })
   it('escapes the macOS script', () => { expect(macScript('/a"b', 'claude')).toContain('\\"') })
 })
+
+describe('ptyxis', () => {
+  it('never asks for --new-window (it would open a second window when Ptyxis starts), and always runs a command', () => {
+    expect(terminalArgv('ptyxis', '/work', "claude --resume 'x'", '/bin/bash').args).toEqual(['-d', '/work', '--', '/bin/bash', '-ic', "claude --resume 'x'; exec '/bin/bash' -i"])
+    expect(terminalArgv('ptyxis', '/work', null, '/bin/bash').args).toEqual(['-d', '/work', '--', '/bin/bash', '-i'])
+  })
+})

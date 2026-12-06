@@ -43,7 +43,15 @@ export const INTERNAL_TOOLS: McpToolInfo[] = [
   { name: 'list_database_connections', title: 'List database connections', description: 'The saved connections (never the passwords).', write: false },
   { name: 'get_database_schema', title: 'Read a database schema', description: 'The schemas, tables and columns of a saved connection.', write: false },
   { name: 'create_flow_diagram', title: 'Create a flow diagram', description: 'A new diagram of steps and arrows, laid out for you.', write: true },
-  { name: 'create_data_model', title: 'Create a data model', description: 'A new ER diagram: tables, columns and relations.', write: true }
+  { name: 'create_data_model', title: 'Create a data model', description: 'A new ER diagram: tables, columns and relations.', write: true },
+  { name: 'get_project', title: 'Read the project', description: 'Project sessions only: folders, repositories and associated resources.', write: false },
+  { name: 'get_project_context', title: 'Read the project context', description: 'Project sessions only: the context document.', write: false },
+  { name: 'list_documents', title: 'List documents', description: 'Project sessions only: the knowledge base.', write: false },
+  { name: 'search_documents', title: 'Search documents', description: 'Project sessions only: full-text search.', write: false },
+  { name: 'read_document', title: 'Read a document', description: 'Project sessions only: one Markdown document.', write: false },
+  { name: 'get_backlinks', title: 'Read backlinks', description: 'Project sessions only: what links to a document and from it.', write: false },
+  { name: 'get_graph', title: 'Read the knowledge graph', description: 'Project sessions only: how documents and diagrams are linked.', write: false },
+  { name: 'write_document', title: 'Write a document', description: 'Project sessions only: creates or replaces a document.', write: true }
 ]
 
 export interface McpInternal {

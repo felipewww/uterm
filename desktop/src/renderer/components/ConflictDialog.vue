@@ -15,16 +15,16 @@ watch(() => sync.conflicts.length, (n) => { if (!n) emit('close') })
     <div class="modal-backdrop" v-backdrop-close="() => emit('close')">
       <div class="modal exm" role="dialog" aria-labelledby="conf-title">
         <header>
-          <h2 id="conf-title">Two versions of the same diagram</h2>
+          <h2 id="conf-title">Two versions of the same thing</h2>
           <p>These were changed on another computer while you also edited them here. uTerm did not overwrite either one.</p>
         </header>
         <ul class="conf-list">
           <li v-for="c in sync.conflicts" :key="c.id">
             <strong>{{ c.name }}</strong>
-            <small>{{ c.kind === 'er' ? 'Data model' : 'Diagram' }} · {{ c.target === 'folder' ? 'the shared folder' : 'the cloud' }} has version {{ c.remoteVersion }} · found {{ ago(c.since) }}</small>
+            <small>{{ c.kind === 'er' ? 'Data model' : c.kind === 'doc' ? 'Document' : 'Diagram' }} · {{ c.target === 'folder' ? 'the shared folder' : 'the cloud' }} has version {{ c.remoteVersion }} · found {{ ago(c.since) }}</small>
             <div class="conf-actions">
               <button type="button" class="btn" :disabled="!!busy" title="Your version replaces the other copy, so your other computer gets it" @click="pick(c.id, 'mine')">{{ busy === c.id + 'mine' ? 'Saving…' : 'Keep mine' }}</button>
-              <button type="button" class="btn" :disabled="!!busy" title="The other copy replaces yours here. Yours is saved as a separate diagram, so nothing is lost" @click="pick(c.id, 'cloud')">{{ busy === c.id + 'cloud' ? 'Applying…' : 'Use the other copy (keep mine as a copy)' }}</button>
+              <button type="button" class="btn" :disabled="!!busy" title="The other copy replaces yours here. Yours is saved as a separate copy, so nothing is lost" @click="pick(c.id, 'cloud')">{{ busy === c.id + 'cloud' ? 'Applying…' : 'Use the other copy (keep mine as a copy)' }}</button>
             </div>
           </li>
         </ul>

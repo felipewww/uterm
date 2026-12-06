@@ -1,5 +1,6 @@
 import { reactive, watch } from 'vue'
 import type { CloudConflict, CloudStatus, SyncInfo } from '@shared/cloud'
+import { liveResource } from './projects'
 import { inDiagrams, notify, store } from './store'
 
 /** What the interface knows about the uTerm cloud account and which diagrams are synced. Everything is read from the main process. */
@@ -29,8 +30,8 @@ export function initSync(): () => void {
   void refreshSync()
   const ev = window.echo.events
   const offs = [ev.onSyncStatus((s) => { sync.status = s as CloudStatus; void refreshSync() })]
-  const activate = (): void => { void window.echo.sync.activate({ id: inDiagrams.value ? store.diagramId : null }).catch(() => undefined) }
-  const stop = watch([() => inDiagrams.value, () => store.diagramId], activate, { immediate: true })
+  const activate = (): void => { void window.echo.sync.activate({ id: inDiagrams.value ? store.diagramId : liveResource.value }).catch(() => undefined) }
+  const stop = watch([() => inDiagrams.value, () => store.diagramId, () => liveResource.value], activate, { immediate: true })
   return () => { stop(); for (const o of offs) o() }
 }
 

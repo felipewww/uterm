@@ -5,6 +5,7 @@ The images in `public/screens/` are the real interface rendered with sample data
 home: hero.png
 guide/sessions: agents.png, voice.png
 guide/diagrams: diagrams.png, er-model.png
+guide/projects: projects.png
 guide/databases: databases.png, table-editor.png, delete-tables.png
 
 To replace one, drop a PNG (about 1600 px wide) with the same name.

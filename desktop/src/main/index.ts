@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, session, shell, protocol } from 'electron'
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -26,6 +26,9 @@ import { PtyManager } from './pty/ptyManager'
 import { nodePtyFactory } from './pty/nodePtyFactory'
 import { SessionManager, setEnvScrub } from './sessionManager'
 import { parseVoiceId } from '@shared/voices'
+import { KB_SCHEME, registerProjectIpc, serveKnowledgeImages } from './projects/ipc'
+import { ProjectService } from './projects/service'
+import { SqliteProjectStore } from './projects/store'
 import { PLAIN_SPEECH_INSTRUCTIONS, SPEECH_INSTRUCTIONS, withContext } from './speechInstructions'
 import { claudeProfiles } from './agents/claudeProfiles'
 import { McpManager } from './mcp/manager'
@@ -54,6 +57,8 @@ import { VoiceCoordinator } from './voice/voiceCoordinator'
 
 let win: BrowserWindow | null = null
 let settings: AppSettings = { ...DEFAULT_SETTINGS }
+let projects: ProjectService | null = null
+protocol.registerSchemesAsPrivileged([{ scheme: KB_SCHEME, privileges: { standard: true, secure: true } }])
 let mcp: McpManager | null = null // uTerm's MCP servers: set once the database and the key store are up
 let quitting = false
 let cloudShutdown: (() => void) | null = null // set once the cloud service exists
@@ -137,7 +142,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     adapters: { claude: new ClaudeCodeAdapter(repoRoot), codex: new CodexAdapter(), kiro: new KiroAdapter(), shell: new ShellAdapter() },
     settings: () => settings,
     // expressive tags for every voice but the system one (`say` / espeak-ng), which would read them out
-    speechInstructions: () => withContext(!settings.injectSpeechInstructions ? null : parseVoiceId(settings.defaultVoiceId).provider === 'local' && settings.ttsEngine !== 'chatterbox' ? PLAIN_SPEECH_INSTRUCTIONS : SPEECH_INSTRUCTIONS),
+    speechInstructions: (projectId) => [withContext(!settings.injectSpeechInstructions ? null : parseVoiceId(settings.defaultVoiceId).provider === 'local' && settings.ttsEngine !== 'chatterbox' ? PLAIN_SPEECH_INSTRUCTIONS : SPEECH_INSTRUCTIONS), projectId ? projects?.context(projectId) : null].filter(Boolean).join('\n\n'),
     onViewChanged: (v: SessionView) => send('session:view', { ...v, speaking: v.id === speakingSessionId }),
     onFoldersChanged: (f) => send('folders:changed', f),
     onSessionRemoved: (id) => { mcp?.forget(id); send('session:removed', { id }) },
@@ -145,10 +150,13 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     onPersistenceError: (m) => { if (!dbWarned) { dbWarned = true; notice('warn', m) } }
   })
   await sessions.load()
+  if (localDb) {
+    projects = new ProjectService({ kbRoot: join(app.getPath('userData'), 'knowledge'), store: new SqliteProjectStore(localDb), trash: (p) => shell.trashItem(p), changed: (id) => send('projects:changed', { id }) })
+  }
   if (timeStore) {
     const recorder = new TimeRecorder(timeStore, (id) => {
       const r = sessions.getRecord(id)
-      return r ? { title: r.title, agentType: r.agentType, folderId: r.folderId ?? null, folderPath: folderPath(r.folderId ?? null, sessions.folderList()) } : null
+      return r ? { title: r.title, agentType: r.agentType, folderId: r.folderId ?? null, folderPath: folderPath(r.folderId ?? null, sessions.folderList()), projectId: r.projectId ?? null } : null
     })
     time = recorder
     setInterval(() => recorder.sample(sessions.views()), 20_000).unref()
@@ -162,6 +170,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   await secrets.load()
   // optional cloud account: nothing here touches the network until someone signs in
   const cloud = localDb ? new CloudService({
+      projects,
     store: new SqliteCloudStore(localDb), secrets, send, platform: process.platform, appVersion: app.getVersion(),
     openExternal: (u) => shell.openExternal(u), defaultUrl: process.env.UTERM_CLOUD_URL, devEmail: process.env.UTERM_CLOUD_DEV_EMAIL
   }) : null
@@ -373,7 +382,8 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
       diagrams: () => diagramStore,
       dbConnections: () => dbs().list(hasPass),
       dbSchemas: (id) => dbManager.schemas(id, savedTarget(id)),
-      diagramsChanged: () => send('diagrams:changed')
+      diagramsChanged: () => send('diagrams:changed'),
+      projects: () => projects
     }
   })
   try { await mcp.init() } catch (e) { notice('warn', `uTerm's MCP server could not start: ${(e as Error).message}`) }
@@ -392,6 +402,12 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   ipcMain.handle('diagrams:rename', (_e, p) => { const a = parse(schemas.diagramRename, p); diagrams().rename(a.id, a.name) })
   ipcMain.handle('diagrams:setFolder', (_e, p) => { const a = parse(schemas.diagramFolder, p); diagrams().setFolder(a.id, a.folderId) })
   ipcMain.handle('diagrams:duplicate', (_e, p) => { const a = parse(schemas.diagramDuplicate, p); return diagrams().duplicate(a.id, a.name) })
+  registerProjectIpc({
+    ipcMain, projects, diagrams: diagramStore ?? null,
+    createSession: (a) => sessions.create(a),
+    detachSessions: (id) => sessions.detachProject(id)
+  })
+  serveKnowledgeImages(protocol, () => projects)
   const cl = () => { if (!cloud) throw new Error('The cloud needs the local database, which is not available.'); return cloud }
   ipcMain.handle('sync:status', () => cloud?.status() ?? null)
   ipcMain.handle('sync:setUrl', (_e, p) => cl().setUrl(parse(schemas.setUrl, p).apiUrl))
@@ -575,6 +591,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     quitting = true
     await sessions.stopAll()
     await dbManager.closeAll()
+    projects?.close()
     await mcp?.close()
     localDb?.close()
     await hookServer.stop()

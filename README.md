@@ -25,11 +25,12 @@ uTerm never answers a permission prompt for you and never puts a chat UI between
 > 📖 **Full documentation, guides and install steps: [felipewww.github.io/uterm](https://felipewww.github.io/uterm/)**
 
 ## Features
+- **Projects:** a folder, a knowledge base in Markdown with `[[links]]` and a graph, and the agents working on it. Every project starts at its `CONTEXT.md`, which its agents read first; through uTerm's MCP server they search, read and write the documents. Works without an account; sync is optional.
 - **Sessions:** several agents at once, each in its own terminal; resume and import existing conversations; nested folders; live state (working, needs input, error); several Claude accounts; plain shell terminals.
 - **Voice input:** Whisper runs inside the app (offline, nothing to install). Record, review the text, send.
 - **Spoken replies:** per-session modes (silent, essential, balanced, conversational). Default voice is the system one (`say` on macOS, `espeak-ng` on Linux); optionally a [Chatterbox](https://github.com/resemble-ai/chatterbox) server by URL, or Google Gemini / OpenAI with your own API key.
 - **Docker:** the right-hand panel lists your containers with CPU, memory and image size, starts, stops and deletes them (one or several, showing the commands first), lets you keep them in groups you name, and follows the logs of up to six side by side in a Logs tab.
-- **Personal:** your time in uTerm: today and this week, a calendar of how strong each day was, your hours through the day and where the time went, by sidebar folder. Recorded on this computer only (times, never what you typed).
+- **Project statistics:** your time and the agents' time on each project: today and this week, a calendar of how strong each day was, the hours through the day and where it went, by agent. Recorded on this computer only (times, never what was typed).
 - **Diagrams:** flows per project (start, step, decision, end, note), with any step able to open a diagram of its own, as many levels deep as you want. Duplicate a diagram with everything inside it. Stored in the local database.
 - **Databases:** connect to PostgreSQL or MySQL with user and password (kept in the encrypted key store, never in the database or the logs). A tree of schemas, tables and columns; query tabs that survive a restart and can be renamed; a SQL editor with completion of tables and columns (after `FROM`, `WHERE`, `AND`, with aliases), Ctrl+Enter to run the statement under the cursor (it ends at `;`) or the selection, and Ctrl+D to duplicate a line. A SQL tab per schema (`+SQL`), create a schema or database from the connection's menu, create a table, a table editor (click a table: columns, types, keys, foreign keys, defaults; review the `ALTER`s, then apply), and deleting tables one by one or several selected, after a confirmation that names the connection and the database, and **Export to a data model**: right-click a schema and uTerm reads its tables, columns, keys and foreign keys and draws them as a data model in Diagrams. Results in a full-width strip: 100 rows by default (up to 1000 with your own `LIMIT`), sort by column, pin a result and reload it, export to CSV. Double-click a cell to edit it, review the `UPDATE`s, then run them in one transaction (plain `SELECT` from one table with a primary key; never on a read-only connection). Per-connection history. Light on purpose: no SSH tunnels, no heavy queries.
 - **MCP:** every agent starts knowing it runs inside uTerm and, optionally, with uTerm's own MCP server: it can read your sessions, their history, your diagrams and the schemas of your saved databases (never a password), and, only if you allow it, create diagrams and data models. Add other MCP servers by address (they run elsewhere: uTerm starts no program for them; headers with keys are kept encrypted) for Claude Code, Codex and Kiro, switch any of them off, and restart a running agent on the same conversation to pick up a change. Local only; permission prompts stay with you.
@@ -41,14 +42,14 @@ Pre-built packages are produced by you with the commands in [Build](#build); the
 
 | Platform | Package | How to install |
 |---|---|---|
-| Linux | `uTerm-2.1.1.AppImage` or `.deb` | `chmod +x` and run the AppImage, or `sudo apt install ./uterm-desktop_2.1.1_amd64.deb` (rebuilt with the same version: `sudo dpkg -i` instead). Close uTerm first |
-| macOS (Apple Silicon) | `uTerm-2.1.1-arm64-mac.zip` | Unzip, move `uTerm.app` to `/Applications`, then `xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app` (the build is unsigned) |
+| Linux | `uTerm-2.3.0.AppImage` or `.deb` | `chmod +x` and run the AppImage, or `sudo apt install ./uterm-desktop_2.3.0_amd64.deb` (rebuilt with the same version: `sudo dpkg -i` instead). Close uTerm first |
+| macOS (Apple Silicon) | `uTerm-2.3.0-arm64-mac.zip` | Unzip, move `uTerm.app` to `/Applications`, then `xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app` (the build is unsigned) |
 
 Linux, after building (close uTerm first):
 ```bash
 cd desktop/release
-sudo dpkg -i uterm-desktop_2.1.1_amd64.deb   # installs or replaces; then open uTerm from the app menu
-./uTerm-2.1.1.AppImage                       # or run it without installing
+sudo dpkg -i uterm-desktop_2.3.0_amd64.deb   # installs or replaces; then open uTerm from the app menu
+./uTerm-2.3.0.AppImage                       # or run it without installing
 ```
 
 You also need at least one agent CLI installed and logged in (Claude Code, Codex or Kiro). On Linux, `sudo apt install espeak-ng` gives the default voice.

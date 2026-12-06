@@ -3,7 +3,7 @@ import FloatMenu from './FloatMenu.vue'
 import MenuItem from './MenuItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref } from 'vue'
 import { AGENT_LABELS, type SessionView } from '@shared/types'
-import { notify, sessionFolders, store } from '../store'
+import { notify, sessionFolders, store, looseSessions } from '../store'
 import SidebarNodes from './SidebarNodes.vue'
 import type { SidebarNode } from './sidebarTypes'
 
@@ -23,7 +23,7 @@ const menu = ref<{ x: number; y: number; s: SessionView } | null>(null)
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return store.sessions
+  return looseSessions.value
     .filter((s) => !q || s.title.toLowerCase().includes(q) || s.workingDirectory.toLowerCase().includes(q) || s.agentType.includes(q))
 })
 const filtering = computed(() => !!query.value.trim())
@@ -154,8 +154,8 @@ async function onDrop(e: DragEvent, folderId: string | null) {
 // expand / collapse every folder at once: if any is open the button collapses all, otherwise it opens all
 const anyOpen = computed(() => sessionFolders.value.some((f) => collapsed['f:' + f.id] === false))
 function toggleAllFolders() { const close = anyOpen.value; for (const f of sessionFolders.value) collapsed['f:' + f.id] = close }
-const liveCount = computed(() => store.sessions.filter((s) => s.running).length)
-const totalCount = computed(() => store.sessions.length)
+const liveCount = computed(() => looseSessions.value.filter((s) => s.running).length)
+const totalCount = computed(() => looseSessions.value.length)
 
 const stateLabel: Record<string, string> = {
   STARTING: 'Starting', IDLE: 'Ready', WORKING: 'Working', WAITING_FOR_INPUT: 'Needs input',
@@ -279,7 +279,7 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       </div>
 
       <div v-if="!filtered.length" class="empty-state">
-        <template v-if="query || store.sessions.length">
+        <template v-if="query || looseSessions.length">
           <strong>No matches</strong>
           <span>Nothing matches “{{ query }}”.</span>
           <button class="btn small" @click="query = ''">Clear filter</button>

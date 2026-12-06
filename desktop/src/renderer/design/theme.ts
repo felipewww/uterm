@@ -19,15 +19,16 @@ export const TERMINAL_BACKGROUNDS: Array<{ id: TerminalBackground; label: string
 export const currentTerminalBackground = ref<TerminalBackground>('original')
 
 /** The strongest color of each box's gradients. Unset = the default of the theme's style sheet. */
-export type BoxColor = 'sessions' | 'diagrams' | 'databases' | 'open' | 'chat'
+export type BoxColor = 'sessions' | 'projects' | 'diagrams' | 'databases' | 'open' | 'chat'
 export const BOX_COLORS: Array<{ id: BoxColor; label: string; hint: string; fallback: string }> = [
   { id: 'sessions', label: 'Agents box', hint: 'The light of the agents list on the left, its hover and highlights', fallback: '#8b6cf0' },
+  { id: 'projects', label: 'Projects box', hint: 'The light of the projects list on the left, its icons, highlights and the entry of the graph', fallback: '#e0893a' },
   { id: 'diagrams', label: 'Diagrams box', hint: 'The light of the diagrams list on the left, its hover and highlights', fallback: '#8b6cf0' },
   { id: 'databases', label: 'Databases box', hint: 'The light of the databases list on the left, its hover and highlights', fallback: '#14b8a6' },
   { id: 'open', label: 'Open session', hint: 'The light on the session you are in', fallback: '#3ddc97' },
   { id: 'chat', label: 'Activity panel', hint: 'The panel on the right: its light, tabs, buttons and microphone', fallback: '#8b6cf0' }
 ]
-export const COLOR_PRESETS = ['#8b6cf0', '#3b9dff', '#22b8f0', '#14c9a0', '#3ddc97', '#ffb454', '#ff7a45', '#f0609e', '#8b919b']
+export const COLOR_PRESETS = ['#8b6cf0', '#3b9dff', '#22b8f0', '#14c9a0', '#3ddc97', '#ffb454', '#ff7a45', '#e5383b', '#ff5c7a', '#f0609e', '#c2255c', '#8b919b']
 const BOX_COLORS_KEY = 'echo-term.box-colors.v1'
 export const boxColors = ref<Partial<Record<BoxColor, string>>>({})
 const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)

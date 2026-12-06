@@ -37,6 +37,8 @@ export interface SessionRecord {
   folderId: string | null
   /** Claude config folder (CLAUDE_CONFIG_DIR) this session runs with; null = the environment default */
   configDir: string | null
+  /** the project this session belongs to, if any */
+  projectId?: string | null
   /** English coach for this chat: null = follow the global setting, true/false = override it */
   englishCoach: boolean | null
   /** Plain terminals: the folder the shell was last in, so reopening it starts there */

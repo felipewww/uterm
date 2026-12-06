@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { buildTools, visibleTools, type McpToolDeps, type ToolDef } from './tools'
+import { buildTools, projectOfSession, visibleTools, type McpToolDeps, type ToolDef } from './tools'
 
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05']
 const MAX_BODY = 1_000_000
@@ -74,6 +74,11 @@ export class InternalMcpServer {
     send(200, Array.isArray(msg) ? replies : replies[0])
   }
 
+  private toolsFor(sessionId: string | null): ToolDef[] {
+    const inProject = !!projectOfSession(this.d, sessionId)
+    return visibleTools(this.tools, this.d.settings()).filter((t) => !t.project || inProject)
+  }
+
   /** One JSON-RPC message. Exposed for tests. */
   async dispatch(m: Rpc, sessionId: string | null): Promise<unknown | null> {
     const id = m.id
@@ -83,13 +88,14 @@ export class InternalMcpServer {
       case 'initialize': {
         const wanted = String((m.params as { protocolVersion?: string } | undefined)?.protocolVersion ?? '')
         return ok(id, { protocolVersion: SUPPORTED.includes(wanted) ? wanted : SUPPORTED[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'uterm', version: '1.0.0' },
-          instructions: 'uTerm\'s own tools: read your sessions, diagrams and database schemas, and (when the user allows it) create diagrams. Call uterm_about to see where you are.' })
+          instructions: ['uTerm\'s own tools: read your sessions, diagrams and database schemas, and (when the user allows it) create diagrams. Call uterm_about to see where you are.',
+            projectOfSession(this.d, sessionId) ? this.d.projects!()!.context(projectOfSession(this.d, sessionId)!) : null].filter(Boolean).join('\n\n') })
       }
       case 'ping': return ok(id, {})
-      case 'tools/list': return ok(id, { tools: visibleTools(this.tools, this.d.settings()).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) })
+      case 'tools/list': return ok(id, { tools: this.toolsFor(sessionId).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) })
       case 'tools/call': {
         const p = (m.params ?? {}) as { name?: string; arguments?: unknown }
-        const tool = visibleTools(this.tools, this.d.settings()).find((t) => t.name === p.name)
+        const tool = this.toolsFor(sessionId).find((t) => t.name === p.name)
         if (!tool) return err(id, -32602, `Unknown tool: ${String(p.name)}`)
         const parsed = tool.schema.safeParse(p.arguments ?? {})
         if (!parsed.success) return ok(id, { isError: true, content: [{ type: 'text', text: `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')}` }] })

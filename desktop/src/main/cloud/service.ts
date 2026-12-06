@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import { normalizeApiUrl, wsUrlOf, type CloudAccount, type CloudConflict, type CloudDevice, type CloudStatus, type CloudUser, type SyncTarget } from '@shared/cloud'
 import type { SqliteCloudStore } from '../db/sqliteStore'
+import type { ProjectService } from '../projects/service'
 import { SyncHub } from './bridge'
 import { CloudNetworkError, HttpCloudApi, type RemoteApi } from './api'
 import { FolderRealtime } from './folderRealtime'
@@ -22,6 +23,7 @@ export interface ServiceDeps {
   defaultUrl?: string
   devEmail?: string
   fetchFn?: typeof fetch
+  projects?: ProjectService | null
 }
 
 /**
@@ -52,6 +54,7 @@ export class CloudService {
     this.adoptFolderOnlyInstall()
     this.sync = new SyncHub({
       store: d.store,
+      projects: d.projects,
       configured: (t) => this.configured(t),
       cloud: { api: this.api, account: () => this.account(), makeRealtime: (h) => new RealtimeClient(() => wsUrlOf(this.apiUrl()), () => this.api.token(), h) },
       folder: { api: this.folderApi, account: () => ({ ...this.account(), deviceId: this.folderDevice() }), makeRealtime: (h) => new FolderRealtime(this.dir(), h, () => this.folderDevice()) },
@@ -122,7 +125,7 @@ export class CloudService {
     const r = await browserLogin({ apiUrl, deviceName: this.account().deviceName, platform: this.d.platform, appVersion: this.d.appVersion, open: this.d.openExternal, devEmail: this.d.devEmail })
     const t = await this.api.exchange(r.code, r.verifier)
     // another account than before: what was linked belonged to someone else, so none of it is linked any more (the diagrams stay here, local)
-    if (this.user && this.user.id !== t.user.id) this.sync.engines.cloud.forgetAll()
+    if (this.user && this.user.id !== t.user.id) { this.sync.engines.cloud.forgetAll(); this.sync.forgetProjects('cloud') }
     const kept = await this.d.secrets.set('cloud:refresh', t.refreshToken)
     this.user = t.user; this.deviceId = t.deviceId; this.avatar = null
     this.d.store.setState('user', JSON.stringify(t.user)); this.d.store.setState('deviceId', t.deviceId)
@@ -153,7 +156,7 @@ export class CloudService {
     const { root, id } = await prepareFolder(raw)
     const s = this.d.store; const engine = this.sync.engines.folder
     engine.stop()
-    if (s.getState('folderMarker') !== id) engine.forgetAll()
+    if (s.getState('folderMarker') !== id) { engine.forgetAll(); this.sync.forgetProjects('folder') }
     s.setState('folderPath', root); s.setState('folderMarker', id)
     if (!this.folderDevice()) s.setState('folderDeviceId', randomUUID())
     this.folder = null
@@ -165,7 +168,7 @@ export class CloudService {
   /** Leaves the folder. The diagrams stay on this computer; the copies in the folder stay for the other one. */
   async stopFolder(): Promise<void> {
     const engine = this.sync.engines.folder
-    engine.stop('signed-out'); engine.forgetAll()
+    engine.stop('signed-out'); engine.forgetAll(); this.sync.forgetProjects('folder')
     const s = this.d.store
     s.setState('folderPath', null); s.setState('folderMarker', null)
     this.folder = null

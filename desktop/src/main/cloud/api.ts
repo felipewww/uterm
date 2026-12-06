@@ -1,12 +1,13 @@
 import type { CloudDevice, CloudUser } from '@shared/cloud'
 
+export type ResourceKind = 'folder' | 'diagram' | 'project' | 'document' | 'attachment'
 /** What the cloud API says about a resource (no content). */
 export interface RemoteItem {
-  id: string; type: 'folder' | 'diagram'; name: string; folderId: string | null; parentId: string | null; meta: Record<string, unknown>
+  id: string; type: ResourceKind; name: string; folderId: string | null; parentId: string | null; meta: Record<string, unknown>
   version: number; metaRev: number; createdAt: number; updatedAt: number; deletedAt: number | null; contentHash: string | null
 }
 export interface RemoteFull extends RemoteItem { content: unknown }
-export interface CreateBody { id: string; type: 'folder' | 'diagram'; name: string; folderId?: string | null; parentId?: string | null; meta: Record<string, unknown>; content?: unknown }
+export interface CreateBody { id: string; type: ResourceKind; name: string; folderId?: string | null; parentId?: string | null; meta: Record<string, unknown>; content?: unknown }
 
 /** The server answered with an error. `body` is what it said (a `version_conflict` carries the version it holds). */
 export class CloudHttpError extends Error {

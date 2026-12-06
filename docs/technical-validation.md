@@ -285,3 +285,21 @@ with the new interface, a production deployment, HTTPS/WSS, and more than one AP
 **Shared folder** (`folderRemote.ts`, `folderRealtime.ts`): 12 tests of the folder itself (choosing a folder, versions, the 409, ten saves from two writers at the same moment where exactly one wins each time, a stale lock, removals and tombstones, a missing folder, unsafe ids) and 7 of the engine with two simulated computers sharing a folder (appearing and loading, live edit, conflict, offline and back, never replacing an unlinked local diagram, same content linking, sync now). The same 19 also ran on a real sshfs mount of a Mac from the Linux machine (all passed in under 8 s). Not tested: a process on the Mac writing at the same time, a real Electron window with the folder interface, SMB or NFS, clocks more than a minute apart.
 
 **Cloud and folder at once (bridge):** `tests/syncBridge.test.ts` (6 tests, three simulated computers, also run on an sshfs mount of the Mac). The cloud side in these tests is a second folder, not the real API. Not tried: the bridge against the real API, the updated account window in Electron, and the upgrade of a database that already used the folder-only version.
+
+## Projects and knowledge base (`desktop/src/main/projects`, `main/cloud/projectSync.ts`)
+
+Verified by tests: indexing, rename with link rewriting, external changes, path and symlink escapes, preview without raw HTML,
+MCP isolation between projects, folder sync between two installations (conflicts, missing folder, mass removal, attachments),
+and a live run of two installations against the local API and MySQL, including a 3.5 MB attachment.
+
+Checked by hand in the running app (Linux, isolated profile): create project, document preview, diagram tab, terminal in the
+project folder, module switching, settings dialog, and that a Claude Code process receives the project context. Driven by a script
+with real input events: `@` links, find in a document, graph drag and zoom persistence, graph search, renaming agents, statistics,
+opening on Projects.
+
+**Not tested:** macOS; Codex and Kiro receiving the context; an agent actually calling the project MCP tools; database query tab
+inside a project; image paste in the interface; graph with hundreds of nodes; conflict dialog for documents in the
+interface; the new API types in production (not deployed).
+
+Known limits: starting
+a session does not wait for a sync to finish; documents have no per-file sync badge.

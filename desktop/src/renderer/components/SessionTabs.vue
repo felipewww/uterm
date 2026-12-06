@@ -3,7 +3,7 @@ import FloatMenu from './FloatMenu.vue'
 import MenuItem from './MenuItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AGENT_LABELS, type SessionView } from '@shared/types'
-import { closeDiagram, closeLogs, inDiagrams, openPage, store } from '../store'
+import { closeDiagram, closeLogs, inDiagrams, openPage, store, looseSessions } from '../store'
 import { applyOrder, groupTabs, moveTab } from '../tabOrder'
 import AgentIcon from './AgentIcon.vue'
 
@@ -31,7 +31,7 @@ watch(order, (o) => { try { localStorage.setItem(ORDER_KEY, JSON.stringify(o.sli
 // a terminal in a group keeps its tab (shown as closed) until you take it out of the group: groups are yours, they do not come and go with what is running
 const isTab = (s: SessionView) => s.running || store.restoredTabs.includes(s.id) || (!!groupOfId(s.id) && !gs.closed[s.id])
 const tabs = computed(() => {
-  const natural = store.sessions.filter(isTab).sort((a, b) => (openedAt[a.id] ?? 0) - (openedAt[b.id] ?? 0))
+  const natural = looseSessions.value.filter(isTab).sort((a, b) => (openedAt[a.id] ?? 0) - (openedAt[b.id] ?? 0))
   const open = applyOrder(natural, order.value)
   const sel = store.sessions.find((s) => s.id === store.selectedId)
   return sel && !isTab(sel) ? [...open, sel] : open

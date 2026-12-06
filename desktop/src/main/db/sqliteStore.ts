@@ -22,12 +22,12 @@ import type { LocalChange } from '@shared/cloud'
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 10
+const SCHEMA_VERSION = 15
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
   transcript_path TEXT, voice_profile_id TEXT, playback_speed REAL, foreground_voice_mode TEXT, background_voice_mode TEXT,
-  created_at INTEGER NOT NULL, last_activity_at INTEGER NOT NULL, folder_id TEXT, config_dir TEXT, english_coach INTEGER, last_cwd TEXT
+  created_at INTEGER NOT NULL, last_activity_at INTEGER NOT NULL, folder_id TEXT, config_dir TEXT, english_coach INTEGER, last_cwd TEXT, project_id TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_sessions_native ON sessions(agent_type, native_session_id) WHERE native_session_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS session_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, parent_id TEXT, created_at INTEGER NOT NULL, scope TEXT NOT NULL DEFAULT 'sessions');
@@ -75,6 +75,18 @@ CREATE TABLE IF NOT EXISTS folder_link (
 CREATE TABLE IF NOT EXISTS folder_conflict (
   id TEXT PRIMARY KEY, remote_version INTEGER NOT NULL, remote_doc TEXT NOT NULL, local_doc TEXT NOT NULL, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', badge TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS project_local (project_id TEXT PRIMARY KEY, dir TEXT, share_history INTEGER NOT NULL DEFAULT 0, sync INTEGER NOT NULL DEFAULT 0, sync_attachments INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS project_links (project_id TEXT NOT NULL, diagram_id TEXT NOT NULL, PRIMARY KEY (project_id, diagram_id));
+CREATE TABLE IF NOT EXISTS project_db_links (project_id TEXT NOT NULL, connection_id TEXT NOT NULL, PRIMARY KEY (project_id, connection_id));
+CREATE TABLE IF NOT EXISTS project_folders (project_id TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY (project_id, path));
+CREATE TABLE IF NOT EXISTS sync_links (target TEXT NOT NULL, id TEXT NOT NULL, project_id TEXT NOT NULL, kind TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, meta_rev INTEGER NOT NULL DEFAULT 0, hash TEXT, path TEXT, base TEXT, conflict TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (target, id));
+CREATE TABLE IF NOT EXISTS project_tabs (project_id TEXT PRIMARY KEY, state TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS kb_docs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, hash TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_kb_docs ON kb_docs(project_id, path);
+CREATE TABLE IF NOT EXISTS kb_links (doc_id TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, line INTEGER NOT NULL, excerpt TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_kb_links ON kb_links(doc_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS kb_fts USING fts5(doc_id UNINDEXED, path, body);
 CREATE TABLE IF NOT EXISTS db_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, conn_id TEXT NOT NULL, sql TEXT NOT NULL, ran_at INTEGER NOT NULL, ms INTEGER, rows INTEGER, error TEXT
 );
@@ -112,6 +124,14 @@ export class LocalDb {
       this.db.exec(SCHEMA)
       if (from < 2) this.estimatePastMinutes()
       if (from > 0 && from < 5) this.splitDiagramFolders()
+      if (!this.all('PRAGMA table_info(sessions)').some((r) => r.name === 'project_id')) this.db.exec('ALTER TABLE sessions ADD COLUMN project_id TEXT')
+      // a column of a version that was never released: it is required there, so a new project could not be saved
+      if (this.all('PRAGMA table_info(projects)').some((r) => r.name === 'context_path')) this.db.exec('ALTER TABLE projects DROP COLUMN context_path')
+      for (const c of ['badge', 'color']) if (!this.all('PRAGMA table_info(projects)').some((r) => r.name === c)) this.db.exec(`ALTER TABLE projects ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`)
+      if (!this.all('PRAGMA table_info(activity_minutes)').some((r) => r.name === 'project_id')) {
+        this.db.exec('ALTER TABLE activity_minutes ADD COLUMN project_id TEXT')
+        this.db.exec('UPDATE activity_minutes SET project_id = (SELECT s.project_id FROM sessions s WHERE s.id = activity_minutes.session_id)')
+      }
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }
@@ -150,7 +170,7 @@ const sessionOf = (r: Row): SessionRecord => ({
   playbackSpeed: r.playback_speed === null ? null : Number(r.playback_speed),
   foregroundVoiceMode: (r.foreground_voice_mode as VoiceMode) ?? null, backgroundVoiceMode: (r.background_voice_mode as VoiceMode) ?? null,
   createdAt: Number(r.created_at), lastActivityAt: Number(r.last_activity_at), folderId: (r.folder_id as string) ?? null, configDir: (r.config_dir as string) ?? null,
-  englishCoach: r.english_coach === null || r.english_coach === undefined ? null : !!r.english_coach, lastCwd: (r.last_cwd as string) ?? null
+  englishCoach: r.english_coach === null || r.english_coach === undefined ? null : !!r.english_coach, lastCwd: (r.last_cwd as string) ?? null, projectId: (r.project_id as string) ?? null
 })
 const COLUMN: Record<string, string> = {
   title: 'title', voiceProfileId: 'voice_profile_id', playbackSpeed: 'playback_speed', foregroundVoiceMode: 'foreground_voice_mode',
@@ -161,8 +181,8 @@ export class SqliteSessionRepo implements SessionRepository {
   constructor(private d: LocalDb) {}
   async create(s: NewSession): Promise<SessionRecord> {
     const id = randomUUID(); const now = Date.now()
-    this.d.run('INSERT INTO sessions (id, agent_type, native_session_id, title, working_directory, transcript_path, voice_profile_id, config_dir, created_at, last_activity_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      id, s.agentType, s.nativeSessionId ?? null, s.title, s.workingDirectory, s.transcriptPath ?? null, s.voiceProfileId ?? null, s.configDir ?? null, now, now)
+    this.d.run('INSERT INTO sessions (id, agent_type, native_session_id, title, working_directory, transcript_path, voice_profile_id, config_dir, created_at, last_activity_at, project_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      id, s.agentType, s.nativeSessionId ?? null, s.title, s.workingDirectory, s.transcriptPath ?? null, s.voiceProfileId ?? null, s.configDir ?? null, now, now, s.projectId ?? null)
     return (await this.get(id))!
   }
   async get(id: string) { const r = this.d.one('SELECT * FROM sessions WHERE id = ?', id); return r ? sessionOf(r) : null }
@@ -289,16 +309,16 @@ export class SqliteTimeStore implements TimeRepo {
   /** What is already true of that minute stays true; a recorded minute is no longer an estimate. */
   mark(sessionId: string, minute: number, flags: MinuteFlags, info: SessionInfo): void {
     this.d.run(
-      `INSERT INTO activity_minutes (minute, session_id, user, agent, estimated, title, agent_type, folder_id, folder_path) VALUES (?,?,?,?,0,?,?,?,?)
+      `INSERT INTO activity_minutes (minute, session_id, user, agent, estimated, title, agent_type, folder_id, folder_path, project_id) VALUES (?,?,?,?,0,?,?,?,?,?)
        ON CONFLICT(minute, session_id) DO UPDATE SET user = MAX(user, excluded.user), agent = MAX(agent, excluded.agent), estimated = 0,
-         title = excluded.title, folder_id = excluded.folder_id, folder_path = excluded.folder_path`,
-      minute, sessionId, Number(!!flags.user), Number(!!flags.agent), info.title, info.agentType, info.folderId, JSON.stringify(info.folderPath))
+         title = excluded.title, folder_id = excluded.folder_id, folder_path = excluded.folder_path, project_id = excluded.project_id`,
+      minute, sessionId, Number(!!flags.user), Number(!!flags.agent), info.title, info.agentType, info.folderId, JSON.stringify(info.folderPath), info.projectId ?? null)
   }
   /** Rows of [from, to) in minutes since the epoch, oldest first. */
   range(from: number, to: number): MinuteRow[] {
     return this.d.all('SELECT * FROM activity_minutes WHERE minute >= ? AND minute < ? ORDER BY minute, session_id', from, to).map((r) => ({
       minute: Number(r.minute), sessionId: r.session_id as string, user: !!r.user, agent: !!r.agent, estimated: !!r.estimated,
-      title: r.title as string, agentType: r.agent_type as string, folderId: (r.folder_id as string) ?? null, folderPath: JSON.parse(r.folder_path as string)
+      title: r.title as string, agentType: r.agent_type as string, folderId: (r.folder_id as string) ?? null, folderPath: JSON.parse(r.folder_path as string), projectId: (r.project_id as string | null) ?? null
     }))
   }
 }

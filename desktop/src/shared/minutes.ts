@@ -6,7 +6,7 @@ import type { FolderRecord } from '@shared/types'
  */
 export interface MinuteFlags { user?: boolean; agent?: boolean }
 /** What a session was at that minute. Kept in the row, so renaming, moving or deleting it later does not rewrite the past. */
-export interface SessionInfo { title: string; agentType: string; folderId: string | null; folderPath: Array<{ id: string; name: string }> }
+export interface SessionInfo { title: string; agentType: string; folderId: string | null; folderPath: Array<{ id: string; name: string }>; /** the project the session belongs to, if any */ projectId?: string | null }
 export interface MinuteRow extends SessionInfo { minute: number; sessionId: string; user: boolean; agent: boolean; estimated: boolean }
 
 export const minuteOf = (ms: number): number => Math.floor(ms / 60_000)

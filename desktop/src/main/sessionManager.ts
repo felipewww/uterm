@@ -33,7 +33,7 @@ export interface SessionManagerDeps {
   adapters: Record<AgentType, AgentAdapter>
   socketPath: string
   settings(): AppSettings
-  speechInstructions(): string | null
+  speechInstructions(projectId?: string | null): string | null
   /** The MCP servers a session starts with. */
   mcp?(sessionId: string, agent: AgentType): McpLaunch
   onViewChanged(view: SessionView): void
@@ -97,14 +97,14 @@ export class SessionManager {
     }
   }
 
-  async create(input: { agentType: AgentType; title: string; workingDirectory: string; configDir?: string | null }): Promise<SessionView> {
+  async create(input: { agentType: AgentType; title: string; workingDirectory: string; configDir?: string | null; projectId?: string | null }): Promise<SessionView> {
     const dir = input.agentType === 'shell' && input.workingDirectory === '~' ? homedir() : input.workingDirectory // a bare terminal may start in the home folder
     if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`Directory does not exist: ${dir}`)
     const configDir = this.checkConfigDir(input.agentType, input.configDir)
     const s = this.d.settings()
     const rec = await this.d.repo.create({
       agentType: input.agentType, title: input.title.trim() || (input.agentType === 'shell' ? `Terminal · ${dirName(dir)}` : dirName(dir)), workingDirectory: dir,
-      voiceProfileId: s.defaultVoiceId, configDir
+      voiceProfileId: s.defaultVoiceId, configDir, projectId: input.projectId ?? null
     })
     this.records.set(rec.id, rec)
     await this.start(rec.id, 100, 30)
@@ -155,7 +155,7 @@ export class SessionManager {
 
     const launch = await adapter.buildLaunch({
       sessionKey: id, nativeSessionId: rec.nativeSessionId, workingDirectory: rec.workingDirectory,
-      socketPath: this.d.socketPath, instructions: this.d.speechInstructions(), mcp: this.d.mcp?.(id, rec.agentType)
+      socketPath: this.d.socketPath, instructions: this.d.speechInstructions(rec.projectId), mcp: this.d.mcp?.(id, rec.agentType)
     })
     const observer = adapter.createObserver({
       sessionId: id, workingDirectory: rec.workingDirectory, startedAt: Date.now(), resumedNativeId: rec.nativeSessionId,
@@ -280,6 +280,11 @@ export class SessionManager {
   setMuted(id: string, muted: boolean): void {
     const rt = this.runtime.get(id)
     if (rt) { rt.muted = muted; this.publishView(id) }
+  }
+
+  /** A project was removed: its sessions stay, as ordinary ones. */
+  detachProject(projectId: string): void {
+    for (const r of this.records.values()) if (r.projectId === projectId) { r.projectId = null; const v = this.view(r.id); if (v) this.d.onViewChanged(v) }
   }
 
   async rename(id: string, title: string): Promise<void> {

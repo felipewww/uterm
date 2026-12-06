@@ -8,6 +8,7 @@ export interface NewSession {
   transcriptPath?: string | null
   voiceProfileId?: string | null
   configDir?: string | null
+  projectId?: string | null
 }
 
 export interface SessionRepository {

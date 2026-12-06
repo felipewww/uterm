@@ -17,7 +17,7 @@ describe('time record', () => {
     const store = new SqliteTimeStore(db)
     store.mark('s', 10, { user: true }, info)
     store.mark('s', 10, { agent: true }, { ...info, title: 'renamed' })
-    expect(range(db)).toEqual([{ minute: 10, sessionId: 's', user: true, agent: true, estimated: false, ...info, title: 'renamed' }])
+    expect(range(db)).toEqual([{ minute: 10, sessionId: 's', user: true, agent: true, estimated: false, ...info, title: 'renamed', projectId: null }])
   })
 
   it('survives the session being deleted', async () => {

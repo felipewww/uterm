@@ -3,8 +3,8 @@ import { computed, reactive, ref } from 'vue'
 import type { MinuteRow } from '@shared/minutes'
 import { addDays, compare, computeStats, dayKey, dayOfKey, duration, emptyDay, hourly, level, weekStart, NO_FOLDER, type Folder, type SessionStat } from '@shared/stats'
 
-/** The Personal tab: where your time in uTerm went. Everything is computed from the minute rows it is given. */
-const props = defineProps<{ rows: MinuteRow[]; now: Date }>()
+/** The statistics screen: where your time in uTerm went. Everything is computed from the minute rows it is given. */
+const props = defineProps<{ rows: MinuteRow[]; now: Date; title?: string }>()
 
 const stats = computed(() => computeStats(props.rows))
 const figures = computed(() => compare(stats.value, props.now))
@@ -12,7 +12,7 @@ const todayKey = computed(() => dayKey(props.now))
 const picked = ref<string | null>(null) // a day clicked in the calendar or in the bars
 const selected = computed(() => picked.value ?? todayKey.value)
 const day = computed(() => stats.value.days.get(selected.value) ?? emptyDay(selected.value))
-const folderOf = (id: string): Folder => stats.value.folders.find((f) => f.id === id) ?? { id, name: 'No folder', slot: -1 }
+const folderOf = (id: string): Folder => stats.value.folders.find((f) => f.id === id) ?? { id, name: 'Other', slot: -1 }
 const tone = (id: string) => `slot-${folderOf(id).slot}`
 const dayLabel = (key: string, long = false) => dayOfKey(key).toLocaleDateString('en-US', long ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' })
 
@@ -166,7 +166,7 @@ const hide = () => { tip.value = null }
   <div class="personal" @scroll="hide">
     <div class="pv-inner">
       <header class="pv-head">
-        <h2>Personal</h2>
+        <h2>{{ title ?? 'Statistics' }}</h2>
         <span class="pv-sub">{{ dayLabel(selected, true) }}</span>
         <button v-if="picked && picked !== todayKey" class="pv-chip" @click="picked = null">Back to today</button>
       </header>
@@ -269,7 +269,7 @@ const hide = () => { tip.value = null }
           <ul v-else class="pv-folders">
             <li v-for="f in ranking.folders" :key="f.id">
               <button class="pv-folder" :aria-expanded="!!open[f.id]" @click="open[f.id] = !open[f.id]">
-                <span class="pv-name"><svg aria-hidden="true" viewBox="0 0 16 16" :class="{ open: open[f.id] }"><path d="m6.25 4.5 3.5 3.5-3.5 3.5" /></svg><i class="pv-dot" :class="tone(f.id)"></i>{{ f.id === NO_FOLDER ? 'No folder' : folderOf(f.id).name }}</span>
+                <span class="pv-name"><svg aria-hidden="true" viewBox="0 0 16 16" :class="{ open: open[f.id] }"><path d="m6.25 4.5 3.5 3.5-3.5 3.5" /></svg><i class="pv-dot" :class="tone(f.id)"></i>{{ f.id === NO_FOLDER ? 'Other' : folderOf(f.id).name }}</span>
                 <b>{{ duration(f.you) }}</b><small>{{ change(f.change) }}</small>
                 <span class="pv-meter"><i :class="tone(f.id)" :style="{ width: f.width + '%' }"></i></span>
               </button>

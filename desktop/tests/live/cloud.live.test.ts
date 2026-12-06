@@ -1,9 +1,14 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { ProjectService } from '../../src/main/projects/service'
+import { SqliteProjectStore } from '../../src/main/projects/store'
 import { CloudService } from '../../src/main/cloud/service'
 import { LocalDb, SqliteCloudStore, SqliteDiagramStore, SqliteSessionRepo } from '../../src/main/db/sqliteStore'
 
 /**
- * End to end against a real uTerm API with its MySQL (the uterm-pro project, folder api/), started with AUTH_DEV_LOGIN=true, on an empty database:
+ * End to end against a real uTerm API with its MySQL (the uterm-pro project, folder api/), started with AUTH_DEV_LOGIN=true:
  *   UTERM_LIVE_API=http://127.0.0.1:3190 npx vitest run tests/live
  * Skipped otherwise, so the normal test run needs no server.
  */
@@ -11,12 +16,13 @@ const URL = process.env.UTERM_LIVE_API ?? ''
 const until = async (fn: () => boolean | Promise<boolean>, ms = 6000, what = ''): Promise<void> => { const end = Date.now() + ms; while (!(await fn())) { if (Date.now() > end) throw new Error('timed out: ' + what); await new Promise((r) => setTimeout(r, 25)) } }
 const flow = (n: number) => ({ nodes: Array.from({ length: n }, (_, i) => ({ id: `n${i}`, x: i * 10, y: 0, label: `S${i}`, kind: 'step' })), edges: [] })
 
-async function computer(name: string, email = 'live@example.com') {
-  const db = new LocalDb(':memory:'); const store = new SqliteCloudStore(db); const diagrams = new SqliteDiagramStore(db); const repo = new SqliteSessionRepo(db)
+async function computer(name: string, email = 'live@example.com', withProjects = false) {
+  const db = new LocalDb(':memory:');
+  const projects = withProjects ? new ProjectService({ kbRoot: mkdtempSync(join(tmpdir(), 'live-kb-')), store: new SqliteProjectStore(db), trash: async (p) => rmSync(p, { recursive: true, force: true }), changed: () => undefined }) : null; const store = new SqliteCloudStore(db); const diagrams = new SqliteDiagramStore(db); const repo = new SqliteSessionRepo(db)
   let refresh: string | null = null
   const events: Array<{ ch: string; p: any }> = []
   const svc = new CloudService({
-    store, platform: 'linux', appVersion: '2.1.1', defaultUrl: URL, devEmail: email,
+    store, projects, platform: 'linux', appVersion: '2.1.1', defaultUrl: URL, devEmail: email,
     secrets: { get: () => refresh, set: async (_n, v) => { refresh = v; return true }, remove: () => { refresh = null }, persistent: () => true },
     send: (ch, p) => events.push({ ch, p }),
     // the "browser": follows the API's redirect and then calls the app's loopback address, like a real browser would
@@ -26,15 +32,16 @@ async function computer(name: string, email = 'live@example.com') {
   await svc.login()
   await until(() => svc.status().conn === 'online', 6000, 'online ' + name)
   const state = (id: string) => svc.status().links[id]?.state
-  return { db, store, diagrams, repo, svc, name, events, state, refreshToken: () => refresh }
+  return { projects, db, store, diagrams, repo, svc, name, events, state, refreshToken: () => refresh }
 }
 type C = Awaited<ReturnType<typeof computer>>
 const nodes = (c: C, id: string) => (JSON.parse(c.store.diagram(id)!.json).nodes ?? []).length
 
 describe.skipIf(!URL)('live: two computers, the real API and MySQL', () => {
   it('signs in, syncs, propagates live, resolves conflicts, renames, deletes and signs out', async () => {
-    const A = await computer('A'); const B = await computer('B')
-    expect(A.svc.status().account.user?.email).toBe('live@example.com'); expect(A.svc.status().account.deviceId).not.toBe(B.svc.status().account.deviceId)
+    const email = `live-${Date.now()}@example.com`
+    const A = await computer('A', email); const B = await computer('B', email)
+    expect(A.svc.status().account.user?.email).toBe(email); expect(A.svc.status().account.deviceId).not.toBe(B.svc.status().account.deviceId)
     expect(A.refreshToken()).toBeTruthy()
 
     // opt in: only the chosen diagram (and the folder it needs) goes up
@@ -91,4 +98,25 @@ describe.skipIf(!URL)('live: two computers, the real API and MySQL', () => {
     await A.svc.logout(); expect(A.svc.status().account.user).toBeNull(); expect(A.svc.status().conn).toBe('signed-out')
     A.svc.dispose(); B.svc.dispose()
   }, 60000)
+})
+
+describe.skipIf(!URL)('live: a project between two computers', () => {
+  it('brings the knowledge base over, follows edits both ways and sends an attachment', async () => {
+    const email = `projects-${Date.now()}@example.com`
+    const A = await computer('A', email, true); const B = await computer('B', email, true)
+    const made = A.projects!.create({ name: 'Shop' }); const id = made.id; const aKb = made.kbPath!
+    writeFileSync(join(aKb, 'auth.md'), 'v1')
+    A.projects!.update({ id, sync: true, syncAttachments: true })
+    await until(() => !!B.projects!.view(id), 10000, 'B sees the project')
+    expect(B.projects!.require(id).dir).toBeNull()
+    B.projects!.update({ id, syncAttachments: true })
+    const b = (f: string) => join(B.projects!.require(id).kbPath!, f)
+    await until(() => existsSync(b('auth.md')), 10000, 'documents arrive')
+    writeFileSync(b('auth.md'), 'v2 from B')
+    await until(() => readFileSync(join(aKb, 'auth.md'), 'utf8') === 'v2 from B', 15000, 'edit reaches A')
+    A.projects!.kb(id).attach('big.png', Buffer.alloc(3_500_000, 7)); A.projects!.touched(id)
+    await until(() => existsSync(b('attachments/big.png')), 20000, 'attachment arrives')
+    expect(A.svc.conflicts()).toEqual([]); expect(B.svc.conflicts()).toEqual([])
+    A.svc.dispose(); B.svc.dispose(); A.projects!.close(); B.projects!.close()
+  }, 90000)
 })

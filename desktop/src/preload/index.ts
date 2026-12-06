@@ -67,6 +67,19 @@ const api = {
     state: () => call('mcp:state'), saveInternal: (p: unknown) => call('mcp:saveInternal', p), save: (p: unknown) => call('mcp:save', p),
     setEnabled: (p: unknown) => call('mcp:setEnabled', p), remove: (p: unknown) => call('mcp:remove', p)
   },
+  projects: {
+    list: () => call('projects:list'), create: (p: unknown) => call('projects:create', p), update: (p: unknown) => call('projects:update', p),
+    remove: (p: { id: string }) => call('projects:remove', p), link: (p: unknown) => call('projects:link', p), open: (p: { id: string }) => call('projects:open', p),
+    tabs: (p: { id: string }) => call('projects:tabs', p), setTabs: (p: unknown) => call('projects:setTabs', p),
+    newSession: (p: unknown) => call('projects:newSession', p)
+  },
+  kb: {
+    list: (p: { id: string }) => call('kb:list', p), read: (p: { id: string; doc: string }) => call('kb:read', p), write: (p: unknown) => call('kb:write', p),
+    create: (p: { id: string; path: string }) => call('kb:create', p), mkdir: (p: { id: string; path: string }) => call('kb:mkdir', p),
+    move: (p: { id: string; from: string; to: string }) => call('kb:move', p), remove: (p: { id: string; path: string }) => call('kb:remove', p),
+    attach: (p: unknown) => call('kb:attach', p), search: (p: { id: string; query: string }) => call('kb:search', p), links: (p: { id: string; doc: string }) => call('kb:links', p),
+    graph: (p: { id: string }) => call('kb:graph', p), reveal: (p: { id: string; path: string }) => call('kb:reveal', p)
+  },
   diagrams: {
     list: () => call('diagrams:list'), get: (p: unknown) => call('diagrams:get', p), create: (p: unknown) => call('diagrams:create', p),
     save: (p: unknown) => call('diagrams:save', p), rename: (p: unknown) => call('diagrams:rename', p), setFolder: (p: unknown) => call('diagrams:setFolder', p),
@@ -108,6 +121,7 @@ const api = {
     onAudioState: (cb: (p: AudioState) => void) => on('audio:state', cb),
     onSpoken: (cb: (p: { sessionId: string; eventId: string }) => void) => on('activity:spoken', cb),
     onDiagramsChanged: (cb: () => void) => on('diagrams:changed', cb),
+    onProjectsChanged: (cb: (p: { id: string | null }) => void) => on('projects:changed', cb),
     onSyncStatus: (cb: (p: unknown) => void) => on('sync:status', cb),
     onSyncApplied: (cb: (p: { id: string; force: boolean }) => void) => on('sync:applied', cb),
     onNotice: (cb: (p: { level: 'info' | 'warn' | 'error'; message: string }) => void) => on('notice', cb),

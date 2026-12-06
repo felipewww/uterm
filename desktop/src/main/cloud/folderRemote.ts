@@ -156,7 +156,7 @@ export class FolderRemote implements RemoteApi {
     return this.io(async () => { const it = await this.readItem(id); return it ? { version: it.version, metaRev: it.metaRev, deletedAt: it.deletedAt, by: it.by } : null })
   }
   /** A cheap picture of the whole list, to notice that something changed. */
-  async snapshot(): Promise<Map<string, { sig: string; type: 'folder' | 'diagram'; version: number; metaRev: number; deleted: boolean }>> {
+  async snapshot(): Promise<Map<string, { sig: string; type: RemoteItem['type']; version: number; metaRev: number; deleted: boolean }>> {
     return this.io(async () => new Map((await this.all()).map((i) => [i.id, { sig: `${i.version}:${i.metaRev}:${i.deletedAt ? 1 : 0}`, type: i.type, version: i.version, metaRev: i.metaRev, deleted: !!i.deletedAt }])))
   }
 

@@ -106,6 +106,7 @@ describe('building diagrams', () => {
   it('has a tool for every entry of the catalog', async () => {
     const srv = new InternalMcpServer({ ...deps, settings: () => ({ enabled: true, allowWrite: true, disabledTools: [] }) })
     const r = (await srv.dispatch({ id: 1, method: 'tools/list' }, null)) as { result: { tools: Array<{ name: string }> } }
-    expect(r.result.tools.map((t) => t.name).sort()).toEqual(INTERNAL_TOOLS.map((t) => t.name).sort())
+    // the project tools only show to a session of a project (tests/projects.test.ts)
+    expect(r.result.tools.map((t) => t.name).sort()).toEqual(INTERNAL_TOOLS.filter((t) => !t.description.startsWith('Project sessions only')).map((t) => t.name).sort())
   })
 })

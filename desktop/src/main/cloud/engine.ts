@@ -22,7 +22,16 @@ export interface Peer {
   wanted(): string[]
 }
 
+/** Another kind of synced thing riding on the same connection (projects and their documents). */
+export interface EngineExtra {
+  /** Something may have changed on the other side. */
+  poke(): void
+  /** The version held of this resource, or null when it is not one of these. */
+  since(id: string): number | null
+}
+
 export interface EngineDeps {
+  extra?: EngineExtra
   /** Fetch every synced diagram's content as it changes, not only when it is opened. */
   eager?: () => boolean
   peer?: Peer
@@ -78,6 +87,8 @@ export class CloudEngine {
   constructor(private d: EngineDeps) {}
   private get debounce(): number { return this.d.debounceMs ?? 1000 }
   private get online(): boolean { return this.conn === 'online' }
+  isOnline(): boolean { return this.online }
+  notify(text: string): void { this.say(text) }
 
   // ================= lifecycle =================
   /** Connects (the person is signed in). */
@@ -89,6 +100,8 @@ export class CloudEngine {
         this.conn = 'online'; this.rt!.subUser()
         const l = this.active ? this.d.store.link(this.active) : null
         if (this.active && l?.kind === 'diagram') this.rt!.subResource(this.active, l.version)
+        const held = this.active && !l ? this.d.extra?.since(this.active) : null
+        if (held != null) this.rt!.subResource(this.active!, held)
         this.changed(); void this.run(() => this.afterConnect()).catch(() => undefined)
       },
       down: () => { this.conn = 'offline'; this.changed() },
@@ -376,6 +389,7 @@ export class CloudEngine {
     }
     if (listChanged) this.d.ui.listChanged()
     if (adopted) void this.run(() => this.flushPending()).catch(() => undefined)
+    this.d.extra?.poke()
     this.changed()
   }
   /** Returns true when it linked a copy that already existed here (see below), so the caller sends what has to be compared. */
@@ -412,6 +426,8 @@ export class CloudEngine {
       if (prev && prev !== id) { await this.flushNow(prev); this.rt?.unsubResource() }
       this.active = id
       const l = id ? this.d.store.link(id) : null
+      const held = id && !l ? this.d.extra?.since(id) : null
+      if (held != null && this.online) { this.d.extra!.poke(); this.rt?.subResource(id!, held); return }
       if (!id || !l || l.kind !== 'diagram' || !this.online) return
       await this.refresh(id, false).catch(() => undefined)
       const cur = this.d.store.link(id)
@@ -436,7 +452,8 @@ export class CloudEngine {
   }
   private async onResourceEvent(e: ResourceEvent): Promise<void> {
     const l = this.d.store.link(e.id)
-    if (!l || l.kind !== 'diagram' || e.version <= l.version) return
+    if (!l) { const held = this.d.extra?.since(e.id); if (held != null && e.version > held) this.d.extra!.poke(); return }
+    if (l.kind !== 'diagram' || e.version <= l.version) return
     if (e.by && e.by === this.d.account().deviceId) return // our own save, already recorded from its answer
     if (e.content !== undefined) this.integrate(e.id, { version: e.version, metaRev: l.metaRev, content: e.content }, true)
     else await this.refresh(e.id, true)

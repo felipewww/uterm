@@ -6,16 +6,16 @@ There is no hosted release yet: you build the package yourself (it takes a few m
 
 ```bash
 cd desktop/release
-sudo apt install ./uterm-desktop_2.1.1_amd64.deb   # installs or replaces; close uTerm first
+sudo apt install ./uterm-desktop_2.3.0_amd64.deb   # installs or replaces; close uTerm first
 # or, without installing:
-chmod +x uTerm-2.1.1.AppImage && ./uTerm-2.1.1.AppImage
+chmod +x uTerm-2.3.0.AppImage && ./uTerm-2.3.0.AppImage
 ```
 
 For the default spoken voice: `sudo apt install espeak-ng`.
 
 ## macOS (Apple Silicon)
 
-Unzip `uTerm-2.1.1-arm64-mac.zip`, move `uTerm.app` to `/Applications`, then, because the build is unsigned:
+Unzip `uTerm-2.3.0-arm64-mac.zip`, move `uTerm.app` to `/Applications`, then, because the build is unsigned:
 
 ```bash
 xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app

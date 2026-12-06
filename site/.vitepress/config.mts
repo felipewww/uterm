@@ -32,9 +32,10 @@ export default defineConfig({
         { text: 'Agents: sessions and voice', link: '/guide/sessions' },
         { text: 'Diagrams', link: '/guide/diagrams' },
         { text: 'Databases', link: '/guide/databases' },
+        { text: 'Projects', link: '/guide/projects' },
         { text: 'MCP', link: '/guide/mcp' },
         { text: 'Cloud sync', link: '/guide/cloud' },
-        { text: 'Docker and Personal', link: '/guide/docker-personal' }
+        { text: 'Docker', link: '/guide/docker-personal' }
       ] },
       { text: 'More', items: [
         { text: 'Privacy and security', link: '/guide/privacy' },

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { AGENT_LABELS } from '@shared/types'
-import { store } from '../store'
+import { looseSessions } from '../store'
 
 const emit = defineEmits<{ create: [kind: 'agent' | 'terminal']; select: [id: string] }>()
 
 import { BANNER, COLS } from '../banner'
 
-const recent = computed(() => [...store.sessions].sort((a, b) => b.lastActivityAt - a.lastActivityAt).slice(0, 5))
+const recent = computed(() => [...looseSessions.value].sort((a, b) => b.lastActivityAt - a.lastActivityAt).slice(0, 5))
 const returning = computed(() => recent.value.length > 0)
 
 const ago = (t: number) => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { inject } from 'vue'
 import { store } from '../store'
+import { stateLabel, syncInfo } from '../sync'
 import AgentIcon from './AgentIcon.vue'
 import type { SidebarNode } from './sidebarTypes'
 
@@ -63,7 +64,7 @@ const c = inject('sbx') as any
           <input v-if="c.editingDiagram === n.d.id" v-model="c.diagramText" class="rename sb-edit-input sb-diagram-input" aria-label="Diagram name" @click.stop @dblclick.stop @keydown.enter="c.commitRenameDiagram" @keydown.esc.stop="c.editingDiagram = null" @blur="c.commitRenameDiagram" />
           <span v-else class="sb-title">{{ n.d.name }}</span>
         </div>
-        <div class="sb-sub"><span class="sb-agent">{{ n.d.kind === 'er' ? 'Data model' : 'Diagram' }}</span><span v-if="n.zooms" class="sb-path">{{ n.zooms }} {{ n.zooms === 1 ? 'sub-diagram' : 'sub-diagrams' }}</span></div>
+        <div class="sb-sub"><span v-if="syncInfo(n.d.id)" class="sync-dot" :class="syncInfo(n.d.id)!.state" :title="stateLabel(syncInfo(n.d.id)!.state)" aria-hidden="true"></span><span class="sb-agent">{{ n.d.kind === 'er' ? 'Data model' : 'Diagram' }}</span><span v-if="n.zooms" class="sb-path">{{ n.zooms }} {{ n.zooms === 1 ? 'sub-diagram' : 'sub-diagrams' }}</span></div>
       </div>
     </div>
 

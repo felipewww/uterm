@@ -273,3 +273,15 @@ Written from the providers' public documentation and covered by unit tests with 
 - **Tested live:** a real Claude Code (2.1.337) connected with `--mcp-config`, called `uterm_about` and returned the session title. A real Codex (0.171) connected, listed the tool and tried to call it; it was stopped by its own approval policy (the test ran with approvals off, which is the point: nothing is auto-approved).
 - **Not tested:** the Settings screen and the restart button in the real window; Kiro itself (the `~/.kiro/settings/mcp.json` entry, and whether Kiro passes the environment to the bridge; the bridge falls back to files if it does not); a user server of your own end to end; creating a diagram from a real agent and seeing it appear.
 
+## Cloud sync (desktop/src/main/cloud here; the server is in the private uterm-pro repo)
+
+Tested here: the API against a real MySQL 8.4 (12 unit and 39 end-to-end tests, run in uterm-pro: sign-in with PKCE, one-time codes, refresh rotation and reuse detection, device removal,
+ownership isolation, atomic versioned saves including 20 simultaneous saves where exactly one wins, tombstones, the WebSocket handshake, channels,
+catch-up, one resource channel per socket); the sync engine with two simulated computers and an in-memory cloud (21 tests: opt-in, offline, retry,
+conflict, resolution, rename, removal, stop syncing); and the whole path end to end with two simulated computers over real HTTP and WebSocket
+against the API and MySQL (`desktop/tests/live`, run on request). Not tested: Google itself (the dev sign-in stands in), a real Electron window
+with the new interface, a production deployment, HTTPS/WSS, and more than one API instance.
+
+**Shared folder** (`folderRemote.ts`, `folderRealtime.ts`): 12 tests of the folder itself (choosing a folder, versions, the 409, ten saves from two writers at the same moment where exactly one wins each time, a stale lock, removals and tombstones, a missing folder, unsafe ids) and 7 of the engine with two simulated computers sharing a folder (appearing and loading, live edit, conflict, offline and back, never replacing an unlinked local diagram, same content linking, sync now). The same 19 also ran on a real sshfs mount of a Mac from the Linux machine (all passed in under 8 s). Not tested: a process on the Mac writing at the same time, a real Electron window with the folder interface, SMB or NFS, clocks more than a minute apart.
+
+**Cloud and folder at once (bridge):** `tests/syncBridge.test.ts` (6 tests, three simulated computers, also run on an sshfs mount of the Mac). The cloud side in these tests is a second folder, not the real API. Not tried: the bridge against the real API, the updated account window in Electron, and the upgrade of a database that already used the folder-only version.

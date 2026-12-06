@@ -10,6 +10,7 @@ import DiagramSidebar from './components/DiagramSidebar.vue'
 import SidePanel from './components/SidePanel.vue'
 import NewSessionDialog from './components/NewSessionDialog.vue'
 import ResizeHandle from './components/ResizeHandle.vue'
+import AccountButton from './components/AccountButton.vue'
 import ServiceStatus from './components/ServiceStatus.vue'
 import SessionSidebar from './components/SessionSidebar.vue'
 import SessionTabs from './components/SessionTabs.vue'
@@ -28,6 +29,8 @@ import { playChime } from './chime'
 import { setOutputDevice } from './audioOutput'
 import { chimeFor } from './notify'
 import { isEditableTarget, isSendCombo, matchesShortcut, recordingKeyAction } from './shortcut'
+import { initSync, sync } from './sync'
+import ConflictDialog from './components/ConflictDialog.vue'
 import { inDatabases, inDiagrams, inSessions, sideTabNow, selected, usd, openPage, ingestEvent, layout, markSpoken, notify, refreshDiagrams, resetActivity, refreshStatus, refreshUsage, removeSession, resetSidebar, setNatural, resizeActivity, resizeSidebar, store, upsertSession } from './store'
 import { dbs, openQuery } from './databases'
 import { disposeTerminal, focusTerminal, writeTo } from './terminals'
@@ -130,6 +133,7 @@ onMounted(async () => {
   void refreshDiagrams()
   // Subscribe first: a failed initial load must never leave the UI deaf to events.
   const ev = window.echo.events
+  offs.push(initSync())
   offs.push(
     ev.onPtyData(({ id, data }) => writeTo(id, data)),
     ev.onPtyExit(({ id }) => {
@@ -267,6 +271,8 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
       <ResultsDock v-if="inDatabases" />
     </div>
     <nav class="edgebar right" aria-label="Side panels">
+      <AccountButton />
+      <span class="edge-sep" aria-hidden="true"></span>
       <button v-for="t in shownTools" :key="t.id" class="tool" :class="{ on: store.showActivity && sideTabNow === t.id }" :aria-pressed="store.showActivity && sideTabNow === t.id" :disabled="t.id === 'activity' ? isShell : t.id === 'commands' ? !isShell : false" :title="t.label" :aria-label="t.label" @click="toggleTool(t.id)">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path :d="t.icon" /></svg>
       </button>
@@ -304,4 +310,5 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
       <div v-for="n in store.notices" :key="n.id" class="toast" :class="n.level">{{ n.message }}</div>
     </div>
   </div>
+  <ConflictDialog v-if="sync.conflictsOpen && sync.conflicts.length" @close="sync.conflictsOpen = false" />
 </template>

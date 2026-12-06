@@ -84,6 +84,10 @@ Notes:
 - **Settings → Voice** has three tabs. *Output* picks the speech engine and voice, *Input* the transcription engine and microphone, *Behavior* the voice modes. *Settings → Colors* changes the light of the sessions box, the open session and the activity panel. The other panes are General, English coach, Usage and System.
 - **API keys** (OpenAI, Gemini) are typed in Settings → Voice and stored encrypted by the OS (Keychain, keyring). They never go to the database, the logs or the agents. Costs shown are estimates; your provider's dashboard has the real bill.
 
+## Optional: cloud sync
+
+Sign in (Google) to keep the diagrams you choose in step between your own computers. It is off until you sign in, and only the diagrams you pick are sent; terminals, agent history, database connections, passwords and code never are. The server is part of uTerm Pro, a separate private project; the app only needs its address (the account tile at the top of the right bar). If your computers cannot reach the cloud, they can sync through a **shared folder** (a network drive, or a Mac mounted with sshfs): no account, no internet. A computer can use both and pass changes between them. The protocol is in [docs/cloud-sync.md](docs/cloud-sync.md).
+
 ## Optional: Chatterbox server
 More natural voices and voice cloning, run by you in Docker (about 6 GB of RAM on CPU, or an NVIDIA GPU):
 ```bash

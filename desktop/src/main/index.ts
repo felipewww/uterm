@@ -12,7 +12,8 @@ import { CodexAdapter } from './agents/codex'
 import { KiroAdapter } from './agents/kiro'
 import { findRepoRoot, readEnvFiles, readLegacyKeys, socketPath } from './config'
 import type { EventRepo, SettingsRepo } from './db/miscStores'
-import { LocalDb, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteDbConnections, SqliteDbHistory, SqliteMcpStore, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
+import { CloudService } from './cloud/service'
+import { LocalDb, SqliteCloudStore, SqliteCoachHistory, SqliteCommandStore, SqliteDiagramStore, SqliteDiagramLibrary, SqliteDbConnections, SqliteDbHistory, SqliteMcpStore, SqliteTimeStore, SqliteEventStore, SqliteSessionRepo, SqliteSettings, SqliteUsageStore } from './db/sqliteStore'
 import type { LibraryEntry } from '@shared/diagrams'
 import { folderPath } from '@shared/minutes'
 import { TimeRecorder } from './activity/recorder'
@@ -55,6 +56,7 @@ let win: BrowserWindow | null = null
 let settings: AppSettings = { ...DEFAULT_SETTINGS }
 let mcp: McpManager | null = null // uTerm's MCP servers: set once the database and the key store are up
 let quitting = false
+let cloudShutdown: (() => void) | null = null // set once the cloud service exists
 const pendingAudio = new Map<string, () => void>()
 /** The player can report a message as finished (e.g. paused for a long time) before main has pushed its last chunk. */
 const endedEarly = new Set<string>()
@@ -158,6 +160,12 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     encrypt: (t) => safeStorage.encryptStringAsync(t), decrypt: (b) => safeStorage.decryptStringAsync(b)
   })
   await secrets.load()
+  // optional cloud account: nothing here touches the network until someone signs in
+  const cloud = localDb ? new CloudService({
+    store: new SqliteCloudStore(localDb), secrets, send, platform: process.platform, appVersion: app.getVersion(),
+    openExternal: (u) => shell.openExternal(u), defaultUrl: process.env.UTERM_CLOUD_URL, devEmail: process.env.UTERM_CLOUD_DEV_EMAIL
+  }) : null
+  if (localDb && cloud) { const db = localDb; db.onChange((c) => cloud.sync.onLocalChange(c)); cloudShutdown = () => cloud.dispose() }
   const migratedMark = join(app.getPath('userData'), 'keys-from-env.done')
   if (!existsSync(migratedMark)) { // once: keys that used to be in a .env file move into the encrypted store
     try {
@@ -378,12 +386,31 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   ipcMain.handle('databases:historyClear', (_e, p) => dbHistory?.clear(parse(schemas.id, p).id))
   ipcMain.handle('databases:cancel', (_e, p) => dbManager.cancel(parse(schemas.dbCancel, p).runId))
   ipcMain.handle('diagrams:list', () => diagramStore?.list() ?? [])
-  ipcMain.handle('diagrams:get', (_e, p) => diagrams().get(parse(schemas.id, p).id))
+  ipcMain.handle('diagrams:get', async (_e, p) => { const id = parse(schemas.id, p).id; await cloud?.sync.beforeOpen(id); return diagrams().get(id) })
   ipcMain.handle('diagrams:create', (_e, p) => { const a = parse(schemas.diagramCreate, p); return diagrams().create(a) })
   ipcMain.handle('diagrams:save', (_e, p) => { const a = parse(schemas.diagramSave, p); diagrams().save(a.id, a.doc) })
   ipcMain.handle('diagrams:rename', (_e, p) => { const a = parse(schemas.diagramRename, p); diagrams().rename(a.id, a.name) })
   ipcMain.handle('diagrams:setFolder', (_e, p) => { const a = parse(schemas.diagramFolder, p); diagrams().setFolder(a.id, a.folderId) })
   ipcMain.handle('diagrams:duplicate', (_e, p) => { const a = parse(schemas.diagramDuplicate, p); return diagrams().duplicate(a.id, a.name) })
+  const cl = () => { if (!cloud) throw new Error('The cloud needs the local database, which is not available.'); return cloud }
+  ipcMain.handle('sync:status', () => cloud?.status() ?? null)
+  ipcMain.handle('sync:setUrl', (_e, p) => cl().setUrl(parse(schemas.setUrl, p).apiUrl))
+  ipcMain.handle('sync:login', () => cl().login())
+  ipcMain.handle('sync:cancelLogin', () => cloud?.cancelLogin())
+  ipcMain.handle('sync:logout', () => cl().logout())
+  ipcMain.handle('sync:devices', () => cl().devices())
+  ipcMain.handle('sync:useFolder', (_e, p) => cl().useFolder(parse(schemas.folder, p).path))
+  ipcMain.handle('sync:stopFolder', () => cl().stopFolder())
+  ipcMain.handle('sync:now', () => cl().syncNow())
+  ipcMain.handle('sync:removeDevice', (_e, p) => cl().removeDevice(parse(schemas.deviceId, p).id))
+  ipcMain.handle('sync:enable', (_e, p) => cl().sync.enable(parse(schemas.sync, p).ids))
+  ipcMain.handle('sync:disable', (_e, p) => { const a = parse(schemas.unsync, p); return cl().sync.disable(a.ids, !!a.deleteRemote) })
+  ipcMain.handle('sync:disableAll', () => { const c = cl(); return c.sync.disable(Object.entries(c.status().links).filter(([, l]) => l.kind === 'diagram').map(([id]) => id), false) })
+  ipcMain.handle('sync:activate', (_e, p) => cloud?.sync.activate(parse(schemas.activate, p).id))
+  ipcMain.handle('sync:conflicts', () => cloud?.conflicts() ?? [])
+  ipcMain.handle('sync:resolve', (_e, p) => { const a = parse(schemas.resolve, p); return cl().sync.resolve(a.id, a.keep) })
+  ipcMain.handle('sync:reportLocalEdit', (_e, p) => { const a = parse(schemas.localEdit, p); return cl().sync.reportLocalEdit(a.id, a.doc) })
+  if (cloud) { cloud.init(); win?.webContents.once('did-finish-load', () => send('sync:status', cloud.status())) }
   ipcMain.handle('diagrams:library', () => diagramLib?.list() ?? [])
   ipcMain.handle('diagrams:librarySave', (_e, p) => { if (!diagramLib) throw new Error('The library needs the local database, which is not available.'); diagramLib.save(parse(schemas.diagramLibSave, p) as LibraryEntry) })
   ipcMain.handle('diagrams:libraryRemove', (_e, p) => diagramLib?.remove(parse(schemas.id, p).id))
@@ -604,5 +631,5 @@ app.whenReady().then(async () => {
   win?.on('restore', onFocusChange)
 }).catch((err) => { console.error('fatal:', err); app.exit(1) })
 
-app.on('will-quit', () => dockerLogs.closeAll())
+app.on('will-quit', () => { dockerLogs.closeAll(); cloudShutdown?.() })
 app.on('window-all-closed', () => { if (!quitting) app.quit() })

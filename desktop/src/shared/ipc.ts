@@ -21,7 +21,9 @@ const ErDocSchema = z.object({
   relations: z.array(z.object({ id: z.string().min(1).max(64), from: ErRef, to: ErRef, fromEnd: ErEnd, toEnd: ErEnd, onDelete: RefActionSchema.optional(), onUpdate: RefActionSchema.optional() })).max(2000)
 })
 
+import { cloudSchemas } from './cloud'
 export const schemas = {
+  ...cloudSchemas,
   create: z.object({
     agentType: z.enum(AGENT_TYPES as unknown as [string, ...string[]]),
     title: z.string().max(160),

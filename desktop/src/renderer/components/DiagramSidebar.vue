@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref 
 import type { DiagramMeta } from '@shared/diagrams'
 import { deleteDiagram, diagramFolders, inDiagrams, notify, openDiagram, refreshDiagrams, store } from '../store'
 import SidebarNodes from './SidebarNodes.vue'
+import { disableSync, enableSync, signedIn, sync, syncInfo, where } from '../sync'
 import type { SidebarNode } from './sidebarTypes'
 
 /**
@@ -218,6 +219,14 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
       <MenuItem @click="act(() => openDiagram(dmenu!.d.id))">Open</MenuItem>
       <MenuItem @click="act(() => startRenameDiagram(dmenu!.d))">Rename</MenuItem>
       <MenuItem hint="with its sub-diagrams" @click="act(() => duplicateDiagram(dmenu!.d))">Duplicate</MenuItem>
+      <template v-if="signedIn() && !dmenu.d.parentId">
+        <MenuItem v-if="!syncInfo(dmenu.d.id)" hint="with its sub-diagrams" @click="act(() => enableSync([dmenu!.d.id]))">Sync to {{ where() }}</MenuItem>
+        <template v-else>
+          <MenuItem hint="keeps the copy there" @click="act(() => disableSync([dmenu!.d.id], false))">Stop syncing</MenuItem>
+          <MenuItem danger @click="act(() => disableSync([dmenu!.d.id], true))">Remove from {{ where() }}</MenuItem>
+          <MenuItem v-if="syncInfo(dmenu.d.id)?.state === 'conflict'" @click="act(() => { sync.conflictsOpen = true })">Resolve the conflict…</MenuItem>
+        </template>
+      </template>
       <div class="menu-sep"></div>
       <div class="menu-label">Move to group</div>
       <MenuItem v-for="f in folderOptions()" :key="f.id" :style="{ paddingLeft: 10 + f.depth * 12 + 'px' }" @click="act(() => moveDiagram(dmenu!.d.id, f.id))">

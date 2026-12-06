@@ -16,12 +16,13 @@ import { emptyDoc, subtree, type DiagramDoc, type DiagramKind, type DiagramMeta,
 import { HISTORY_PER_CONNECTION, type DbConnection, type DbHistoryItem } from '@shared/databases'
 import { DEFAULT_MCP_INTERNAL, MCP_AGENTS, type McpAgent, type McpInternal, type McpServer } from '@shared/mcp'
 import type { TimeRepo } from '../activity/recorder'
+import type { LocalChange } from '@shared/cloud'
 
 /**
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 8
+const SCHEMA_VERSION = 10
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -59,6 +60,21 @@ CREATE TABLE IF NOT EXISTS diagrams (
   doc TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_diagrams_parent ON diagrams(parent_id);
+CREATE TABLE IF NOT EXISTS cloud_link (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, hash TEXT, meta_rev INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'synced', loaded INTEGER NOT NULL DEFAULT 1, meta_dirty INTEGER NOT NULL DEFAULT 0, error TEXT
+);
+CREATE TABLE IF NOT EXISTS cloud_conflict (
+  id TEXT PRIMARY KEY, remote_version INTEGER NOT NULL, remote_doc TEXT NOT NULL, local_doc TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cloud_state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS folder_link (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, hash TEXT, meta_rev INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'synced', loaded INTEGER NOT NULL DEFAULT 1, meta_dirty INTEGER NOT NULL DEFAULT 0, error TEXT
+);
+CREATE TABLE IF NOT EXISTS folder_conflict (
+  id TEXT PRIMARY KEY, remote_version INTEGER NOT NULL, remote_doc TEXT NOT NULL, local_doc TEXT NOT NULL, created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS db_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, conn_id TEXT NOT NULL, sql TEXT NOT NULL, ran_at INTEGER NOT NULL, ms INTEGER, rows INTEGER, error TEXT
 );
@@ -78,6 +94,10 @@ type Row = Record<string, unknown>
 
 export class LocalDb {
   readonly db: DatabaseSync
+  private readonly listeners = new Set<(c: LocalChange) => void>()
+  /** Told when a diagram or a diagram folder is created, saved, renamed, moved or removed (the cloud sync listens). */
+  onChange(fn: (c: LocalChange) => void): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn) }
+  emit(c: LocalChange): void { for (const fn of this.listeners) { try { fn(c) } catch (e) { console.error('[local db] a change listener failed:', (e as Error).message) } } }
   constructor(file: string) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
     this.db = new DatabaseSync(file)
@@ -172,16 +192,18 @@ export class SqliteSessionRepo implements SessionRepository {
   async createFolder(name: string, parentId: string | null = null, scope: FolderScope = 'sessions'): Promise<FolderRecord> {
     const f: FolderRecord = { id: randomUUID(), name, parentId, createdAt: Date.now(), scope }
     this.d.run('INSERT INTO session_folders (id, name, parent_id, created_at, scope) VALUES (?,?,?,?,?)', f.id, name, parentId, f.createdAt, scope)
+    if (scope === 'diagrams') this.d.emit({ kind: 'folder', op: 'create', id: f.id })
     return f
   }
-  async renameFolder(id: string, name: string) { this.d.run('UPDATE session_folders SET name = ? WHERE id = ?', name, id) }
-  async setFolderParent(id: string, parentId: string | null) { this.d.run('UPDATE session_folders SET parent_id = ? WHERE id = ?', parentId, id) }
+  async renameFolder(id: string, name: string) { this.d.run('UPDATE session_folders SET name = ? WHERE id = ?', name, id); this.d.emit({ kind: 'folder', op: 'meta', id }) }
+  async setFolderParent(id: string, parentId: string | null) { this.d.run('UPDATE session_folders SET parent_id = ? WHERE id = ?', parentId, id); this.d.emit({ kind: 'folder', op: 'meta', id }) }
   async deleteFolder(id: string) {
     const parent = (this.d.one('SELECT parent_id FROM session_folders WHERE id = ?', id)?.parent_id as string | null | undefined) ?? null
     this.d.run('UPDATE session_folders SET parent_id = ? WHERE parent_id = ?', parent, id)
     this.d.run('UPDATE sessions SET folder_id = ? WHERE folder_id = ?', parent, id)
     this.d.run('UPDATE diagrams SET folder_id = ? WHERE folder_id = ?', parent, id)
     this.d.run('DELETE FROM session_folders WHERE id = ?', id)
+    this.d.emit({ kind: 'folder', op: 'remove', id })
   }
   async setFolder(sessionId: string, folderId: string | null) { this.d.run('UPDATE sessions SET folder_id = ? WHERE id = ?', folderId, sessionId) }
 }
@@ -364,18 +386,19 @@ export class SqliteDiagramStore {
     const id = randomUUID(); const now = Date.now()
     this.d.run('INSERT INTO diagrams (id, folder_id, name, kind, parent_id, parent_node_id, doc, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
       id, parent ? parent.folderId : i.folderId, i.name, i.kind ?? 'flow', parent?.id ?? null, parent ? (i.parentNodeId ?? null) : null, JSON.stringify(emptyDoc(i.kind ?? 'flow')), now, now)
+    this.d.emit({ kind: 'diagram', op: 'create', id })
     return this.meta(id)!
   }
-  save(id: string, doc: DiagramDoc | ErDoc): void { this.d.run('UPDATE diagrams SET doc = ?, updated_at = ? WHERE id = ?', JSON.stringify(doc), Date.now(), id) }
-  rename(id: string, name: string): void { this.d.run('UPDATE diagrams SET name = ? WHERE id = ?', name, id) }
+  save(id: string, doc: DiagramDoc | ErDoc): void { this.d.run('UPDATE diagrams SET doc = ?, updated_at = ? WHERE id = ?', JSON.stringify(doc), Date.now(), id); this.d.emit({ kind: 'diagram', op: 'save', id }) }
+  rename(id: string, name: string): void { this.d.run('UPDATE diagrams SET name = ? WHERE id = ?', name, id); this.d.emit({ kind: 'diagram', op: 'meta', id }) }
   /** Moves a top-level diagram, and the zooms below it, to another project. */
   setFolder(id: string, folderId: string | null): void {
-    for (const d of subtree(id, this.list())) this.d.run('UPDATE diagrams SET folder_id = ? WHERE id = ?', folderId, d.id)
+    for (const d of subtree(id, this.list())) { this.d.run('UPDATE diagrams SET folder_id = ? WHERE id = ?', folderId, d.id); this.d.emit({ kind: 'diagram', op: 'meta', id: d.id }) }
   }
   /** The diagram and every zoom below it. */
   remove(id: string): number {
     const all = subtree(id, this.list())
-    for (const d of all) this.d.run('DELETE FROM diagrams WHERE id = ?', d.id)
+    for (const d of all) { this.d.run('DELETE FROM diagrams WHERE id = ?', d.id); this.d.emit({ kind: 'diagram', op: 'remove', id: d.id }) }
     return all.length
   }
   /** A copy of the diagram with its zooms. Step ids are kept, so each copied zoom still points at its own step. */
@@ -390,6 +413,7 @@ export class SqliteDiagramStore {
       this.d.run('INSERT INTO diagrams (id, folder_id, name, kind, parent_id, parent_node_id, doc, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
         copy, d.folderId, d.id === id ? name : d.name, d.kind, d.id === id ? src.parentId : (d.parentId ? ids.get(d.parentId) ?? null : null), d.parentNodeId, (row?.doc as string) ?? JSON.stringify(emptyDoc(d.kind)), now, now)
     }
+    for (const copy of ids.values()) this.d.emit({ kind: 'diagram', op: 'create', id: copy })
     return this.meta(ids.get(id)!)
   }
 }
@@ -430,5 +454,76 @@ export class SqliteMcpStore {
   }
   saveInternal(v: McpInternal): void {
     this.d.run('INSERT INTO mcp_internal (id, enabled, allow_write, disabled_tools) VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, allow_write = excluded.allow_write, disabled_tools = excluded.disabled_tools', v.enabled ? 1 : 0, v.allowWrite ? 1 : 0, JSON.stringify(v.disabledTools))
+  }
+}
+
+export type LinkState = 'synced' | 'conflict' | 'deleting' | 'error'
+export interface CloudLink { id: string; kind: 'folder' | 'diagram'; version: number; hash: string | null; metaRev: number; state: LinkState; loaded: boolean; metaDirty: boolean; error: string | null }
+export interface CloudConflictRow { id: string; remoteVersion: number; remoteDoc: string; localDoc: string; createdAt: number }
+const linkOf = (r: Row): CloudLink => ({ id: r.id as string, kind: r.kind === 'folder' ? 'folder' : 'diagram', version: Number(r.version), hash: (r.hash as string) ?? null, metaRev: Number(r.meta_rev), state: r.state as LinkState, loaded: !!r.loaded, metaDirty: !!r.meta_dirty, error: (r.error as string) ?? null })
+export interface FolderRow { id: string; name: string; parentId: string | null; createdAt: number }
+
+/**
+ * What the cloud sync keeps in the local database: which resources are linked to the cloud and at which version, the unresolved
+ * conflicts, and a few settings. Writes that apply what the cloud says (`applyRemote…`) go straight to the tables and never notify
+ * the change listeners, so a download is not mistaken for an edit and uploaded back.
+ * A computer can sync with the cloud and with a shared folder at once: each has its own links, conflicts and ignore list (`target`).
+ */
+export class SqliteCloudStore {
+  constructor(private d: LocalDb, private target: 'cloud' | 'folder' = 'cloud') {}
+  /** The same database seen by the other destination. */
+  as(target: 'cloud' | 'folder'): SqliteCloudStore { return new SqliteCloudStore(this.d, target) }
+  private key(k: string): string { return this.target === 'folder' && k === 'ignored' ? 'folder:ignored' : k }
+  // ---- links
+  links(): CloudLink[] { return this.d.all(`SELECT * FROM ${this.target}_link`).map(linkOf) }
+  link(id: string): CloudLink | null { const r = this.d.one(`SELECT * FROM ${this.target}_link WHERE id = ?`, id); return r ? linkOf(r) : null }
+  putLink(l: Partial<CloudLink> & Pick<CloudLink, 'id' | 'kind'>): void {
+    const cur = this.link(l.id)
+    const m = { version: 0, hash: null as string | null, metaRev: 0, state: 'synced' as LinkState, loaded: true, metaDirty: false, error: null as string | null, ...cur, ...l }
+    this.d.run(`INSERT INTO ${this.target}_link (id, kind, version, hash, meta_rev, state, loaded, meta_dirty, error) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, version=excluded.version, hash=excluded.hash, meta_rev=excluded.meta_rev, state=excluded.state, loaded=excluded.loaded, meta_dirty=excluded.meta_dirty, error=excluded.error`,
+      m.id, m.kind, m.version, m.hash, m.metaRev, m.state, m.loaded ? 1 : 0, m.metaDirty ? 1 : 0, m.error)
+  }
+  removeLink(id: string): void { this.d.run(`DELETE FROM ${this.target}_link WHERE id = ?`, id); this.d.run(`DELETE FROM ${this.target}_conflict WHERE id = ?`, id) }
+  clearLinks(): void { this.d.run(`DELETE FROM ${this.target}_link`); this.d.run(`DELETE FROM ${this.target}_conflict`) }
+  // ---- conflicts
+  conflicts(): CloudConflictRow[] { return this.d.all(`SELECT * FROM ${this.target}_conflict ORDER BY created_at`).map((r) => ({ id: r.id as string, remoteVersion: Number(r.remote_version), remoteDoc: r.remote_doc as string, localDoc: r.local_doc as string, createdAt: Number(r.created_at) })) }
+  conflict(id: string): CloudConflictRow | null { return this.conflicts().find((c) => c.id === id) ?? null }
+  putConflict(c: CloudConflictRow): void {
+    this.d.run(`INSERT INTO ${this.target}_conflict (id, remote_version, remote_doc, local_doc, created_at) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET remote_version=excluded.remote_version, remote_doc=excluded.remote_doc, local_doc=excluded.local_doc, created_at=excluded.created_at`, c.id, c.remoteVersion, c.remoteDoc, c.localDoc, c.createdAt)
+  }
+  removeConflict(id: string): void { this.d.run(`DELETE FROM ${this.target}_conflict WHERE id = ?`, id) }
+  // ---- settings of the sync itself
+  getState(k: string): string | null { return (this.d.one('SELECT v FROM cloud_state WHERE k = ?', this.key(k))?.v as string | undefined) ?? null }
+  setState(k: string, v: string | null): void { if (v === null) this.d.run('DELETE FROM cloud_state WHERE k = ?', this.key(k)); else this.d.run('INSERT INTO cloud_state (k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', this.key(k), v) }
+  // ---- reading what is local
+  diagram(id: string): { meta: DiagramMeta; json: string } | null { const r = this.d.one('SELECT * FROM diagrams WHERE id = ?', id); return r ? { meta: metaOf(r), json: r.doc as string } : null }
+  diagrams(): DiagramMeta[] { return this.d.all(`SELECT ${META} FROM diagrams ORDER BY created_at, name`).map(metaOf) }
+  folder(id: string): FolderRow | null {
+    const r = this.d.one("SELECT * FROM session_folders WHERE id = ? AND scope = 'diagrams'", id)
+    return r ? { id: r.id as string, name: r.name as string, parentId: (r.parent_id as string) ?? null, createdAt: Number(r.created_at) } : null
+  }
+  // ---- applying what the cloud says (no change notifications)
+  applyRemoteDiagram(id: string, a: { meta: { name: string; kind: DiagramKind; folderId: string | null; parentId: string | null; parentNodeId: string | null }; json: string; createdAt: number }): void {
+    const now = Date.now()
+    this.d.run('INSERT INTO diagrams (id, folder_id, name, kind, parent_id, parent_node_id, doc, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET doc = excluded.doc, updated_at = excluded.updated_at',
+      id, a.meta.folderId, a.meta.name, a.meta.kind, a.meta.parentId, a.meta.parentNodeId, a.json, a.createdAt, now)
+  }
+  applyRemoteDoc(id: string, json: string): void { this.d.run('UPDATE diagrams SET doc = ?, updated_at = ? WHERE id = ?', json, Date.now(), id) }
+  applyRemoteDiagramMeta(id: string, m: { name: string; folderId: string | null; parentId: string | null }): void { this.d.run('UPDATE diagrams SET name = ?, folder_id = ?, parent_id = ? WHERE id = ?', m.name, m.folderId, m.parentId, id) }
+  deleteDiagramRow(id: string): void { this.d.run('DELETE FROM diagrams WHERE id = ?', id) }
+  /** A local-only copy (a new id, no link), used to keep your version when you choose the cloud's. */
+  insertLocalCopy(newId: string, src: { meta: DiagramMeta; json: string }, name: string): void {
+    const now = Date.now()
+    this.d.run('INSERT INTO diagrams (id, folder_id, name, kind, parent_id, parent_node_id, doc, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)', newId, src.meta.folderId, name, src.meta.kind, null, null, src.json, now, now)
+  }
+  applyRemoteFolder(id: string, f: { name: string; parentId: string | null; createdAt: number }): void {
+    this.d.run("INSERT INTO session_folders (id, name, parent_id, created_at, scope) VALUES (?,?,?,?, 'diagrams') ON CONFLICT(id) DO UPDATE SET name = excluded.name, parent_id = excluded.parent_id", id, f.name, f.parentId, f.createdAt)
+  }
+  /** The same as deleting a folder on this computer: what was inside goes up one level. */
+  deleteFolderRow(id: string): void {
+    const parent = (this.d.one('SELECT parent_id FROM session_folders WHERE id = ?', id)?.parent_id as string | null | undefined) ?? null
+    this.d.run('UPDATE session_folders SET parent_id = ? WHERE parent_id = ?', parent, id)
+    this.d.run('UPDATE diagrams SET folder_id = ? WHERE folder_id = ?', parent, id)
+    this.d.run('DELETE FROM session_folders WHERE id = ?', id)
   }
 }

@@ -33,6 +33,7 @@ export default defineConfig({
         { text: 'Diagrams', link: '/guide/diagrams' },
         { text: 'Databases', link: '/guide/databases' },
         { text: 'MCP', link: '/guide/mcp' },
+        { text: 'Cloud sync', link: '/guide/cloud' },
         { text: 'Docker and Personal', link: '/guide/docker-personal' }
       ] },
       { text: 'More', items: [

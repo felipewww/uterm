@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type Ref } from 'vue'
+import SyncBadge from './SyncBadge.vue'
 import { ConnectionMode, MarkerType, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
@@ -109,6 +110,21 @@ onMounted(async () => {
   } catch (e) { failed.value = (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }
 })
 onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(noticeTimer); clearTimeout(sureTimer); if (ready.value) void persist(JSON.stringify(toDoc())) })
+// ---- the cloud brought a newer version of this diagram (another computer saved it)
+async function reloadFromStore(force: boolean): Promise<void> {
+  if (!ready.value) return
+  // edits of my own that the cloud has not seen: never replaced silently, they become a conflict the person resolves
+  if (!force && JSON.stringify(toDoc()) !== saved) { void window.echo.sync.reportLocalEdit({ id: props.id, doc: toDoc() as unknown as Record<string, unknown> }).catch(() => undefined); return }
+  clearTimeout(timer)
+  const r = await window.echo.diagrams.get({ id: props.id }) as { doc: ErDoc } | null
+  if (!r) return
+  apply({ tables: r.doc.tables ?? [], relations: r.doc.relations ?? [] })
+  saved = JSON.stringify(toDoc()); history = [saved]; at = 0
+  await nextTick(); updateNodeInternals(nodes.value.map((n) => n.id))
+}
+const offApplied = window.echo.events.onSyncApplied((p) => { if (p.id === props.id) void reloadFromStore(p.force) })
+onBeforeUnmount(offApplied)
+
 
 // ---- tables
 function addTable(): void {
@@ -435,7 +451,7 @@ const stats = computed(() => `${nodes.value.length} ${nodes.value.length === 1 ?
             <button class="dc-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" :disabled="at >= history.length - 1" @click="step(1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m10 4 3 3-3 3M13 7H7a4 4 0 0 0 0 8h2" /></svg></button>
           </div>
         </div>
-        <p class="er-info"><span>{{ stats }}</span><span class="dc-status er-saved" :class="status" role="status" :title="status === 'error' ? failure : undefined">{{ status === 'saving' ? 'Saving…' : status === 'error' ? 'Could not save' : 'Saved' }}</span></p>
+        <p class="er-info"><span>{{ stats }}</span><span class="dc-status er-saved" :class="status" role="status" :title="status === 'error' ? failure : undefined">{{ status === 'saving' ? 'Saving…' : status === 'error' ? 'Could not save' : 'Saved' }}</span><SyncBadge :id="id" /></p>
         <div class="er-scroll">
         <template v-if="selTable && tableData">
           <section class="ep-card">

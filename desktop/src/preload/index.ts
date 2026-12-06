@@ -72,6 +72,14 @@ const api = {
     save: (p: unknown) => call('diagrams:save', p), rename: (p: unknown) => call('diagrams:rename', p), setFolder: (p: unknown) => call('diagrams:setFolder', p),
     duplicate: (p: unknown) => call('diagrams:duplicate', p), library: () => call('diagrams:library'), librarySave: (p: unknown) => call('diagrams:librarySave', p), libraryRemove: (p: unknown) => call('diagrams:libraryRemove', p), remove: (p: unknown) => call('diagrams:remove', p)
   },
+  sync: {
+    status: () => call('sync:status'), setUrl: (p: unknown) => call('sync:setUrl', p), login: () => call('sync:login'), cancelLogin: () => call('sync:cancelLogin'),
+    logout: () => call('sync:logout'), devices: () => call('sync:devices'), removeDevice: (p: unknown) => call('sync:removeDevice', p),
+    useFolder: (p: unknown) => call('sync:useFolder', p), stopFolder: () => call('sync:stopFolder'), syncNow: () => call('sync:now'),
+    enable: (p: unknown) => call('sync:enable', p), disable: (p: unknown) => call('sync:disable', p), disableAll: () => call('sync:disableAll'),
+    activate: (p: unknown) => call('sync:activate', p), conflicts: () => call('sync:conflicts'), resolve: (p: unknown) => call('sync:resolve', p),
+    reportLocalEdit: (p: unknown) => call('sync:reportLocalEdit', p)
+  },
   databases: {
     list: () => call('databases:list'), create: (p: unknown) => call('databases:create', p), update: (p: unknown) => call('databases:update', p), remove: (p: unknown) => call('databases:remove', p),
     test: (p: unknown) => call('databases:test', p), schemas: (p: unknown) => call('databases:schemas', p), columns: (p: unknown) => call('databases:columns', p), allColumns: (p: unknown) => call('databases:allColumns', p),
@@ -100,6 +108,8 @@ const api = {
     onAudioState: (cb: (p: AudioState) => void) => on('audio:state', cb),
     onSpoken: (cb: (p: { sessionId: string; eventId: string }) => void) => on('activity:spoken', cb),
     onDiagramsChanged: (cb: () => void) => on('diagrams:changed', cb),
+    onSyncStatus: (cb: (p: unknown) => void) => on('sync:status', cb),
+    onSyncApplied: (cb: (p: { id: string; force: boolean }) => void) => on('sync:applied', cb),
     onNotice: (cb: (p: { level: 'info' | 'warn' | 'error'; message: string }) => void) => on('notice', cb),
     onSettings: (cb: (p: unknown) => void) => on('settings:changed', cb),
     onConfirmQuit: (cb: () => void) => on('app:confirm-quit', cb)

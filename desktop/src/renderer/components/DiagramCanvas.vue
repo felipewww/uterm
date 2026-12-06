@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type Ref } from 'vue'
+import SyncBadge from './SyncBadge.vue'
 import { ConnectionMode, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
@@ -102,6 +103,21 @@ onMounted(async () => {
   } catch (e) { failed.value = (e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }
 })
 onBeforeUnmount(() => { clearTimeout(timer); if (ready.value) void persist(JSON.stringify(toDoc())) })
+// ---- the cloud brought a newer version of this diagram (another computer saved it)
+async function reloadFromStore(force: boolean): Promise<void> {
+  if (!ready.value) return
+  // edits of my own that the cloud has not seen: never replaced silently, they become a conflict the person resolves
+  if (!force && JSON.stringify(toDoc()) !== saved) { void window.echo.sync.reportLocalEdit({ id: props.id, doc: toDoc() as unknown as Record<string, unknown> }).catch(() => undefined); return }
+  clearTimeout(timer)
+  const r = await window.echo.diagrams.get({ id: props.id }) as { doc: DiagramDoc } | null
+  if (!r) return
+  apply(r.doc)
+  saved = JSON.stringify(toDoc()); history = [saved]; at = 0
+  
+}
+const offApplied = window.echo.events.onSyncApplied((p) => { if (p.id === props.id) void reloadFromStore(p.force) })
+onBeforeUnmount(offApplied)
+
 
 // keep the zoom marks right when diagrams are created or removed elsewhere
 watch(zoomed, (z) => { for (const n of nodes.value) n.data = { ...n.data, hasChild: z.has(n.id) } })
@@ -308,6 +324,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <button class="dc-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" :disabled="at >= history.length - 1" @click="step(1)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m10 4 3 3-3 3M13 7H7a4 4 0 0 0 0 8h2" /></svg></button>
       </div>
         <span class="dc-status dc-pill" :class="status" role="status" :title="status === 'error' ? failure : undefined">{{ status === 'saving' ? 'Saving…' : status === 'error' ? 'Could not save' : 'Saved' }}</span>
+        <SyncBadge :id="id" />
       </div>
     <div v-if="showMotion && selNode" class="dc-style" role="group" aria-label="Motion">
       <label class="ds-row"><span>Effect</span>

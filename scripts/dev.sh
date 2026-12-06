@@ -46,5 +46,7 @@ StartupWMClass=uterm-dev"
     c_info "Installed the uTerm launcher icon for the dock (if it still shows the old one, log out and in once)"
   fi
 fi
+# The cloud API (uterm-pro, api/, PORT=4170 in its .env) is the default address in development; the account window can change it.
+export UTERM_CLOUD_URL="${UTERM_CLOUD_URL:-http://127.0.0.1:4170}"
 # electron-vite forwards arguments after -- to Electron
 exec npx electron-vite dev -- $flag --class=uterm-dev

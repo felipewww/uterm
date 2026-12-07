@@ -78,19 +78,19 @@ const api = {
     devices: () => call('meetings:devices'), storage: () => call('meetings:storage'), chooseDir: () => call('meetings:chooseDir'),
     screens: () => call('meetings:screens'), chooseScreen: (id: string) => call('meetings:chooseScreen', id),
     get: (id: string) => call('meetings:get', { id }), peaks: (id: string) => call('meetings:peaks', { id }), search: (query: string) => call('meetings:search', { query }),
-    start: (p: unknown) => call('meetings:start', p), pause: () => call('meetings:pause'), resume: () => call('meetings:resume'), stop: () => call('meetings:stop'),
+    start: (p: unknown) => call('meetings:start', p), pause: () => call('meetings:pause'), resume: () => call('meetings:resume'), stop: () => call('meetings:stop'), toggleMic: () => call('meetings:toggleMic'), setSync: (p: unknown) => call('meetings:setSync', p), importTranscript: (p: unknown) => call('meetings:importTranscript', p), alignAt: (p: unknown) => call('meetings:alignAt', p), nameSpeaker: (p: unknown) => call('meetings:nameSpeaker', p),
     test: (p: unknown) => call('meetings:test', p), testStop: () => call('meetings:testStop'), pcm: (p: unknown) => ipcRenderer.send('meetings:pcm', p),
     update: (p: unknown) => call('meetings:update', p), remove: (id: string) => call('meetings:remove', { id }),
     saveFolder: (p: unknown) => call('meetings:saveFolder', p), removeFolder: (id: string) => call('meetings:removeFolder', { id }),
     addEvent: (p: unknown) => call('meetings:addEvent', p), addShot: (p: unknown) => call('meetings:addShot', p), editEvent: (p: unknown) => call('meetings:editEvent', p), removeEvent: (id: string) => call('meetings:removeEvent', { id }),
     editSegment: (p: unknown) => call('meetings:editSegment', p), transcribe: (p: unknown) => call('meetings:transcribe', p), cancelTranscribe: (id: string) => call('meetings:cancelTranscribe', { id }),
     exportAs: (p: unknown) => call('meetings:export', p), reveal: (id: string) => call('meetings:reveal', { id }),
-    readAnalysis: (p: unknown) => call('meetings:readAnalysis', p), saveAnalysis: (p: unknown) => call('meetings:saveAnalysis', p), removeAnalysis: (p: unknown) => call('meetings:removeAnalysis', p), toKnowledge: (p: unknown) => call('meetings:toKnowledge', p),
-    suggestion: (p: unknown) => call('meetings:suggestion', p), linkTask: (p: unknown) => call('meetings:linkTask', p), ofTask: (id: string) => call('meetings:ofTask', { id }), linkSession: (p: unknown) => call('meetings:linkSession', p),
-    clipStart: (p: unknown) => call('meetings:clipStart', p), clipChunk: (p: unknown) => call('meetings:clipChunk', p), clipFrame: (p: unknown) => call('meetings:clipFrame', p), clipEnd: (id: string) => call('meetings:clipEnd', { id }),
+    linkTask: (p: unknown) => call('meetings:linkTask', p), ofTask: (id: string) => call('meetings:ofTask', { id }),
+    clipStart: (p: unknown) => call('meetings:clipStart', p), clipChunk: (p: unknown) => call('meetings:clipChunk', p), clipEnd: (id: string) => call('meetings:clipEnd', { id }),
     onChanged: (cb: (p: { id: string | null }) => void) => on('meetings:changed', cb), onStatus: (cb: (p: unknown) => void) => on('meetings:status', cb),
     onLevels: (cb: (p: unknown) => void) => on('meetings:levels', cb), onProgress: (cb: (p: unknown) => void) => on('meetings:progress', cb),
-    onShortcut: (cb: (p: { action: string }) => void) => on('meetings:shortcut', cb)
+    onShortcut: (cb: (p: { action: string }) => void) => on('meetings:shortcut', cb),
+    onNotice: (cb: (p: { text: string }) => void) => on('meetings:notice', cb)
   },
   tasks: {
     list: () => call('tasks:list'), get: (p: { id: string }) => call('tasks:get', p), create: (p: unknown) => call('tasks:create', p), update: (p: unknown) => call('tasks:update', p),
@@ -112,7 +112,7 @@ const api = {
   sync: {
     status: () => call('sync:status'), setUrl: (p: unknown) => call('sync:setUrl', p), login: () => call('sync:login'), cancelLogin: () => call('sync:cancelLogin'),
     logout: () => call('sync:logout'), devices: () => call('sync:devices'), removeDevice: (p: unknown) => call('sync:removeDevice', p),
-    useFolder: (p: unknown) => call('sync:useFolder', p), stopFolder: () => call('sync:stopFolder'), syncNow: () => call('sync:now'),
+    useFolder: (p: unknown) => call('sync:useFolder', p), stopFolder: () => call('sync:stopFolder'), syncNow: () => call('sync:now'), setFolderEvery: (p: { seconds: number }) => call('sync:setFolderEvery', p),
     enable: (p: unknown) => call('sync:enable', p), disable: (p: unknown) => call('sync:disable', p), disableAll: () => call('sync:disableAll'),
     activate: (p: unknown) => call('sync:activate', p), conflicts: () => call('sync:conflicts'), resolve: (p: unknown) => call('sync:resolve', p),
     reportLocalEdit: (p: unknown) => call('sync:reportLocalEdit', p)

@@ -410,8 +410,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
       dbSchemas: (id) => dbManager.schemas(id, savedTarget(id)),
       diagramsChanged: () => send('diagrams:changed'),
       projects: () => projects,
-      tasks: () => tasks,
-      meetings: () => meetings?.service ?? null
+      tasks: () => tasks
     }
   })
   try { await mcp.init() } catch (e) { notice('warn', `uTerm's MCP server could not start: ${(e as Error).message}`) }
@@ -437,7 +436,8 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   })
   registerTaskIpc({ ipcMain, tasks })
   const models = join(process.resourcesPath, 'models')
-  meetings = setupMeetings({ ipcMain, db: localDb ?? null, projects: () => projects, tasks: () => tasks, send, bundledModels: app.isPackaged && existsSync(models) ? models : null })
+  meetings = setupMeetings({ ipcMain, db: localDb ?? null, projects: () => projects, tasks: () => tasks, send, bundledModels: app.isPackaged && existsSync(models) ? models : null,
+    folder: () => { const a = cloud?.account(); return a?.folder ? { path: a.folder, every: a.folderEvery ?? 0 } : null } })
   serveKnowledgeImages(protocol, () => projects)
   const cl = () => { if (!cloud) throw new Error('The cloud needs the local database, which is not available.'); return cloud }
   ipcMain.handle('sync:status', () => cloud?.status() ?? null)
@@ -448,14 +448,15 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   ipcMain.handle('sync:devices', () => cl().devices())
   ipcMain.handle('sync:useFolder', (_e, p) => cl().useFolder(parse(schemas.folder, p).path))
   ipcMain.handle('sync:stopFolder', () => cl().stopFolder())
-  ipcMain.handle('sync:now', () => cl().syncNow())
+  ipcMain.handle('sync:now', async () => { await Promise.all([cl().syncNow(), meetings?.sync.pass()]) })
+  ipcMain.handle('sync:setFolderEvery', (_e, p) => cl().setFolderEvery(parse(schemas.folderEvery, p).seconds))
   ipcMain.handle('sync:removeDevice', (_e, p) => cl().removeDevice(parse(schemas.deviceId, p).id))
-  ipcMain.handle('sync:enable', (_e, p) => cl().sync.enable(parse(schemas.sync, p).ids))
-  ipcMain.handle('sync:disable', (_e, p) => { const a = parse(schemas.unsync, p); return cl().sync.disable(a.ids, !!a.deleteRemote) })
+  ipcMain.handle('sync:enable', (_e, p) => { const a = parse(schemas.sync, p); const c = cl(); return c.withFolder(() => c.sync.enable(a.ids)) })
+  ipcMain.handle('sync:disable', (_e, p) => { const a = parse(schemas.unsync, p); const c = cl(); return c.withFolder(() => c.sync.disable(a.ids, !!a.deleteRemote)) })
   ipcMain.handle('sync:disableAll', () => { const c = cl(); return c.sync.disable(Object.entries(c.status().links).filter(([, l]) => l.kind === 'diagram').map(([id]) => id), false) })
   ipcMain.handle('sync:activate', (_e, p) => cloud?.sync.activate(parse(schemas.activate, p).id))
   ipcMain.handle('sync:conflicts', () => cloud?.conflicts() ?? [])
-  ipcMain.handle('sync:resolve', (_e, p) => { const a = parse(schemas.resolve, p); return cl().sync.resolve(a.id, a.keep) })
+  ipcMain.handle('sync:resolve', (_e, p) => { const a = parse(schemas.resolve, p); const c = cl(); return c.withFolder(() => c.sync.resolve(a.id, a.keep)) })
   ipcMain.handle('sync:reportLocalEdit', (_e, p) => { const a = parse(schemas.localEdit, p); return cl().sync.reportLocalEdit(a.id, a.doc) })
   if (cloud) { cloud.init(); win?.webContents.once('did-finish-load', () => send('sync:status', cloud.status())) }
   ipcMain.handle('diagrams:library', () => diagramLib?.list() ?? [])

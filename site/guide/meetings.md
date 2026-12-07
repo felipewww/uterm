@@ -1,7 +1,7 @@
 # Meetings
 
-Record a meeting from any app, mark the moments that matter, and go through it afterwards, alone or with an agent.
-**Meetings stay on this computer**: they are never synced, and no agent reads one unless you allow it.
+Record a meeting from any app, mark the moments that matter, and go through it afterwards.
+**Meetings stay on this computer**: they never go to the cloud, only the ones you mark go to a shared folder.
 
 ::: warning Ask first
 Recording other people may need their consent, and your company may forbid it. uTerm shows no one else that it is recording.
@@ -15,6 +15,8 @@ show what each source hears before you start: speak, and play something in the m
 While recording, a bar stays on screen in every module, with the time, the levels, pause and stop. It warns when a source stops
 delivering, when there is only silence, and when the disk is filling up. If uTerm closes unexpectedly, what had reached the disk is kept.
 
+- **Mute mic** keeps your side out of the recording (it records silence) without touching the meeting app, which still hears you. You can also start the
+  recording already muted.
 - **Use headphones.** With speakers the microphone also hears the others.
 - **Linux** needs PipeWire (`pw-record`).
 
@@ -39,16 +41,20 @@ clip of that moment. Everything has a time: click a mark or a line of the transc
 ## Transcribe
 
 **Transcribe** runs Whisper on this computer, after the recording; lines say **You** (microphone) or **Others** (system audio). Pick the
-language, and the model: **Base** comes with the app and is fast but weak for meetings; **Small** and **Large v3 turbo** are much better
-and are downloaded once. Double-click a line to correct it. Export as Markdown, text or SRT. Speakers within "Others" are not told apart.
+language, and the model: **Fast** (Whisper base) comes with the app; **Balanced** (small) and **Accurate** (large v3 turbo) make fewer
+mistakes, take longer and are downloaded once. All of them work better in English. Double-click a line to correct it. Export as Markdown, text or SRT. The voices within "Others" are then told apart as **Speaker 1**, **Speaker 2**…; type a name once and it applies to the whole meeting
+(the same name on two of them joins them in reading). It runs on this computer (two models, about 32 MB, downloaded once), keeps no voice
+print, and can be wrong when people talk over each other, say very little or sound alike.
 
-## Discuss with an agent
+## Import a Teams transcript
 
-**Discuss** starts Claude Code, Codex or Kiro about the meeting; **Review with agent** also prepares a request for a summary, decisions,
-open questions and action items, which you send. Both ask first, because what the agent reads goes to its provider.
+**Import** on the transcript takes the `.vtt` or `.docx` downloaded from Teams, with people's names, and replaces the transcript. uTerm then
+listens to the recording to find where it falls. If it cannot, play to a sentence and press **⇤** on its line: all lines move with it
+(Shift-click moves only from that line on, for a pause in the middle). It can also be imported without a recording, from the meeting list.
 
-The agent reads through uTerm's [MCP server](./mcp), only what it needs. What it writes stays under **Analyses** for you to edit, and the
-tasks it proposes become [tasks](./tasks) only when you accept them. A project's agents reach that project's allowed meetings only.
-Whether an agent can look at screenshots depends on the agent.
+## Sync to a shared folder
 
-Saving an analysis to a project's knowledge base is your choice; uTerm warns when that project is [synced](./cloud).
+With a [shared folder](./cloud) set up, **Sync** on a meeting copies all of it there: audio (about 30 MB per hour), transcript, notes,
+marks, screenshots and clips. The other computer gets it on its next **Sync now**. What is about one computer stays there: the
+project, folder and linked tasks. If both computers changed the same meeting, the folder's version wins and yours is
+kept as a file beside the meeting. Stopping the sync, or deleting the meeting, removes the folder's copy; the other computer keeps its own.

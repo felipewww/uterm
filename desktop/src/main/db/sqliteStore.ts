@@ -22,7 +22,7 @@ import type { LocalChange } from '@shared/cloud'
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 19
+const SCHEMA_VERSION = 21
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -98,16 +98,14 @@ CREATE TABLE IF NOT EXISTS task_state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 -- meetings stay on this computer: audio and images are files, here is only what describes them
 CREATE TABLE IF NOT EXISTS meetings (
   id TEXT PRIMARY KEY, title TEXT NOT NULL, folder_id TEXT, project_id TEXT, state TEXT NOT NULL, mode TEXT NOT NULL, created_at INTEGER NOT NULL,
-  duration_ms INTEGER NOT NULL, language TEXT NOT NULL, agents_allowed INTEGER NOT NULL, transcript TEXT NOT NULL, transcript_error TEXT NOT NULL, dir TEXT NOT NULL
+  duration_ms INTEGER NOT NULL, language TEXT NOT NULL, transcript TEXT NOT NULL, transcript_error TEXT NOT NULL, dir TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS meeting_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meeting_events (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, type TEXT NOT NULL, at_ms INTEGER NOT NULL, end_ms INTEGER, title TEXT NOT NULL, text TEXT NOT NULL, file TEXT, norm TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_meeting_events ON meeting_events(meeting_id, at_ms);
-CREATE TABLE IF NOT EXISTS meeting_segments (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, track TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, text TEXT NOT NULL, edited INTEGER NOT NULL, norm TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS meeting_segments (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, track TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, text TEXT NOT NULL, edited INTEGER NOT NULL, norm TEXT NOT NULL, speaker INTEGER);
 CREATE INDEX IF NOT EXISTS ix_meeting_segments ON meeting_segments(meeting_id, start_ms);
-CREATE TABLE IF NOT EXISTS meeting_suggestions (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, at_ms INTEGER, state TEXT NOT NULL, task_id TEXT);
 CREATE TABLE IF NOT EXISTS meeting_tasks (meeting_id TEXT NOT NULL, task_id TEXT NOT NULL, PRIMARY KEY (meeting_id, task_id));
-CREATE TABLE IF NOT EXISTS meeting_sessions (session_id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meeting_state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS db_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, conn_id TEXT NOT NULL, sql TEXT NOT NULL, ran_at INTEGER NOT NULL, ms INTEGER, rows INTEGER, error TEXT
@@ -157,6 +155,10 @@ export class LocalDb {
       // Development leftovers of Tasks, dropped before its first release.
       this.db.exec('DROP TABLE IF EXISTS task_sessions')
       if (this.all('PRAGMA table_info(tasks)').some((r) => r.name === 'type')) this.db.exec('ALTER TABLE tasks DROP COLUMN type')
+      if (!this.all('PRAGMA table_info(meeting_segments)').some((r) => r.name === 'speaker')) this.db.exec('ALTER TABLE meeting_segments ADD COLUMN speaker INTEGER')
+      // meetings no longer talk to agents
+      if (this.all('PRAGMA table_info(meetings)').some((r) => r.name === 'agents_allowed')) this.db.exec('ALTER TABLE meetings DROP COLUMN agents_allowed')
+      this.db.exec('DROP TABLE IF EXISTS meeting_suggestions; DROP TABLE IF EXISTS meeting_sessions')
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }

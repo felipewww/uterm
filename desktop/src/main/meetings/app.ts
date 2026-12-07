@@ -1,6 +1,6 @@
 /** Everything of Meetings that touches Electron: IPC, files to the player, screen capture, shortcuts and the transcription process. */
-import { createReadStream, existsSync, statSync, writeFileSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { createReadStream, existsSync, statSync, writeFileSync, readFileSync } from 'node:fs'
+import { join, resolve, sep, basename } from 'node:path'
 import { Readable } from 'node:stream'
 import { app, desktopCapturer, dialog, globalShortcut, powerSaveBlocker, protocol, session, shell, utilityProcess, type IpcMain } from 'electron'
 import type { z } from 'zod'
@@ -8,6 +8,8 @@ import { meetingSchemas as s, type MeetingPrefs, type ShortcutAction } from '@sh
 import type { LocalDb } from '../db/sqliteStore'
 import type { ProjectService } from '../projects/service'
 import type { TaskService } from '../tasks/service'
+import { MeetingSync } from './sync'
+import { parseTranscript } from './importTranscript'
 import { MeetingService } from './service'
 import { Transcriber, type Worker } from './transcribe'
 import { PushSource, PwSource, pwDevices, type Source } from './sources'
@@ -19,6 +21,7 @@ const TYPES: Record<string, string> = { opus: 'audio/ogg', webm: 'video/webm', p
 export interface MeetingsApp {
   service: MeetingService
   transcriber: Transcriber
+  sync: MeetingSync
   shutdown(): void
 }
 
@@ -54,6 +57,8 @@ export function setupMeetings(d: {
   send: (channel: string, payload?: unknown) => void
   /** the Whisper model that comes with the app, if it does */
   bundledModels: string | null
+  /** the shared folder chosen on this computer, and how often to look at it (0 = only when asked) */
+  folder: () => { path: string; every: number } | null
 }): MeetingsApp | null {
   if (!d.db) return null
   const linux = process.platform === 'linux'
@@ -110,6 +115,16 @@ export function setupMeetings(d: {
     }).catch(() => callback({}))
   })
 
+  const sync = new MeetingSync(service, () => d.folder()?.path ?? null, (text) => d.send('meetings:notice', { text }))
+  let looked = 0
+  const auto = setInterval(() => {
+    const f = d.folder()
+    if (!f?.every || Date.now() - looked < Math.max(f.every, 30) * 1000) return
+    looked = Date.now()
+    void sync.pass().catch(() => undefined)
+  }, 5000)
+  auto.unref?.()
+
   const on = <T extends z.ZodType>(channel: string, schema: T, fn: (a: z.infer<T>) => unknown): void => {
     d.ipcMain.handle(channel, (_e, payload) => {
       const r = schema.safeParse(payload)
@@ -140,6 +155,7 @@ export function setupMeetings(d: {
   h('meetings:pause', () => service.pause())
   h('meetings:resume', () => service.resume())
   h('meetings:stop', () => service.stop())
+  h('meetings:toggleMic', () => service.toggleMic())
   on('meetings:test', s.test, (a) => service.startTest(a, (tracks) => d.send('meetings:levels', tracks)))
   h('meetings:testStop', () => service.stopTest())
   d.ipcMain.on('meetings:pcm', (_e, p) => {
@@ -147,7 +163,22 @@ export function setupMeetings(d: {
     if (r.success) push.get(r.data.track)?.push(new Int16Array(r.data.data.buffer.slice(r.data.data.byteOffset, r.data.data.byteOffset + r.data.data.byteLength)))
   })
   on('meetings:update', s.update, (a) => service.update(a))
-  on('meetings:remove', s.id, (a) => { transcriber.cancel(a.id); service.remove(a.id) })
+  on('meetings:remove', s.id, (a) => { transcriber.cancel(a.id); service.remove(a.id); void sync.pass().catch(() => undefined) })
+  on('meetings:nameSpeaker', s.speaker, (a) => service.nameSpeaker(a))
+  on('meetings:importTranscript', s.importTranscript, async (a) => {
+    const r = await dialog.showOpenDialog({ title: 'Import a transcript', properties: ['openFile'], filters: [{ name: 'Teams transcript', extensions: ['vtt', 'docx'] }] })
+    const file = r.filePaths[0]
+    if (r.canceled || !file) return null
+    if (statSync(file).size > 20_000_000) throw new Error('That file is too large for a transcript.')
+    const m = service.importLines(a.id, basename(file).replace(/\.(vtt|docx)$/i, ''), parseTranscript(file, readFileSync(file)))
+    if (m.mode !== 'none') {
+      d.send('meetings:notice', { text: 'Transcript imported. Finding where it falls in the audio…' })
+      transcriber.align(m.id, (text) => d.send('meetings:notice', { text }))
+    }
+    return m.id
+  })
+  on('meetings:alignAt', s.alignAt, (a) => service.alignAt(a))
+  on('meetings:setSync', s.setSync, (a) => sync.set(a.id, a.on))
   on('meetings:saveFolder', s.folder, (a) => service.saveFolder(a))
   on('meetings:removeFolder', s.id, (a) => service.removeFolder(a.id))
   on('meetings:addEvent', s.addEvent, (a) => service.addEvent(a))
@@ -166,42 +197,16 @@ export function setupMeetings(d: {
     return true
   })
   on('meetings:reveal', s.id, (a) => shell.openPath(service.detail(a.id).meeting.dir))
-  on('meetings:readAnalysis', s.analysis, (a) => service.readAnalysis(a.id, a.name))
-  on('meetings:saveAnalysis', s.saveAnalysis, (a) => service.saveAnalysis(a.id, a.name, a.content))
-  on('meetings:removeAnalysis', s.analysis, (a) => service.removeAnalysis(a.id, a.name))
-  // copies an analysis into the project's knowledge base (the window warns first when that project is synced)
-  on('meetings:toKnowledge', s.analysis, (a) => {
-    const m = service.detail(a.id).meeting
-    const projects = d.projects()
-    if (!m.projectId || !projects) throw new Error('Choose a project for this meeting first.')
-    const path = `meetings/${a.name}`
-    const text = `${service.readAnalysis(a.id, a.name).trimEnd()}\n\n---\nFrom the meeting [${m.title.replace(/[[\]]/g, '')}](uterm://meeting/${m.id}).\n`
-    projects.kb(m.projectId).put(path, Buffer.from(text))
-    projects.touched(m.projectId)
-    return path
-  })
-  on('meetings:suggestion', s.suggestion, (a) => {
-    const sug = service.store.suggestion(a.id)
-    if (!sug) return null
-    if (!a.accept) { service.resolveSuggestion(a.id, null); return null }
-    const tasks = d.tasks()
-    if (!tasks) throw new Error('Tasks are not available.')
-    const m = service.detail(sug.meetingId).meeting
-    const task = tasks.create({ title: sug.title, description: sug.description, projectId: m.projectId })
-    service.resolveSuggestion(a.id, task.id)
-    return task.id
-  })
   on('meetings:linkTask', s.taskLink, (a) => service.linkTask(a.meetingId, a.taskId, a.on))
   on('meetings:ofTask', s.id, (a) => service.store.meetingsOfTask(a.id))
-  on('meetings:linkSession', s.link, (a) => service.linkSession(a.meetingId, a.sessionId))
   on('meetings:clipStart', s.clipStart, (a) => service.clipStart(a.meetingId))
   on('meetings:clipChunk', s.clipChunk, (a) => service.clipChunk(a.id, a.data))
-  on('meetings:clipFrame', s.clipFrame, (a) => service.clipFrame(a))
   on('meetings:clipEnd', s.id, (a) => service.clipEnd(a.id))
 
   return {
     service,
     transcriber,
-    shutdown: () => { transcriber.stop(); service.stopTest(); service.stop(); globalShortcut.unregisterAll() }
+    sync,
+    shutdown: () => { clearInterval(auto); transcriber.stop(); service.stopTest(); service.stop(); globalShortcut.unregisterAll() }
   }
 }

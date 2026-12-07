@@ -48,7 +48,7 @@ async function frame(type: 'image/png' | 'image/jpeg'): Promise<Uint8Array | nul
 }
 export async function takeFrame(): Promise<Uint8Array | null> { return (await ensureScreen()) ? frame('image/png') : null }
 
-let clipRec: { id: string; media: MediaRecorder; timer: number; sent: Promise<unknown> } | null = null
+let clipRec: { id: string; media: MediaRecorder; sent: Promise<unknown> } | null = null
 export async function toggleClip(meetingId: string): Promise<void> {
   if (clipRec) return endClip()
   const stream = await ensureScreen()
@@ -56,25 +56,18 @@ export async function toggleClip(meetingId: string): Promise<void> {
   const event = await window.echo.meetings.clipStart({ meetingId }) as MeetingEvent
   // video only: the sound is the meeting's own tracks
   const media = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8', videoBitsPerSecond: meetings.prefs.videoHeight === 1080 ? 2_500_000 : 1_200_000 })
-  const rec = { id: event.id, media, timer: 0, sent: Promise.resolve() as Promise<unknown> }
+  const rec = { id: event.id, media, sent: Promise.resolve() as Promise<unknown> }
   media.ondataavailable = (e) => {
     if (!e.data.size) return
     rec.sent = rec.sent.then(async () => window.echo.meetings.clipChunk({ id: rec.id, data: new Uint8Array(await e.data.arrayBuffer()) }))
   }
-  const still = async (): Promise<void> => {
-    const data = await frame('image/jpeg').catch(() => null)
-    if (data && clipRec === rec && meetings.status) await window.echo.meetings.clipFrame({ id: rec.id, atMs: meetings.status.elapsedMs, data })
-  }
   clipRec = rec
   media.start(1000)
-  rec.timer = window.setInterval(() => { void still() }, 10_000)
-  void still()
 }
 export async function endClip(): Promise<void> {
   const rec = clipRec
   if (!rec) return
   clipRec = null
-  clearInterval(rec.timer)
   if (rec.media.state !== 'inactive') await new Promise<void>((r) => { rec.media.onstop = () => r(); rec.media.stop() })
   await rec.sent
   await window.echo.meetings.clipEnd(rec.id)

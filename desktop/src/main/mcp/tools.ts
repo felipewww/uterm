@@ -7,8 +7,6 @@ import { CONTEXT_DOC, CONTEXT_INLINE_BYTES, isMarkdown, localGraph, stem } from 
 import type { ProjectService } from '../projects/service'
 import type { TaskService } from '../tasks/service'
 import { buildTaskTools } from './taskTools'
-import { buildMeetingTools } from './meetingTools'
-import type { MeetingService } from '../meetings/service'
 
 /** What the tools of uTerm's own MCP server can reach. Passwords and keys are not among it. */
 export interface McpToolDeps {
@@ -28,7 +26,6 @@ export interface McpToolDeps {
   /** Projects, when the database is there. A session of a project sees that project's resources and no other's. */
   projects?: () => ProjectService | null
   tasks?: () => TaskService | null
-  meetings?: () => MeetingService | null
 }
 
 export interface ToolDef {
@@ -310,7 +307,7 @@ export function buildTools(d: McpToolDeps): ToolDef[] {
       }
     }
   ]
-  return [...all, ...buildTaskTools(d), ...buildMeetingTools(d)]
+  return [...all, ...buildTaskTools(d)]
 }
 
 /** The tools the agents may see now: the switches of the settings decide. */

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { clock } from '@shared/meetings'
-import { bookmark, clip, meetings, openMeeting, pauseResume, screenshot, stopMeeting } from '../meetings'
+import { bookmark, clip, meetings, openMeeting, pauseResume, screenshot, stopMeeting, toggleMic } from '../meetings'
 import MeetingMeters from './MeetingMeters.vue'
 
 /** Always on screen while recording, whatever the module: there is no recording without a visible sign of it. */
@@ -17,6 +17,7 @@ const s = computed(() => meetings.status)
       <span class="mt-name">{{ s.warning || s.title }}</span>
     </button>
     <MeetingMeters :tracks="s.tracks" compact />
+    <button v-if="s.tracks.some((t) => t.track === 'mic')" type="button" class="mt-btn" :class="{ muted: s.micMuted }" :aria-pressed="s.micMuted" title="Only in this recording: the meeting app still hears you" @click="toggleMic">{{ s.micMuted ? 'Mic muted' : 'Mute mic' }}</button>
     <button type="button" class="mt-btn" title="Bookmark this moment" @click="bookmark">Bookmark</button>
     <button type="button" class="mt-btn" title="Screenshot" @click="screenshot">Screenshot</button>
     <button type="button" class="mt-btn" :class="{ on: !!s.clipId }" @click="clip">{{ s.clipId ? 'End clip' : 'Clip' }}</button>

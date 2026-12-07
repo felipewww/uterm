@@ -137,6 +137,7 @@ A computer can use the cloud, a shared folder, or **both at once**. Each destina
 - **It must really be there.** Every call first reads the marker. A folder that is missing, unmounted, not marked, or a different one from the one
   this computer used before is treated as unreachable ("Offline: saved here"), and nothing is ever created in its place. Choosing a folder is only
   allowed for an empty one (or one that already is a sync folder).
+- **How often** is a per-computer choice (`folderEvery`, seconds; the list is read at least 30 s apart). With 0 (manual, the default) the folder is behind a gate: calls fail as unreachable, so edits stay pending, and "Sync now" (or another action of the person) opens it, waits for the uploads and closes it.
 - **Looking instead of listening.** There is no push: every 3 seconds the link is checked and the diagram on screen is read, the whole list every
   30 seconds, and **Sync now** looks immediately. An edit on one computer shows on the other within a few seconds if it has that diagram open.
 - **Nothing is replaced by surprise.** A diagram that already exists here and also in the folder, but is not linked (it was synced before and then

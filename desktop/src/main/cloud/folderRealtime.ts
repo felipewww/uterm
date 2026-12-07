@@ -7,6 +7,7 @@ type Snap = Awaited<ReturnType<FolderRemote['snapshot']>>
  * What the WebSocket is to the cloud, for a shared folder: nothing pushes, so this looks. Every few seconds it checks the folder is there
  * (the link state: "ready" when it is, "down" when it is not, for instance a share that is not mounted), looks at the one diagram on screen,
  * and every half minute at the whole list. A change is reported the same way the socket would, so the engine does not know the difference.
+ * How often it looks is the person's choice; with `manual` it only looks when asked, and otherwise reports the folder as down.
  */
 export class FolderRealtime implements Realtime {
   private running = false
@@ -19,10 +20,14 @@ export class FolderRealtime implements Realtime {
   private busy = false
   private again = false
 
-  constructor(private remote: FolderRemote, private h: RealtimeHandlers, private deviceId: () => string | null, private o: { checkMs?: number; indexMs?: number } = {}) {}
+  constructor(private remote: FolderRemote, private h: RealtimeHandlers, private deviceId: () => string | null, private o: { checkMs?: number; indexMs?: number; manual?: boolean } = {}) {}
 
   get connected(): boolean { return this.link === 'up' }
-  start(): void { if (this.running) return; this.running = true; void this.tick() }
+  start(): void {
+    if (this.running) return
+    this.running = true
+    if (this.o.manual) this.goDown(); else void this.tick()
+  }
   stop(): void {
     this.running = false; this.link = null
     if (this.timer) { clearTimeout(this.timer); this.timer = null }
@@ -37,9 +42,17 @@ export class FolderRealtime implements Realtime {
     if (this.timer) { clearTimeout(this.timer); this.timer = null }
     if (this.busy) this.again = true; else void this.tick()
   }
+  /** Manual mode: one look now (the list as well); resolves when it is done. */
+  async check(): Promise<void> {
+    this.lastIndex = 0
+    while (this.busy) await new Promise((r) => setTimeout(r, 20))
+    await this.tick()
+  }
+  /** Manual mode: done for now. */
+  rest(): void { if (this.o.manual && this.running) this.goDown() }
 
   private schedule(): void {
-    if (!this.running || this.timer) return
+    if (!this.running || this.timer || this.o.manual) return
     this.timer = setTimeout(() => { this.timer = null; void this.tick() }, this.o.checkMs ?? 3000)
     this.timer.unref?.()
   }

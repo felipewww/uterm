@@ -1,4 +1,3 @@
-import { ImageResult, meetingContext } from './meetingTools'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -90,7 +89,7 @@ export class InternalMcpServer {
         const wanted = String((m.params as { protocolVersion?: string } | undefined)?.protocolVersion ?? '')
         return ok(id, { protocolVersion: SUPPORTED.includes(wanted) ? wanted : SUPPORTED[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'uterm', version: '1.0.0' },
           instructions: ['uTerm\'s own tools: read your sessions, diagrams and database schemas, and (when the user allows it) create diagrams. Call uterm_about to see where you are.',
-            projectOfSession(this.d, sessionId) ? this.d.projects!()!.context(projectOfSession(this.d, sessionId)!) : null, meetingContext(this.d, sessionId)].filter(Boolean).join('\n\n') })
+            projectOfSession(this.d, sessionId) ? this.d.projects!()!.context(projectOfSession(this.d, sessionId)!) : null].filter(Boolean).join('\n\n') })
       }
       case 'ping': return ok(id, {})
       case 'tools/list': return ok(id, { tools: this.toolsFor(sessionId).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) })
@@ -102,7 +101,6 @@ export class InternalMcpServer {
         if (!parsed.success) return ok(id, { isError: true, content: [{ type: 'text', text: `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')}` }] })
         try {
           const out = await tool.run(parsed.data, { sessionId })
-          if (out instanceof ImageResult) return ok(id, { content: [{ type: 'image', data: out.data, mimeType: out.mime }, { type: 'text', text: out.note }] })
           return ok(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 2) }] })
         } catch (e) { return ok(id, { isError: true, content: [{ type: 'text', text: (e as Error).message }] }) }
       }

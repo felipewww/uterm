@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 
 /** One filter: a pill that shows what is chosen and opens the choices. The first option means "no filter". */
-const props = defineProps<{ modelValue: string; options: Array<{ value: string; label: string; color?: string }>; label: string; icon: string }>()
+const props = defineProps<{ modelValue: string; options: Array<{ value: string; label: string; color?: string; hint?: string }>; note?: string; label: string; icon: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const root = ref<HTMLElement | null>(null)
 const search = ref<HTMLInputElement | null>(null)
@@ -38,10 +38,11 @@ onBeforeUnmount(close)
       <ul>
         <li v-for="o in shown" :key="o.value">
           <button type="button" :aria-pressed="o.value === modelValue" @click="pick(o.value)">
-            <i class="tkf-dot" :style="{ background: o.color ?? 'transparent' }"></i><span>{{ o.label }}</span><b v-if="o.value === modelValue">✓</b>
+            <i class="tkf-dot" :style="{ background: o.color ?? 'transparent' }"></i><span>{{ o.label }}<small v-if="o.hint">{{ o.hint }}</small></span><b v-if="o.value === modelValue">✓</b>
           </button>
         </li>
       </ul>
+      <p v-if="note" class="tkf-note">{{ note }}</p>
     </div>
   </div>
 </template>

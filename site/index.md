@@ -15,7 +15,7 @@ features:
   - { icon: '🎙️', title: 'Voice in and out', details: 'Whisper runs inside the app, offline. Record, review the text, send. Spoken updates when an agent finishes or needs you.', link: /guide/sessions#voice, linkText: Voice }
   - { icon: '🧠', title: 'Projects with a knowledge base', details: 'A folder, Markdown documents linked into a graph, and agents that start knowing the project and can search and write its documents.', link: /guide/projects, linkText: Projects }
   - { icon: '✅', title: 'Tasks and follow-ups', details: 'One view of what needs you across projects, a board and a list, and agents that can read and update them.', link: /guide/tasks, linkText: Tasks }
-  - { icon: '🎙️', title: 'Meetings', details: 'Record system audio and microphone, mark moments, transcribe on your computer and discuss with an agent.', link: /guide/meetings, linkText: Meetings }
+  - { icon: '🎙️', title: 'Meetings', details: 'Record system audio and microphone, mark moments, transcribe on your computer or import a Teams transcript.', link: /guide/meetings, linkText: Meetings }
   - { icon: '🗺️', title: 'Diagrams per project', details: 'Flows with steps that open diagrams of their own, as deep as you want, and data models drawn as ER diagrams.', link: /guide/diagrams, linkText: Diagrams }
   - { icon: '🗄️', title: Databases, details: 'PostgreSQL and MySQL: browse, query, reverse a schema into a data model, edit tables and foreign keys, drop tables after a clear confirmation.', link: /guide/databases, linkText: Databases }
   - { icon: '🔌', title: 'MCP, both ways', details: 'Agents can read your sessions, diagrams and database schemas through uTerm’s own MCP server, and you can plug in external HTTP servers.', link: /guide/mcp, linkText: MCP }

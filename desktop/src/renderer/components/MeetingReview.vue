@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { clock, fold, meetingLink, STT_MODELS, TRACK_LABEL, type MeetingDetail, type MeetingEvent, type Segment, type SttModel } from '@shared/meetings'
-import { bookmark, clip, discuss, meetings, openMeetingInProject, pauseResume, screenshot, setPrefs, stopMeeting } from '../meetings'
+import { computed, nextTick, onMounted, ref, watch, type Directive } from 'vue'
+import { clock, fold, meetingLink, STT_MODELS, speakerLabel, type MeetingDetail, type MeetingEvent, type Segment, type SttModel } from '@shared/meetings'
+import { bookmark, clip, meetings, openMeetingInProject, pauseResume, screenshot, setPrefs, stopMeeting, toggleMic } from '../meetings'
 import { changeScreen } from '../meetingCapture'
-import { linkOf, renderDoc } from '../mdrender'
 import { guard, projects } from '../projects'
 import { openTask, tasks } from '../tasks'
-import { notify, store } from '../store'
+import { notify } from '../store'
+import { folderOn } from '../sync'
+import FilterMenu from './FilterMenu.vue'
 import MeetingMeters from './MeetingMeters.vue'
 import MeetingPlayer from './MeetingPlayer.vue'
 
-/** One meeting: during the recording, what is being captured; afterwards, the player with transcript, marks, pictures and analyses. */
+/** One meeting: during the recording, what is being captured; afterwards, the player with transcript, marks and pictures. */
 const props = defineProps<{ meetingId: string; inProject?: boolean }>()
 const detail = ref<MeetingDetail | null>(null)
 const at = ref(0)
@@ -18,14 +19,20 @@ const playing = ref(false)
 const speed = ref(1)
 const player = ref<InstanceType<typeof MeetingPlayer> | null>(null)
 const clipEl = ref<HTMLVideoElement | null>(null)
-const tab = ref<'transcript' | 'analysis' | 'links'>('transcript')
+const tab = ref<'transcript' | 'links'>('transcript')
 const query = ref('')
 const editing = ref<string | null>(null)
 const note = ref('')
 const zoomed = ref<MeetingEvent | null>(null)
 const model = ref<SttModel>(meetings.prefs.model)
-const agent = ref<'claude' | 'codex' | 'kiro'>('claude')
-const analysis = ref<{ name: string; text: string; saved: string; mode: 'read' | 'edit' } | null>(null)
+
+// A field is rewritten only when the stored text changes. With `:value`, every redraw (several a second while recording) put the old text
+// back over what was being typed.
+type Field = HTMLInputElement | HTMLTextAreaElement
+const vStored: Directive<Field, string> = {
+  mounted: (el, b) => { el.value = b.value },
+  updated: (el, b) => { if (b.value !== b.oldValue) el.value = b.value }
+}
 
 const live = computed(() => (meetings.status?.meetingId === props.meetingId ? meetings.status : null))
 const m = computed(() => detail.value?.meeting ?? null)
@@ -34,7 +41,6 @@ const url = (file: string): string => `uterm-meet://${props.meetingId}/${file}`
 
 async function load(): Promise<void> {
   detail.value = (await guard(() => window.echo.meetings.get(props.meetingId) as Promise<MeetingDetail>)) ?? null
-  if (analysis.value && !detail.value?.analyses.some((a) => a.name === analysis.value!.name)) analysis.value = null
 }
 watch(() => meetings.rev, load)
 onMounted(async () => { await load(); await applySeek() })
@@ -85,12 +91,25 @@ async function saveSegment(s: Segment, text: string): Promise<void> {
   editing.value = null
   if (text !== s.text) await guard(() => window.echo.meetings.editSegment({ id: s.id, text }) as Promise<void>)
 }
-async function exportAs(e: Event): Promise<void> {
-  const select = e.target as HTMLSelectElement
-  const format = select.value
-  select.value = ''
+async function exportAs(format: string): Promise<void> {
+  if (!format) return
   if (format && await guard(() => window.echo.meetings.exportAs({ id: props.meetingId, format }) as Promise<boolean>)) notify('info', 'Transcript exported.', 3000)
 }
+
+// ---------- the choices shown as pills
+const projectOptions = computed(() => [{ value: '', label: 'No project' }, ...projects.list.map((p) => ({ value: p.id, label: p.name }))])
+const folderOptions = computed(() => [{ value: '', label: 'No folder' }, ...meetings.folders.map((f) => ({ value: f.id, label: f.name }))])
+const LANGUAGES = [{ value: 'auto', label: 'Detect language' }, { value: 'pt', label: 'Portuguese' }, { value: 'en', label: 'English' }]
+const MODELS = STT_MODELS.map((x) => ({ value: x.id, label: x.label, hint: x.hint }))
+const EXPORTS = [{ value: '', label: 'Export' }, { value: 'md', label: 'Markdown' }, { value: 'txt', label: 'Text' }, { value: 'srt', label: 'SRT subtitles' }]
+const ICONS = {
+  folder: 'M2 4.5c0-.6.4-1 1-1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v5.4c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z',
+  project: 'M2.5 3.5h11v9h-11zM2.500 6.500h11',
+  language: 'M2.500 8a5.500 5.500 0 1 0 11 0a5.500 5.500 0 1 0-11 0M2.500 8h11M8 2.500c-3 3-3 8 0 11M8 2.500c3 3 3 8 0 11',
+  model: 'M5 5h6v6H5zM7 2.500V5M9 2.500V5M7 11v2.500M9 11v2.500M2.500 7H5M2.500 9H5M11 7h2.500M11 9h2.500',
+  export: 'M8 2.500v7M5 6.500l3 3 3-3M3 12.500h10'
+}
+const TYPE_ICON = { bookmark: 'M4.500 2.500h7v11L8 11l-3.500 2.500z', note: 'M3.500 2.500h9v11h-9zM6 6h4M6 8.500h4M6 11h2', screenshot: 'M2.500 4h11v8.500h-11zM5.500 8.250a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0', clip: 'M2.500 4.500h8v7h-8zM10.500 7.500l3-2v5l-3-2z' }
 
 // ---------- marks and notes
 async function addNote(): Promise<void> {
@@ -133,71 +152,63 @@ const reveal = (): void => { void guard(() => window.echo.meetings.reveal(props.
 const cancel = (): void => { void guard(() => window.echo.meetings.cancelTranscribe(props.meetingId) as Promise<void>) }
 const update = (patch: Record<string, unknown>): void => { void guard(() => window.echo.meetings.update({ id: props.meetingId, ...patch }) as Promise<unknown>) }
 async function remove(): Promise<void> {
-  if (!confirm(`Delete "${m.value!.title}" with its audio, screenshots, clips and analyses? This cannot be undone.`)) return
+  if (!confirm(`Delete "${m.value!.title}" with its audio, screenshots and clips? This cannot be undone.`)) return
   await guard(() => window.echo.meetings.remove(props.meetingId) as Promise<void>)
 }
 
-// ---------- analyses, suggestions, tasks
-async function openAnalysis(name: string): Promise<void> {
-  const text = await guard(() => window.echo.meetings.readAnalysis({ id: props.meetingId, name }) as Promise<string>)
-  if (text !== undefined) analysis.value = { name, text, saved: text, mode: 'read' }
+// ---------- a transcript made elsewhere
+async function importTranscript(): Promise<void> {
+  if (detail.value!.segments.length && !confirm('Replace this transcript with the one in the file?')) return
+  await guard(() => window.echo.meetings.importTranscript({ id: props.meetingId }) as Promise<string | null>)
 }
-async function saveAnalysis(): Promise<void> {
-  const a = analysis.value
-  if (!a || a.text === a.saved) return
-  await guard(() => window.echo.meetings.saveAnalysis({ id: props.meetingId, name: a.name, content: a.text }) as Promise<void>)
-  a.saved = a.text
+const alignAt = (s: Segment, e: MouseEvent): void => { void guard(() => window.echo.meetings.alignAt({ segmentId: s.id, atMs: Math.round(at.value), onlyAfter: e.shiftKey }) as Promise<void>) }
+
+// ---------- who is speaking
+const label = (s: Segment): string => speakerLabel(s, detail.value?.speakers)
+const voices = computed(() => [...new Set((detail.value?.segments ?? []).flatMap((s) => (s.speaker ? [s.speaker] : [])))].sort((a, b) => a - b))
+async function nameSpeaker(speaker: number, e: Event): Promise<void> {
+  await guard(() => window.echo.meetings.nameSpeaker({ id: props.meetingId, speaker, name: (e.target as HTMLInputElement).value }) as Promise<void>)
 }
-async function removeAnalysis(): Promise<void> {
-  const a = analysis.value
-  if (!a || !confirm(`Delete ${a.name}?`)) return
-  await guard(() => window.echo.meetings.removeAnalysis({ id: props.meetingId, name: a.name }) as Promise<void>)
+
+// ---------- the shared folder
+const syncing = ref(false)
+async function toggleSync(): Promise<void> {
+  const off = detail.value!.sync === 'off'
+  const question = off
+    ? 'Copy this meeting to the shared folder?\n\nIts audio, transcript, notes, screenshots and clips leave this computer: whoever can open that folder can see them.'
+    : 'Stop syncing this meeting?\n\nIt is removed from the shared folder. This computer keeps it, and so does the other one if it already has it.'
+  if (!confirm(question)) return
+  syncing.value = true
+  await guard(() => window.echo.meetings.setSync({ id: props.meetingId, on: off }) as Promise<void>)
+  syncing.value = false
 }
-async function toKnowledge(): Promise<void> {
-  const project = projects.list.find((p) => p.id === m.value!.projectId)
-  if (!project || !analysis.value) return
-  const warning = project.sync ? '\n\nThis project is SYNCED: the document will leave this computer (cloud or shared folder).' : ''
-  if (!confirm(`Copy this document into the knowledge base of ${project.name}?${warning}`)) return
-  await saveAnalysis()
-  const path = await guard(() => window.echo.meetings.toKnowledge({ id: props.meetingId, name: analysis.value!.name }) as Promise<string>)
-  if (path) notify('info', `Saved as ${path}.`, 4000)
-}
-const html = computed(() => (analysis.value ? renderDoc(analysis.value.text, { projectId: m.value?.projectId ?? '', docs: [], dir: '', breaks: false }) : ''))
-function clickAnalysis(e: MouseEvent): void {
-  const a = (e.target as HTMLElement).closest('a')
-  if (!a) return
-  e.preventDefault()
-  const l = linkOf(a, '')
-  if (l?.type === 'web') window.open(l.url)
-  else if (l?.type === 'meeting' && l.id === props.meetingId) seek(l.atMs ?? 0)
-}
-const suggestion = (id: string, accept: boolean): void => { void guard(() => window.echo.meetings.suggestion({ id, accept }) as Promise<unknown>) }
-const openSuggestions = computed(() => detail.value?.suggestions.filter((s) => s.state === 'open') ?? [])
+
+// ---------- tasks
 const linked = computed(() => tasks.list.filter((t) => detail.value?.taskIds.includes(t.id)))
 const linkable = computed(() => tasks.list.filter((t) => t.projectId === (m.value?.projectId ?? null) && !detail.value?.taskIds.includes(t.id) && t.status !== 'done'))
 const linkTask = (taskId: string, on: boolean): void => { if (taskId) void guard(() => window.echo.meetings.linkTask({ meetingId: props.meetingId, taskId, on }) as Promise<void>) }
-const sessions = computed(() => store.sessions.filter((s) => detail.value?.sessionIds.includes(s.id)))
-function openSession(id: string): void { store.selectedId = id; void window.echo.sessions.select(id); if (store.page !== 'projects') store.page = null }
 </script>
 
 <template>
   <div v-if="m" class="mt-review">
     <header class="mt-top">
-      <input class="mt-title" :value="m.title" maxlength="200" aria-label="Title" @change="update({ title: ($event.target as HTMLInputElement).value || m!.title })" />
-      <select :value="m.projectId ?? ''" aria-label="Project" @change="update({ projectId: ($event.target as HTMLSelectElement).value || null })"><option value="">No project</option><option v-for="p in projects.list" :key="p.id" :value="p.id">{{ p.name }}</option></select>
-      <select :value="m.folderId ?? ''" aria-label="Folder" @change="update({ folderId: ($event.target as HTMLSelectElement).value || null })"><option value="">No folder</option><option v-for="f in meetings.folders" :key="f.id" :value="f.id">{{ f.name }}</option></select>
-      <label class="mt-agents" title="Off, no agent can read anything of this meeting"><input type="checkbox" class="switch" :checked="m.agentsAllowed" @change="update({ agentsAllowed: !m!.agentsAllowed })" /> Agents may read</label>
-      <button v-if="m.projectId && !inProject" type="button" class="mt-btn" @click="openMeetingInProject(m.projectId, m.id)">Open in project</button>
-      <button type="button" class="mt-btn" @click="reveal">Files</button>
-      <button type="button" class="mt-btn danger" :disabled="!!live" @click="remove">Delete</button>
+      <input class="mt-title" v-stored="m.title" maxlength="200" aria-label="Title" @change="update({ title: ($event.target as HTMLInputElement).value || m!.title })" />
+      <FilterMenu :model-value="m.projectId ?? ''" :options="projectOptions" label="Project" :icon="ICONS.project" @update:model-value="(v: string) => update({ projectId: v || null })" />
+      <FilterMenu :model-value="m.folderId ?? ''" :options="folderOptions" label="Folder" :icon="ICONS.folder" @update:model-value="(v: string) => update({ folderId: v || null })" />
+      <button v-if="folderOn() && !live" type="button" class="mt-btn mt-sync" :class="{ on: detail!.sync !== 'off' }" :disabled="syncing" :aria-pressed="detail!.sync !== 'off'" title="Shared folder only, never the cloud" @click="toggleSync">{{ syncing ? 'Syncing…' : detail!.sync === 'on' ? 'Synced' : detail!.sync === 'waiting' ? 'Waiting to sync' : 'Sync' }}</button>
+      <button v-if="m.projectId && !inProject" type="button" class="mt-icon" title="Open in the project" aria-label="Open in project" @click="openMeetingInProject(m.projectId, m.id)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 3h4v4M13 3 7.500 8.500M11.500 9.500v3.500h-8.500v-8.500h3.500" /></svg></button>
+      <button type="button" class="mt-icon" title="Show the files" aria-label="Files" @click="reveal"><svg viewBox="0 0 16 16" aria-hidden="true"><path :d="ICONS.folder" /></svg></button>
+      <button type="button" class="mt-icon danger" title="Delete the meeting" aria-label="Delete" :disabled="!!live" @click="remove"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.500h10M6 4.500v-2h4v2M4.500 4.500l.600 9h5.800l.600-9M6.500 7v4M9.500 7v4" /></svg></button>
     </header>
 
     <!-- recording -->
     <div v-if="live" class="mt-live">
       <div class="mt-clock" :class="{ paused: live.state === 'paused' }"><i class="mt-dot" aria-hidden="true"></i>{{ clock(live.elapsedMs) }}</div>
       <MeetingMeters :tracks="live.tracks" />
+      <p v-if="live.micMuted" class="mt-hint">Your mic is muted in this recording only. The meeting app still hears you.</p>
       <p v-if="live.warning" class="mt-warning" role="alert">{{ live.warning }}</p>
       <div class="mt-actions">
+        <button v-if="live.tracks.some((t) => t.track === 'mic')" type="button" class="mt-btn big" :class="{ muted: live.micMuted }" :aria-pressed="live.micMuted" @click="toggleMic">{{ live.micMuted ? 'Unmute mic' : 'Mute mic' }}</button>
         <button type="button" class="mt-btn big" @click="bookmark">Bookmark</button>
         <button type="button" class="mt-btn big" @click="screenshot">Screenshot</button>
         <button type="button" class="mt-btn big" :class="{ on: !!live.clipId }" @click="clip">{{ live.clipId ? 'End clip' : 'Record clip' }}</button>
@@ -210,108 +221,100 @@ function openSession(id: string): void { store.selectedId = id; void window.echo
     <!-- only once the files are closed: a player opened on a growing file keeps the short version -->
     <template v-else-if="m.state === 'ready' || m.state === 'recovered'">
       <p v-if="m.state === 'recovered'" class="mt-warning">uTerm closed during this recording. What had reached the disk was kept.</p>
-      <MeetingPlayer ref="player" :meeting="m" :events="events" @time="(t) => (at = t)" @playing="(p) => (playing = p)" @speed="(s) => (speed = s)" />
-      <div class="mt-discuss">
-        <select v-model="agent" aria-label="Agent"><option value="claude">Claude Code</option><option value="codex">Codex</option><option value="kiro">Kiro</option></select>
-        <button type="button" class="mt-btn primary" @click="discuss(detail!, agent, false)">Discuss</button>
-        <button type="button" class="mt-btn" :disabled="m.transcript !== 'done'" :title="m.transcript === 'done' ? 'Summary, decisions, action items' : 'Transcribe first'" @click="discuss(detail!, agent, true)">Review with agent</button>
-        <button v-for="s in sessions" :key="s.id" type="button" class="mt-chip link" :title="'Resume ' + s.title" @click="openSession(s.id)">{{ s.title }}</button>
-      </div>
+      <MeetingPlayer v-if="m.mode !== 'none'" ref="player" :meeting="m" :events="events" @time="(t) => (at = t)" @playing="(p) => (playing = p)" @speed="(s) => (speed = s)" />
     </template>
 
     <div class="mt-columns" :class="{ live: !!live }">
-      <div class="mt-col">
-        <div v-if="!live && (activeClip || shot)" class="mt-stage">
-          <video v-if="activeClip" ref="clipEl" :key="activeClip.id" :src="url(activeClip.file!)" muted playsinline preload="auto"></video>
-          <button v-else-if="shot" type="button" title="Enlarge" @click="zoomed = shot"><img :src="url(shot.file!)" :alt="shot.title || 'Screenshot'" /></button>
+      <section class="mt-panel">
+        <header class="mt-panel-head">
+          <h4>Moments <small v-if="events.length">{{ events.length }}</small></h4>
+          <button v-if="!live" type="button" class="mt-btn" @click="addBookmark">+ Bookmark at {{ clock(at) }}</button>
+        </header>
+        <div class="mt-panel-body">
+          <div v-if="!live && (activeClip || shot)" class="mt-stage">
+            <video v-if="activeClip" ref="clipEl" :key="activeClip.id" :src="url(activeClip.file!)" muted playsinline preload="auto"></video>
+            <button v-else-if="shot" type="button" title="Enlarge" @click="zoomed = shot"><img :src="url(shot.file!)" :alt="shot.title || 'Screenshot'" /></button>
+          </div>
+          <ul class="mt-events">
+            <li v-for="e in events" :key="e.id" :class="e.type">
+              <button type="button" class="mt-at" :disabled="!!live" @click="seek(e.atMs)">{{ clock(e.atMs) }}</button>
+              <svg class="mt-type" viewBox="0 0 16 16" aria-hidden="true"><path :d="TYPE_ICON[e.type]" /></svg>
+              <div class="mt-event-body">
+                <textarea v-if="e.type === 'note'" v-stored="e.text" rows="1" aria-label="Note" @change="edit(e, { text: ($event.target as HTMLTextAreaElement).value })"></textarea>
+                <template v-else>
+                  <input v-stored="e.title" :placeholder="e.type === 'clip' ? `Clip · ${clock((e.endMs ?? e.atMs) - e.atMs)}` : e.type === 'screenshot' ? 'Screenshot' : 'Bookmark'" maxlength="200" aria-label="Title" @change="edit(e, { title: ($event.target as HTMLInputElement).value })" />
+                  <small v-if="e.text">{{ e.text }}</small>
+                </template>
+              </div>
+              <button v-if="e.type === 'screenshot'" type="button" class="mt-thumb" aria-label="Open screenshot" @click="zoomed = e"><img :src="url(e.file!)" alt="" loading="lazy" /></button>
+              <span class="mt-row-actions">
+                <button type="button" class="mt-x" title="Copy a link to this moment" aria-label="Copy link" @click="copyLink(e.atMs)">⧉</button>
+                <button type="button" class="mt-x" title="Delete" aria-label="Delete" @click="removeEvent(e)">×</button>
+              </span>
+            </li>
+          </ul>
+          <p v-if="!events.length" class="mt-hint">Bookmarks, notes, screenshots and clips show up here.</p>
         </div>
         <form class="mt-note" @submit.prevent="addNote">
-          <textarea v-model="note" rows="2" :placeholder="live ? 'Note at this moment (Enter saves, Markdown)' : `Note at ${clock(at)}`" @keydown.enter.exact.prevent="addNote"></textarea>
-          <button v-if="!live" type="button" class="mt-btn" @click="addBookmark">Bookmark {{ clock(at) }}</button>
+          <textarea v-model="note" rows="1" :placeholder="live ? 'Write a note at this moment, Enter saves' : `Write a note at ${clock(at)}, Enter saves`" @keydown.enter.exact.prevent="addNote"></textarea>
         </form>
-        <ul class="mt-events">
-          <li v-for="e in events" :key="e.id" :class="e.type">
-            <button type="button" class="mt-at" :disabled="!!live" @click="seek(e.atMs)">{{ clock(e.atMs) }}</button>
-            <button v-if="e.type === 'screenshot'" type="button" class="mt-thumb" @click="zoomed = e"><img :src="url(e.file!)" alt="" loading="lazy" /></button>
-            <div class="mt-event-body">
-              <input :value="e.title" :placeholder="e.type === 'clip' ? `Clip · ${clock((e.endMs ?? e.atMs) - e.atMs)}` : e.type[0]!.toUpperCase() + e.type.slice(1)" maxlength="200" aria-label="Title" @change="edit(e, { title: ($event.target as HTMLInputElement).value })" />
-              <textarea v-if="e.type === 'note' || e.text" :value="e.text" rows="2" aria-label="Text" @change="edit(e, { text: ($event.target as HTMLTextAreaElement).value })"></textarea>
-            </div>
-            <button type="button" class="mt-x" title="Copy a link to this moment" aria-label="Copy link" @click="copyLink(e.atMs)">⧉</button>
-            <button type="button" class="mt-x" aria-label="Delete" @click="removeEvent(e)">×</button>
-          </li>
-        </ul>
-        <p v-if="!events.length" class="mt-hint">Bookmarks, notes, screenshots and clips show up here.</p>
-      </div>
+      </section>
 
-      <div v-if="!live" class="mt-col wide">
-        <nav class="mt-subtabs">
-          <button type="button" :class="{ on: tab === 'transcript' }" @click="tab = 'transcript'">Transcript</button>
-          <button type="button" :class="{ on: tab === 'analysis' }" @click="tab = 'analysis'">Analyses <small v-if="detail!.analyses.length">{{ detail!.analyses.length }}</small></button>
-          <button type="button" :class="{ on: tab === 'links' }" @click="tab = 'links'">Tasks <small v-if="openSuggestions.length" class="mt-badge">{{ openSuggestions.length }}</small></button>
-        </nav>
+      <section v-if="!live" class="mt-panel">
+        <header class="mt-panel-head">
+          <nav class="mt-subtabs">
+            <button type="button" :class="{ on: tab === 'transcript' }" @click="tab = 'transcript'">Transcript</button>
+            <button type="button" :class="{ on: tab === 'links' }" @click="tab = 'links'">Tasks</button>
+          </nav>
+        </header>
 
         <template v-if="tab === 'transcript'">
           <div class="mt-tools">
-            <input v-model="query" type="search" placeholder="Find in transcript" aria-label="Find in transcript" />
-            <select :value="m.language" aria-label="Language" @change="update({ language: ($event.target as HTMLSelectElement).value })"><option value="auto">Detect language</option><option value="pt">Portuguese</option><option value="en">English</option></select>
-            <select v-model="model" aria-label="Model" :title="STT_MODELS.find((x) => x.id === model)?.hint"><option v-for="x in STT_MODELS" :key="x.id" :value="x.id">{{ x.label }}</option></select>
+            <input v-if="detail!.segments.length" v-model="query" type="search" class="mt-find" placeholder="Find in transcript" aria-label="Find in transcript" />
+            <span v-else class="mt-grow"></span>
+            <button type="button" class="mt-btn" title="A Microsoft Teams transcript (.vtt or .docx)" @click="importTranscript">Import</button>
+            <FilterMenu v-if="m.mode !== 'none'" :model-value="m.language" :options="LANGUAGES" label="Language" :icon="ICONS.language" @update:model-value="(v: string) => update({ language: v })" />
+            <FilterMenu v-if="m.mode !== 'none'" :model-value="model" :options="MODELS" label="Model" :icon="ICONS.model" note="All run on this computer and work better in English." @update:model-value="(v: string) => (model = v as SttModel)" />
+            <FilterMenu v-if="detail!.segments.length" model-value="" :options="EXPORTS" label="Export" :icon="ICONS.export" @update:model-value="exportAs" />
             <button v-if="m.transcript === 'running'" type="button" class="mt-btn" @click="cancel">Cancel</button>
-            <button v-else type="button" class="mt-btn primary" @click="transcribe">{{ m.transcript === 'none' ? 'Transcribe' : 'Transcribe again' }}</button>
-            <select v-if="detail!.segments.length" aria-label="Export" @change="exportAs"><option value="">Export…</option><option value="md">Markdown</option><option value="txt">Text</option><option value="srt">SRT</option></select>
+            <button v-else-if="detail!.segments.length && m.mode !== 'none'" type="button" class="mt-btn" @click="transcribe">Transcribe again</button>
           </div>
-          <div v-if="m.transcript === 'running'" class="mt-progress" role="status">
-            <i><b :style="{ width: (progress ?? 0) + '%' }"></b></i>
-            <small>{{ progress === null ? 'Loading the model (the first time it is downloaded)…' : `Transcribing on this computer… ${progress}%` }}</small>
+          <div v-if="voices.length" class="mt-voices">
+            <span>Voices</span>
+            <input v-for="n in voices" :key="n" v-stored="detail!.speakers[n] ?? ''" :placeholder="`Speaker ${n}`" maxlength="80" :aria-label="`Name of speaker ${n}`" @change="nameSpeaker(n, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
           </div>
-          <p v-if="m.transcript === 'error'" class="mt-warning">{{ m.transcriptError }}</p>
-          <ol class="mt-transcript">
-            <li v-for="s in lines" :key="s.id" :data-seg="s.id" :class="[s.track, { now: current === s.id }]">
-              <button type="button" class="mt-at" @click="seek(s.startMs)">{{ clock(s.startMs) }}</button>
-              <strong>{{ TRACK_LABEL[s.track] }}</strong>
-              <textarea v-if="editing === s.id" :value="s.text" rows="3" autofocus @blur="saveSegment(s, ($event.target as HTMLTextAreaElement).value)" @keydown.enter.exact.prevent="($event.target as HTMLTextAreaElement).blur()" @keydown.esc="editing = null"></textarea>
-              <span v-else title="Click to go there, double-click to correct" @click="seek(s.startMs)" @dblclick="editing = s.id">{{ s.text }}</span>
-            </li>
-          </ol>
-          <p v-if="!lines.length && m.transcript !== 'running'" class="mt-hint">{{ query ? 'Nothing found.' : m.transcript === 'done' ? 'No speech was recognised.' : 'Transcription runs on this computer, after the recording.' }}</p>
-        </template>
-
-        <template v-else-if="tab === 'analysis'">
-          <div class="mt-tools">
-            <button v-for="a in detail!.analyses" :key="a.name" type="button" class="mt-chip link" :class="{ on: analysis?.name === a.name }" @click="openAnalysis(a.name)">{{ a.name.replace(/\.md$/, '') }}</button>
-          </div>
-          <template v-if="analysis">
-            <div class="mt-tools">
-              <button type="button" class="mt-btn" @click="analysis.mode === 'edit' ? (saveAnalysis(), (analysis.mode = 'read')) : (analysis.mode = 'edit')">{{ analysis.mode === 'edit' ? 'Save' : 'Edit' }}</button>
-              <button v-if="m.projectId" type="button" class="mt-btn" @click="toKnowledge">Save to knowledge base</button>
-              <button type="button" class="mt-btn danger" @click="removeAnalysis">Delete</button>
+          <div class="mt-panel-body">
+            <div v-if="m.transcript === 'running'" class="mt-progress" role="status">
+              <i><b :style="{ width: (progress ?? 0) + '%' }"></b></i>
+              <small>{{ progress === null ? 'Loading the model (the first time it is downloaded)…' : `Transcribing on this computer… ${progress}%` }}</small>
             </div>
-            <textarea v-if="analysis.mode === 'edit'" v-model="analysis.text" class="mt-editor" aria-label="Analysis"></textarea>
-            <!-- eslint-disable-next-line vue/no-v-html -- markdown-it with raw HTML off: the text can only become Markdown's own tags -->
-            <article v-else class="md-preview mt-doc" @click="clickAnalysis" v-html="html"></article>
-          </template>
-          <p v-else class="mt-hint">{{ detail!.analyses.length ? 'Pick a document.' : 'Ask an agent with “Review with agent”: what it writes shows up here, for you to check and edit.' }}</p>
+            <p v-if="m.transcript === 'error'" class="mt-warning">{{ m.transcriptError }}</p>
+            <ol class="mt-transcript">
+              <li v-for="x in lines" :key="x.id" :data-seg="x.id" :class="[x.track, { now: current === x.id }]">
+                <button type="button" class="mt-at" @click="seek(x.startMs)">{{ clock(x.startMs) }}</button>
+                <div>
+                  <strong>{{ label(x) }}</strong>
+                  <textarea v-if="editing === x.id" :value="x.text" rows="3" autofocus @blur="saveSegment(x, ($event.target as HTMLTextAreaElement).value)" @keydown.enter.exact.prevent="($event.target as HTMLTextAreaElement).blur()" @keydown.esc="editing = null"></textarea>
+                  <p v-else title="Click to go there, double-click to correct" @click="seek(x.startMs)" @dblclick="editing = x.id">{{ x.text }}</p>
+                </div>
+                <button v-if="detail?.imported && m.mode !== 'none'" type="button" class="mt-x mt-align" :title="`Put this line at ${clock(at)} and move the others with it (Shift: only from here on)`" aria-label="Align with the audio" @click="alignAt(x, $event)">⇤</button>
+              </li>
+            </ol>
+            <div v-if="!lines.length && m.transcript !== 'running'" class="mt-blank">
+              <p>{{ query ? 'Nothing found.' : m.transcript === 'done' ? 'No speech was recognised.' : 'Turn the audio into text. It runs on this computer.' }}</p>
+              <button v-if="!query" type="button" class="mt-btn primary big" @click="transcribe">{{ m.transcript === 'none' ? 'Transcribe' : 'Transcribe again' }}</button>
+            </div>
+          </div>
         </template>
 
-        <template v-else>
-          <h4 v-if="openSuggestions.length">Suggested by an agent</h4>
-          <ul class="mt-suggestions">
-            <li v-for="s in openSuggestions" :key="s.id">
-              <div><strong>{{ s.title }}</strong><small v-if="s.description">{{ s.description }}</small></div>
-              <button v-if="s.atMs !== null" type="button" class="mt-at" @click="seek(s.atMs)">{{ clock(s.atMs) }}</button>
-              <button type="button" class="mt-btn primary" @click="suggestion(s.id, true)">Create task</button>
-              <button type="button" class="mt-btn" @click="suggestion(s.id, false)">Dismiss</button>
-            </li>
-          </ul>
-          <h4>Related tasks</h4>
+        <div v-else class="mt-panel-body">
+          <h5>Related tasks</h5>
           <ul class="mt-suggestions">
             <li v-for="t in linked" :key="t.id"><button type="button" class="mt-link" @click="openTask(t.id)">{{ t.title }}</button><span class="mt-grow"></span><button type="button" class="mt-x" aria-label="Unlink" @click="linkTask(t.id, false)">×</button></li>
           </ul>
-          <select aria-label="Link a task" @change="linkTask(($event.target as HTMLSelectElement).value, true); ($event.target as HTMLSelectElement).value = ''">
-            <option value="">Link an existing task…</option><option v-for="t in linkable" :key="t.id" :value="t.id">{{ t.title }}</option>
-          </select>
-        </template>
-      </div>
+          <FilterMenu model-value="" :options="[{ value: '', label: 'Link a task' }, ...linkable.map((t) => ({ value: t.id, label: t.title }))]" label="Task" :icon="TYPE_ICON.note" @update:model-value="(v: string) => { if (v) linkTask(v, true) }" />
+        </div>
+      </section>
     </div>
 
     <div v-if="zoomed" class="modal-backdrop" @click.self="zoomed = null; crop = null" @keydown.esc="zoomed = null">
@@ -320,8 +323,8 @@ function openSession(id: string): void { store.selectedId = id; void window.echo
           <img :src="url(zoomed.file!)" :alt="zoomed.title || 'Screenshot'" draggable="false" />
           <i v-if="crop" :style="{ left: crop.x * 100 + '%', top: crop.y * 100 + '%', width: crop.w * 100 + '%', height: crop.h * 100 + '%' }"></i>
         </div>
-        <input :value="zoomed.title" placeholder="Title" maxlength="200" aria-label="Title" @change="edit(zoomed!, { title: ($event.target as HTMLInputElement).value })" />
-        <textarea :value="zoomed.text" placeholder="Description" rows="2" aria-label="Description" @change="edit(zoomed!, { text: ($event.target as HTMLTextAreaElement).value })"></textarea>
+        <input v-stored="zoomed.title" placeholder="Title" maxlength="200" aria-label="Title" @change="edit(zoomed!, { title: ($event.target as HTMLInputElement).value })" />
+        <textarea v-stored="zoomed.text" placeholder="Description" rows="2" aria-label="Description" @change="edit(zoomed!, { text: ($event.target as HTMLTextAreaElement).value })"></textarea>
         <div class="modal-actions">
           <small>Drag over the picture to keep only a region.</small>
           <button v-if="crop && crop.w > 0.02 && crop.h > 0.02" type="button" class="btn primary" @click="saveCrop">Keep region</button>

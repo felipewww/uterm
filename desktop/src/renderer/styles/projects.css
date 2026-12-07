@@ -261,3 +261,6 @@
 .kg-depth input { flex: 1; min-width: 0; }
 .kg-around { margin-top: 4px; padding: 6px 8px; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 9px; background: none; color: var(--text-primary); font: inherit; font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .kg-around:hover { border-color: var(--pick-projects, #e0893a); }
+.sidebar.pj-side .pj-quiet .pj-toggle, .sidebar.pj-side .pj-quiet .pj-toggle > .pi { color: var(--text-tertiary); }
+.sidebar.pj-side .pj-quiet .pj-toggle:hover, .sidebar.pj-side .pj-quiet .pj-toggle.on { color: var(--text-primary); }
+.sidebar.pj-side .pj-quiet { background: transparent; }

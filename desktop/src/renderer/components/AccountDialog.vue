@@ -20,6 +20,12 @@ const hasFolder = computed(() => folderOn())
 const folderOnly = computed(() => folderOn() && !cloudOn())
 const folderConn = computed(() => st.value?.folderConn ?? 'signed-out')
 const folderPath = computed(() => st.value?.account.folder ?? '')
+const every = computed(() => st.value?.account.folderEvery ?? 0)
+const manual = computed(() => hasFolder.value && every.value === 0)
+const EVERY: Array<[number, string]> = [[0, 'Only when I press Sync now'], [3, 'Every 3 seconds'], [15, 'Every 15 seconds'], [60, 'Every minute'], [300, 'Every 5 minutes'], [900, 'Every 15 minutes']]
+async function setEvery(e: Event): Promise<void> {
+  try { await window.echo.sync.setFolderEvery({ seconds: Number((e.target as HTMLSelectElement).value) }); await refreshSync() } catch (err) { error.value = clean(err) }
+}
 const apiUrl = computed(() => st.value?.account.apiUrl ?? '')
 const conflicts = computed(() => st.value?.conflicts ?? 0)
 const counts = computed(() => {
@@ -33,7 +39,7 @@ const counts = computed(() => {
 })
 // The pill is only the link; what needs the person is shown in the numbers and the banner below it.
 const tone = (c: string): 'ok' | 'warm' | 'bad' | 'off' => (c === 'online' ? 'ok' : c === 'connecting' ? 'warm' : c === 'signed-out' ? 'off' : 'bad')
-const folderText = computed(() => ({ 'signed-out': 'Not set up', connecting: 'Checking…', online: 'Folder reachable', offline: 'Folder not reachable', expired: 'Not set up' })[folderConn.value])
+const folderText = computed(() => (manual.value ? 'Manual' : ({ 'signed-out': 'Not set up', connecting: 'Checking…', online: 'Folder reachable', offline: 'Folder not reachable', expired: 'Not set up' })[folderConn.value]))
 const cloudText = computed(() => ({ 'signed-out': 'Not signed in', connecting: 'Connecting…', online: 'Live', offline: 'Offline, reconnecting', expired: 'Session ended' })[conn.value])
 const initial = computed(() => (user.value?.name || user.value?.email || '?').trim().charAt(0).toUpperCase())
 
@@ -159,7 +165,7 @@ watch(() => cloudOn(), (on) => { if (on) void loadDevices() })
               <template v-if="folderOnly"><h2 id="acct-title">Shared folder</h2><p class="acct-path" :title="folderPath">{{ folderPath }}</p></template>
               <template v-else><h2 id="acct-title">{{ user?.name || user?.email }}</h2><p v-if="user?.name">{{ user.email }}</p></template>
             </div>
-            <span class="acct-pill" :class="tone(folderOnly ? folderConn : conn)" role="status"><i :class="{ pulse: (folderOnly ? folderConn : conn) === 'connecting' }"></i>{{ folderOnly ? folderText : cloudText }}</span>
+            <span class="acct-pill" :class="tone(folderOnly ? (manual ? 'signed-out' : folderConn) : conn)" role="status"><i :class="{ pulse: (folderOnly ? folderConn : conn) === 'connecting' }"></i>{{ folderOnly ? folderText : cloudText }}</span>
           </header>
 
           <div class="acct-stats">
@@ -168,7 +174,11 @@ watch(() => cloudOn(), (on) => { if (on) void loadDevices() })
             <div class="acct-stat" :class="{ bad: counts.attention }"><b>{{ counts.attention }}</b><span>need you</span></div>
           </div>
           <p v-if="!counts.synced && !counts.saving && !counts.attention" class="acct-hint">No diagram is synced yet. Right-click a diagram and choose <em>Sync to {{ where() }}</em>, or use <em>Sync all</em> below.</p>
-          <p v-if="hasFolder && folderConn === 'offline'" class="acct-hint">The folder cannot be reached right now: is the other computer on, and the share connected? Your changes stay here and go when it is back. <em>Sync now</em> tries again.</p>
+          <label v-if="hasFolder" class="acct-every">Look at the shared folder
+            <select :value="every" @change="setEvery"><option v-for="[v, text] in EVERY" :key="v" :value="v">{{ text }}</option></select>
+          </label>
+          <p v-if="manual" class="acct-hint">Nothing is read from or written to the folder until you press <em>Sync now</em>. Your changes wait here.</p>
+          <p v-else-if="hasFolder && folderConn === 'offline'" class="acct-hint">The folder cannot be reached right now: is the other computer on, and the share connected? Your changes stay here and go when it is back. <em>Sync now</em> tries again.</p>
           <button v-if="conflicts" type="button" class="acct-alert" @click="showConflicts">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5 14 13H2zM8 6.5v3M8 11.25v.01" /></svg>
             {{ conflicts }} {{ conflicts === 1 ? 'diagram has' : 'diagrams have' }} two versions. Choose which to keep
@@ -188,7 +198,7 @@ watch(() => cloudOn(), (on) => { if (on) void loadDevices() })
           <!-- the other destination: add it, or see how it is doing -->
           <section v-if="cloudOn()" class="acct-sync stack">
             <div v-if="hasFolder">
-              <strong>Shared folder <span class="acct-pill" :class="tone(folderConn)" role="status"><i></i>{{ folderText }}</span></strong>
+              <strong>Shared folder <span class="acct-pill" :class="tone(manual ? 'signed-out' : folderConn)" role="status"><i></i>{{ folderText }}</span></strong>
               <small class="acct-path">{{ folderPath }}</small>
             </div>
             <div v-else>

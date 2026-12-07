@@ -70,7 +70,7 @@ by a UUID; `PREFIX-NNN` is only its readable name. Tag colours are kept in the w
 (`opusscript`) and writes Ogg page by page, so the window can reload or change module and a crash keeps what was written. On macOS the window
 captures and hands over the samples. Time is milliseconds of recorded audio; a track that falls behind is padded with silence. Transcription
 runs in a `utilityProcess` (`sttWorker.ts`) over windows of up to 30 s. Files are served to the player by `uterm-meet://`. The window only
-captures the screen (`renderer/meetingCapture.ts`). Agents: `main/mcp/meetingTools.ts`. Nothing of meetings is part of sync; task links are local.
+captures the screen (`renderer/meetingCapture.ts`). `sync.ts` copies marked meetings through the shared folder only (`meetings/<id>/meeting.json` written after `files/`); task links, project and agent permission are local.
 
 ## Capability differences
 | | Claude Code | Codex CLI |

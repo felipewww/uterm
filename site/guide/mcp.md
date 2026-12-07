@@ -11,13 +11,6 @@ Tools that create or change things work only when you allow writing, and each to
 | `list_tasks`, `get_task` | read |
 | `create_task`, `update_task`, `add_task_note`, `update_checklist` | write |
 
-| Meetings | |
-|---|---|
-| `list_meetings`, `get_meeting`, `search_transcript`, `get_transcript`, `list_meeting_events`, `get_meeting_image` | read |
-| `save_meeting_analysis`, `suggest_tasks` | write beside the meeting; you review or accept |
-
-Only meetings you opened to agents are visible, see [Meetings](./meetings).
-
 A project's session reaches only that project's documents and tasks; other sessions reach the tasks with no project. Nothing deletes a task.
 
 ## External servers

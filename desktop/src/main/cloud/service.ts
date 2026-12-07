@@ -42,9 +42,12 @@ export class CloudService {
   private folder: FolderRemote | null = null
   /** The folder, looked up on each use: the path can change. */
   private readonly folderApi: RemoteApi = {
-    index: () => this.dir().index(), get: (id) => this.dir().get(id), create: (b) => this.dir().create(b),
-    put: (id, v, c) => this.dir().put(id, v, c), patch: (id, b) => this.dir().patch(id, b), remove: (id) => this.dir().remove(id)
+    index: async () => this.gate().index(), get: async (id) => this.gate().get(id), create: async (b) => this.gate().create(b),
+    put: async (id, v, c) => this.gate().put(id, v, c), patch: async (id, b) => this.gate().patch(id, b), remove: async (id) => this.gate().remove(id)
   }
+  private folderLink: FolderRealtime | null = null
+  /** how many actions the person asked for are using the folder right now (manual mode) */
+  private opened = 0
 
   constructor(private d: ServiceDeps) {
     this.api = new HttpCloudApi(() => this.apiUrl(), {
@@ -60,7 +63,10 @@ export class CloudService {
       tasks: d.tasks,
       configured: (t) => this.configured(t),
       cloud: { api: this.api, account: () => this.account(), makeRealtime: (h) => new RealtimeClient(() => wsUrlOf(this.apiUrl()), () => this.api.token(), h) },
-      folder: { api: this.folderApi, account: () => ({ ...this.account(), deviceId: this.folderDevice() }), makeRealtime: (h) => new FolderRealtime(this.dir(), h, () => this.folderDevice()) },
+      folder: { api: this.folderApi, account: () => ({ ...this.account(), deviceId: this.folderDevice() }), makeRealtime: (h) => {
+        const ms = this.folderEvery() * 1000
+        return (this.folderLink = new FolderRealtime(this.dir(), h, () => this.folderDevice(), { manual: ms === 0, checkMs: ms || 3000, indexMs: Math.max(30_000, ms) }))
+      } },
       ui: { status: (s) => d.send('sync:status', this.decorate(s)), applied: (id, force) => d.send('sync:applied', { id, force }), listChanged: () => d.send('diagrams:changed') }
     })
     try { this.user = JSON.parse(d.store.getState('user') ?? 'null') as CloudUser | null } catch { this.user = null }
@@ -85,8 +91,31 @@ export class CloudService {
     return (this.folder ??= new FolderRemote(root, () => this.folderDevice(), () => this.d.store.getState('folderMarker')))
   }
 
+  folderEvery(): number { const v = Number(this.d.store.getState('folderEvery') ?? 0); return Number.isFinite(v) && v >= 0 ? v : 0 }
+  /** In manual mode the folder is not touched unless the person asked for something; what waits stays here, as when it is unreachable. */
+  private gate(): FolderRemote {
+    if (this.folderEvery() === 0 && !this.opened) throw new CloudNetworkError('Waiting for "Sync now".')
+    return this.dir()
+  }
+  /** Runs something the person asked for with the folder open: in manual mode it is opened, looked at, and closed again. */
+  async withFolder<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.folderEvery() !== 0 || !this.configured('folder')) return fn()
+    this.opened++
+    try {
+      await this.folderLink?.check()
+      const out = await fn()
+      await this.sync.engines.folder.settle()
+      return out
+    } finally { if (--this.opened === 0) this.folderLink?.rest() }
+  }
+  setFolderEvery(seconds: number): CloudAccount {
+    this.d.store.setState('folderEvery', String(seconds))
+    if (this.configured('folder')) { this.sync.engines.folder.stop(); this.sync.engines.folder.begin() }
+    this.pushStatus(); return this.account()
+  }
+
   apiUrl(): string { return this.d.store.getState('apiUrl') ?? this.d.defaultUrl ?? '' }
-  account(): CloudAccount { return { apiUrl: this.apiUrl(), user: this.user, deviceId: this.deviceId, deviceName: this.d.store.getState('deviceName') ?? hostname(), avatar: this.avatar, folder: this.d.store.getState('folderPath') } }
+  account(): CloudAccount { return { apiUrl: this.apiUrl(), user: this.user, deviceId: this.deviceId, deviceName: this.d.store.getState('deviceName') ?? hostname(), avatar: this.avatar, folder: this.d.store.getState('folderPath'), folderEvery: this.folderEvery() } }
   /** The picture kept from an earlier run, if it is still the one the account points to. */
   private cachedAvatar(): string | null {
     try { const c = JSON.parse(this.d.store.getState('avatar') ?? 'null') as { url: string; data: string } | null; return c && this.user && c.url === this.user.avatarUrl ? c.data : null } catch { return null }
@@ -164,6 +193,7 @@ export class CloudService {
     if (!this.folderDevice()) s.setState('folderDeviceId', randomUUID())
     this.folder = null
     engine.begin(); this.pushStatus()
+    if (this.folderEvery() === 0) void this.syncNow().catch(() => undefined) // the first exchange with a folder just chosen
     // the folder can only take what is here: fetch what the cloud has and this computer never opened
     if (this.user) void this.sync.engines.cloud.syncNow().catch(() => undefined)
     return this.account()
@@ -177,7 +207,7 @@ export class CloudService {
     this.folder = null
     this.pushStatus()
   }
-  syncNow(): Promise<void> { return this.sync.syncNow() }
+  syncNow(): Promise<void> { return this.withFolder(() => this.sync.syncNow()) }
   conflicts(): CloudConflict[] { return this.sync.conflictList() }
   dispose(): void { this.sync.dispose() }
 }

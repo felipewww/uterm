@@ -15,6 +15,7 @@ const micId = ref(meetings.prefs.micId)
 const outputId = ref(meetings.prefs.outputId)
 const language = ref<Language>(meetings.prefs.language)
 const list = ref<AudioDevice[]>([])
+const muted = ref(meetings.prefs.startMuted)
 const consent = ref(meetings.prefs.consentSeen)
 const busy = ref(false)
 const linux = computed(() => meetings.platform === 'linux')
@@ -40,8 +41,8 @@ const close = (): void => { meetings.dialog = null }
 async function start(): Promise<void> {
   if (!consent.value) return
   busy.value = true
-  await setPrefs({ mode: mode.value, micId: micId.value, outputId: outputId.value, language: language.value, consentSeen: true })
-  started = await startMeeting({ title: title.value, projectId: projectId.value || null, folderId: folderId.value || null, mode: mode.value, micId: micId.value, outputId: outputId.value, language: language.value })
+  await setPrefs({ mode: mode.value, micId: micId.value, outputId: outputId.value, language: language.value, startMuted: muted.value, consentSeen: true })
+  started = await startMeeting({ title: title.value, projectId: projectId.value || null, folderId: folderId.value || null, mode: mode.value, micId: micId.value, outputId: outputId.value, language: language.value, micMuted: muted.value })
   busy.value = false
   if (started) close()
 }
@@ -63,6 +64,7 @@ async function testMac(): Promise<void> {
       <label v-if="mode !== 'system'">Microphone
         <select v-model="micId"><option value="">System default</option><option v-for="d in inputs" :key="d.id" :value="d.id">{{ d.label }}</option></select>
       </label>
+      <label v-if="mode !== 'system'" class="inline"><input v-model="muted" type="checkbox" /> Start with my mic muted (unmute whenever you want to speak)</label>
       <label v-if="mode !== 'mic' && linux">Output to record
         <select v-model="outputId"><option value="">System default</option><option v-for="d in outputs" :key="d.id" :value="d.id">{{ d.label }}</option></select>
       </label>

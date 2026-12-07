@@ -18,6 +18,8 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const peaks = ref<Partial<Record<Track, Uint8Array>>>({})
 const total = computed(() => Math.max(1, props.meeting.durationMs))
 const span = computed(() => total.value / zoom.value)
+const SPEEDS = [1, 1.25, 1.5, 2, 0.75]
+const faster = (): void => { rate.value = SPEEDS[(SPEEDS.indexOf(rate.value) + 1) % SPEEDS.length]! }
 const x = (ms: number): number => ((ms - from.value) / span.value) * 100
 const main = (): HTMLAudioElement | undefined => els.get(tracks.value[0]!)
 const bind = (t: Track, el: unknown): void => { if (el) els.set(t, el as HTMLAudioElement) }
@@ -94,8 +96,8 @@ function step(direction: 1 | -1): void {
 }
 function key(e: KeyboardEvent): void {
   if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], button')) return
-  if (e.code === 'Space') { e.preventDefault(); toggle() } else if (e.code === 'ArrowLeft') seek(at.value - 5000)
-  else if (e.code === 'ArrowRight') seek(at.value + 5000)
+  if (e.code === 'Space') { e.preventDefault(); toggle() } else if (e.code === 'ArrowLeft') seek(at.value - 10000)
+  else if (e.code === 'ArrowRight') seek(at.value + 10000)
 }
 onMounted(async () => {
   window.addEventListener('keydown', key)
@@ -117,14 +119,21 @@ defineExpose({ seek })
     </div>
     <input v-if="zoom > 1" v-model.number="from" class="mt-scroll" type="range" min="0" :max="total - span" step="100" aria-label="Move along the time line" />
     <div class="mt-controls">
-      <button type="button" class="mt-play" :aria-label="playing ? 'Pause' : 'Play'" @click="toggle">{{ playing ? '❚❚' : '▶' }}</button>
-      <button type="button" class="mt-btn" title="Previous mark" aria-label="Previous mark" @click="step(-1)">⏮</button>
-      <button type="button" class="mt-btn" title="Next mark" aria-label="Next mark" @click="step(1)">⏭</button>
-      <span class="mt-time">{{ clock(at) }} / {{ clock(meeting.durationMs) }}</span>
-      <select v-model.number="rate" aria-label="Speed"><option v-for="r in [0.75, 1, 1.25, 1.5, 2]" :key="r" :value="r">{{ r }}×</option></select>
-      <span class="mt-grow"></span>
-      <label v-for="t in tracks" :key="t" class="mt-volume" :class="t"><i aria-hidden="true"></i>{{ TRACK_LABEL[t] }}<input v-model.number="volume[t]" type="range" min="0" max="1" step="0.05" :aria-label="`Volume of ${TRACK_LABEL[t]}`" /></label>
-      <label class="mt-volume">Zoom<input v-model.number="zoom" type="range" min="1" :max="Math.max(1, Math.min(64, Math.round(total / 30000)))" step="1" aria-label="Zoom" /></label>
+      <div class="mt-when"><strong>{{ clock(at) }}</strong><span>{{ clock(meeting.durationMs) }}</span></div>
+      <div class="mt-transport">
+        <button type="button" title="Previous mark" aria-label="Previous mark" @click="step(-1)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3.5v9M12 4 6.5 8l5.500 4z" /></svg></button>
+        <button type="button" title="Back 10 seconds (←)" aria-label="Back 10 seconds" @click="seek(at - 10000)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.500 6A5 5 0 1 1 3 8.500M3.500 2.500V6H7" /></svg></button>
+        <button type="button" class="mt-play" :title="playing ? 'Pause (space)' : 'Play (space)'" :aria-label="playing ? 'Pause' : 'Play'" @click="toggle">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path :d="playing ? 'M4.5 3.5h2.2v9H4.5zM9.3 3.5h2.2v9H9.3z' : 'M5 3.2 13 8l-8 4.8z'" /></svg>
+        </button>
+        <button type="button" title="Forward 10 seconds (→)" aria-label="Forward 10 seconds" @click="seek(at + 10000)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.500 6A5 5 0 1 0 13 8.500M12.500 2.500V6H9" /></svg></button>
+        <button type="button" title="Next mark" aria-label="Next mark" @click="step(1)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12 3.500v9M4 4l5.500 4L4 12z" /></svg></button>
+        <button type="button" class="mt-speed" title="Playback speed" @click="faster">{{ rate }}×</button>
+      </div>
+      <div class="mt-mixer">
+        <label v-for="t in tracks" :key="t" :class="t"><i aria-hidden="true"></i><span>{{ TRACK_LABEL[t] }}</span><input v-model.number="volume[t]" type="range" min="0" max="1" step="0.05" :aria-label="`Volume of ${TRACK_LABEL[t]}`" /></label>
+        <label><i aria-hidden="true" class="none"></i><span>Zoom</span><input v-model.number="zoom" type="range" min="1" :max="Math.max(1, Math.min(64, Math.round(total / 30000)))" step="1" :disabled="total < 60000" aria-label="Zoom" /></label>
+      </div>
     </div>
   </section>
 </template>

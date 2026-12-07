@@ -1,18 +1,17 @@
-import { fold, type Meeting, type MeetingEvent, type MeetingFolder, type Segment, type Suggestion } from '@shared/meetings'
+import { fold, type Meeting, type MeetingEvent, type MeetingFolder, type Segment } from '@shared/meetings'
 import type { LocalDb } from '../db/sqliteStore'
 
 type Row = Record<string, unknown>
 const meeting = (r: Row): Meeting => ({
   id: r.id as string, title: r.title as string, folderId: (r.folder_id as string) ?? null, projectId: (r.project_id as string) ?? null, state: r.state as Meeting['state'],
   mode: r.mode as Meeting['mode'], createdAt: Number(r.created_at), durationMs: Number(r.duration_ms), language: r.language as Meeting['language'],
-  agentsAllowed: !!r.agents_allowed, transcript: r.transcript as Meeting['transcript'], transcriptError: r.transcript_error as string, dir: r.dir as string
+  transcript: r.transcript as Meeting['transcript'], transcriptError: r.transcript_error as string, dir: r.dir as string
 })
 const event = (r: Row): MeetingEvent => ({
   id: r.id as string, meetingId: r.meeting_id as string, type: r.type as MeetingEvent['type'], atMs: Number(r.at_ms), endMs: r.end_ms === null ? null : Number(r.end_ms),
   title: r.title as string, text: r.text as string, file: (r.file as string) ?? null
 })
-const segment = (r: Row): Segment => ({ id: r.id as string, meetingId: r.meeting_id as string, track: r.track as Segment['track'], startMs: Number(r.start_ms), endMs: Number(r.end_ms), text: r.text as string, edited: !!r.edited })
-const suggestion = (r: Row): Suggestion => ({ id: r.id as string, meetingId: r.meeting_id as string, title: r.title as string, description: r.description as string, atMs: r.at_ms === null ? null : Number(r.at_ms), state: r.state as Suggestion['state'], taskId: (r.task_id as string) ?? null })
+const segment = (r: Row): Segment => ({ id: r.id as string, meetingId: r.meeting_id as string, track: r.track as Segment['track'], startMs: Number(r.start_ms), endMs: Number(r.end_ms), text: r.text as string, edited: !!r.edited, speaker: r.speaker == null ? null : Number(r.speaker) })
 
 export class MeetingStore {
   constructor(private d: LocalDb) {}
@@ -20,14 +19,16 @@ export class MeetingStore {
   list(): Meeting[] { return this.d.all('SELECT * FROM meetings ORDER BY created_at DESC').map(meeting) }
   get(id: string): Meeting | null { const r = this.d.one('SELECT * FROM meetings WHERE id = ?', id); return r ? meeting(r) : null }
   save(m: Meeting): void {
-    this.d.run(`INSERT INTO meetings (id,title,folder_id,project_id,state,mode,created_at,duration_ms,language,agents_allowed,transcript,transcript_error,dir) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+    this.d.run(`INSERT INTO meetings (id,title,folder_id,project_id,state,mode,created_at,duration_ms,language,transcript,transcript_error,dir) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET title=excluded.title, folder_id=excluded.folder_id, project_id=excluded.project_id, state=excluded.state, duration_ms=excluded.duration_ms, language=excluded.language,
-      agents_allowed=excluded.agents_allowed, transcript=excluded.transcript, transcript_error=excluded.transcript_error`,
-    m.id, m.title, m.folderId, m.projectId, m.state, m.mode, m.createdAt, m.durationMs, m.language, m.agentsAllowed ? 1 : 0, m.transcript, m.transcriptError, m.dir)
+      transcript=excluded.transcript, transcript_error=excluded.transcript_error`,
+    m.id, m.title, m.folderId, m.projectId, m.state, m.mode, m.createdAt, m.durationMs, m.language, m.transcript, m.transcriptError, m.dir)
   }
   remove(id: string): void {
-    for (const t of ['meeting_events', 'meeting_segments', 'meeting_suggestions', 'meeting_tasks', 'meeting_sessions']) this.d.run(`DELETE FROM ${t} WHERE meeting_id = ?`, id)
+    for (const t of ['meeting_events', 'meeting_segments', 'meeting_tasks']) this.d.run(`DELETE FROM ${t} WHERE meeting_id = ?`, id)
     this.d.run('DELETE FROM meetings WHERE id = ?', id)
+    this.setSpeakers(id, {})
+    this.setState(`import:${id}`, '')
   }
   detachProject(projectId: string): void { this.d.run('UPDATE meetings SET project_id = NULL WHERE project_id = ?', projectId) }
 
@@ -47,9 +48,9 @@ export class MeetingStore {
   segments(meetingId: string): Segment[] { return this.d.all('SELECT * FROM meeting_segments WHERE meeting_id = ? ORDER BY start_ms, track', meetingId).map(segment) }
   segment(id: string): Segment | null { const r = this.d.one('SELECT * FROM meeting_segments WHERE id = ?', id); return r ? segment(r) : null }
   saveSegment(s: Segment): void {
-    this.d.run(`INSERT INTO meeting_segments (id,meeting_id,track,start_ms,end_ms,text,edited,norm) VALUES (?,?,?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET text=excluded.text, edited=excluded.edited, norm=excluded.norm`,
-    s.id, s.meetingId, s.track, s.startMs, s.endMs, s.text, s.edited ? 1 : 0, fold(s.text))
+    this.d.run(`INSERT INTO meeting_segments (id,meeting_id,track,start_ms,end_ms,text,edited,norm,speaker) VALUES (?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET start_ms=excluded.start_ms, end_ms=excluded.end_ms, text=excluded.text, edited=excluded.edited, norm=excluded.norm, speaker=excluded.speaker`,
+    s.id, s.meetingId, s.track, s.startMs, s.endMs, s.text, s.edited ? 1 : 0, fold(s.text), s.speaker ?? null)
   }
   removeSegment(id: string): void { this.d.run('DELETE FROM meeting_segments WHERE id = ?', id) }
   clearSegments(meetingId: string): void { this.d.run('DELETE FROM meeting_segments WHERE meeting_id = ?', meetingId) }
@@ -73,23 +74,17 @@ export class MeetingStore {
     return [...out.values()]
   }
 
-  suggestions(meetingId: string): Suggestion[] { return this.d.all('SELECT * FROM meeting_suggestions WHERE meeting_id = ? ORDER BY rowid', meetingId).map(suggestion) }
-  suggestion(id: string): Suggestion | null { const r = this.d.one('SELECT * FROM meeting_suggestions WHERE id = ?', id); return r ? suggestion(r) : null }
-  saveSuggestion(s: Suggestion): void {
-    this.d.run('INSERT INTO meeting_suggestions (id,meeting_id,title,description,at_ms,state,task_id) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state, task_id=excluded.task_id',
-      s.id, s.meetingId, s.title, s.description, s.atMs, s.state, s.taskId)
-  }
-
   taskIds(meetingId: string): string[] { return this.d.all('SELECT task_id FROM meeting_tasks WHERE meeting_id = ?', meetingId).map((r) => r.task_id as string) }
   meetingsOfTask(taskId: string): string[] { return this.d.all('SELECT meeting_id FROM meeting_tasks WHERE task_id = ?', taskId).map((r) => r.meeting_id as string) }
   linkTask(meetingId: string, taskId: string, on: boolean): void {
     if (on) this.d.run('INSERT OR IGNORE INTO meeting_tasks (meeting_id, task_id) VALUES (?,?)', meetingId, taskId)
     else this.d.run('DELETE FROM meeting_tasks WHERE meeting_id = ? AND task_id = ?', meetingId, taskId)
   }
-  sessionIds(meetingId: string): string[] { return this.d.all('SELECT session_id FROM meeting_sessions WHERE meeting_id = ?', meetingId).map((r) => r.session_id as string) }
-  meetingOfSession(sessionId: string): string | null { return (this.d.one('SELECT meeting_id FROM meeting_sessions WHERE session_id = ?', sessionId)?.meeting_id as string) ?? null }
-  linkSession(meetingId: string, sessionId: string): void { this.d.run('INSERT INTO meeting_sessions (session_id, meeting_id) VALUES (?,?) ON CONFLICT(session_id) DO UPDATE SET meeting_id = excluded.meeting_id', sessionId, meetingId) }
 
+  speakers(meetingId: string): Record<string, string> { return JSON.parse(this.getState(`speakers:${meetingId}`) || '{}') as Record<string, string> }
+  setSpeakers(meetingId: string, names: Record<string, string>): void { this.setState(`speakers:${meetingId}`, Object.keys(names).length ? JSON.stringify(names) : '') }
+  /** The ids kept under a prefix (`sync:`, `drop:`). */
+  stateKeys(prefix: string): string[] { return this.d.all("SELECT k FROM meeting_state WHERE instr(k, ?) = 1 AND v <> ''", prefix).map((r) => (r.k as string).slice(prefix.length)) }
   getState(k: string): string | null { return (this.d.one('SELECT v FROM meeting_state WHERE k = ?', k)?.v as string) ?? null }
   setState(k: string, v: string): void { this.d.run('INSERT INTO meeting_state (k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v) }
 }

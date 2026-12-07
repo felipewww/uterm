@@ -8,8 +8,6 @@ import { MeetingService, type MeetingDeps } from '../src/main/meetings/service'
 import { oggDurationMs, oggPackets } from '../src/main/meetings/ogg'
 import { parsePwDump, PushSource, RATE } from '../src/main/meetings/sources'
 import { windows } from '../src/main/meetings/windows'
-import { buildMeetingTools, ImageResult, visibleMeetings } from '../src/main/mcp/meetingTools'
-import type { McpToolDeps } from '../src/main/mcp/tools'
 import { clock, dropEcho, exportTranscript, parseClock, type Track } from '../src/shared/meetings'
 
 const dirs: string[] = []
@@ -90,6 +88,33 @@ describe('recording', () => {
     expect(service.store.get(m.id)!.state).toBe('ready')
   })
 
+  it('mutes only the microphone track, without warning about the silence asked for', () => {
+    vi.useFakeTimers()
+    const { service, hear } = make()
+    start(service)
+    service.toggleMic()
+    hear(40_000)
+    const st = service.status()!
+    expect(st.micMuted).toBe(true)
+    expect(st.tracks.find((t) => t.track === 'mic')).toMatchObject({ level: 0, silent: false })
+    expect(st.tracks.find((t) => t.track === 'system')!.level).toBeGreaterThan(0)
+    expect(st.warning).toBe('')
+    service.toggleMic()
+    hear(300)
+    expect(service.status()!.tracks.find((t) => t.track === 'mic')!.level).toBeGreaterThan(0)
+    service.stop()
+  })
+
+  it('can start already muted', () => {
+    vi.useFakeTimers()
+    const { service, hear } = make()
+    service.start({ title: '', projectId: null, folderId: null, mode: 'both', micId: '', outputId: '', language: 'auto', micMuted: true })
+    hear(500)
+    expect(service.status()).toMatchObject({ micMuted: true })
+    expect(service.status()!.tracks.find((t) => t.track === 'mic')!.level).toBe(0)
+    service.stop()
+  })
+
   it('removes a meeting with all its files', () => {
     vi.useFakeTimers()
     const { service, hear } = make()
@@ -102,52 +127,6 @@ describe('recording', () => {
     expect(existsSync(m.dir)).toBe(false)
     expect(service.store.list()).toEqual([])
     expect(service.store.events(m.id)).toEqual([])
-  })
-})
-
-describe('agents', () => {
-  const setup = () => {
-    vi.useFakeTimers()
-    const { service, hear } = make()
-    const meetings = ['p1', 'p2', null].map((p) => { const m = start(service, p); hear(1000); service.stop(); return m })
-    const deps = {
-      meetings: () => service,
-      projects: () => ({ store: { sessionProject: (id: string) => (id === 'in-p1' ? 'p1' : null) }, view: () => null })
-    } as unknown as McpToolDeps
-    const run = (name: string, args: Record<string, unknown>, sessionId: string) => {
-      const t = buildMeetingTools(deps).find((x) => x.name === name)!
-      return t.run(t.schema.parse(args), { sessionId })
-    }
-    return { service, meetings, deps, run }
-  }
-
-  it('sees nothing until the user allows a meeting, and then only of its own project or the one it was started from', async () => {
-    const { service, meetings: [one, two, loose], deps, run } = setup()
-    expect(visibleMeetings(deps, 'in-p1')).toEqual([])
-    for (const m of [one!, two!, loose!]) service.update({ id: m.id, agentsAllowed: true })
-    expect(visibleMeetings(deps, 'in-p1').map((m) => m.id)).toEqual([one!.id])
-    expect(visibleMeetings(deps, 'other')).toEqual([])
-    await expect(run('get_meeting', { meeting: two!.id }, 'in-p1')).rejects.toThrow('No such meeting')
-    service.linkSession(loose!.id, 'discuss')
-    expect(visibleMeetings(deps, 'discuss').map((m) => m.id)).toEqual([loose!.id])
-    expect(visibleMeetings(deps, null)).toEqual([])
-  })
-
-  it('reads the transcript by range and search, sees screenshots, and only proposes tasks', async () => {
-    const { service, meetings: [one], run } = setup()
-    const id = one!.id
-    service.update({ id, agentsAllowed: true })
-    service.addSegment({ meetingId: id, track: 'system', startMs: 1000, endMs: 4000, text: 'Vamos usar autenticação por token' })
-    service.addSegment({ meetingId: id, track: 'mic', startMs: 65_000, endMs: 66_000, text: 'Agreed' })
-    expect(await run('search_transcript', { meeting: id, query: 'AUTENTICACAO' }, 'in-p1')).toContain('token')
-    expect(await run('get_transcript', { meeting: id, from: '01:00' }, 'in-p1')).toBe('[01:05 | 65000] You: Agreed')
-    service.addScreenshot({ meetingId: id, atMs: 500, data: Uint8Array.of(0xff, 0xd8, 1) })
-    expect(await run('get_meeting_image', { meeting: id, at: '00:03' }, 'in-p1')).toBeInstanceOf(ImageResult)
-    await run('suggest_tasks', { meeting: id, tasks: [{ title: 'Write the ADR', at: '1:05' }] }, 'in-p1')
-    expect(service.store.suggestions(id)[0]).toMatchObject({ state: 'open', atMs: 65_000, taskId: null })
-    await run('save_meeting_analysis', { meeting: id, name: '../../Summary', content: '# Summary\nok' }, 'in-p1')
-    expect(service.analyses(id).map((a) => a.name)).toEqual(['Summary.md'])
-    expect(() => service.readAnalysis(id, '../metadata.json')).toThrow()
   })
 })
 

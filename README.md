@@ -27,6 +27,7 @@ uTerm never answers a permission prompt for you and never puts a chat UI between
 ## Features
 - **Projects:** a folder, a knowledge base in Markdown with `[[links]]` and a graph, and the agents working on it. Every project starts at its `CONTEXT.md`, which its agents read first; through uTerm's MCP server they search, read and write the documents. Works without an account; sync is optional.
 - **Tasks:** your own work and follow-ups across projects: My Focus, board and list, Markdown descriptions, checklists and history; agents reach them through MCP. Works without an account; sync is optional.
+- **Meetings:** record system audio and microphone (mute your mic whenever you like), mark moments, transcribe on your computer with the voices told apart, or import a Teams transcript. Recordings never go to the cloud; the ones you mark are copied to your shared folder.
 - **Sessions:** several agents at once, each in its own terminal; resume and import existing conversations; nested folders; live state (working, needs input, error); several Claude accounts; plain shell terminals.
 - **Voice input:** Whisper runs inside the app (offline, nothing to install). Record, review the text, send.
 - **Spoken replies:** per-session modes (silent, essential, balanced, conversational). Default voice is the system one (`say` on macOS, `espeak-ng` on Linux); optionally a [Chatterbox](https://github.com/resemble-ai/chatterbox) server by URL, or Google Gemini / OpenAI with your own API key.
@@ -43,14 +44,14 @@ Pre-built packages are produced by you with the commands in [Build](#build); the
 
 | Platform | Package | How to install |
 |---|---|---|
-| Linux | `uTerm-2.3.0.AppImage` or `.deb` | `chmod +x` and run the AppImage, or `sudo apt install ./uterm-desktop_2.3.0_amd64.deb` (rebuilt with the same version: `sudo dpkg -i` instead). Close uTerm first |
-| macOS (Apple Silicon) | `uTerm-2.3.0-arm64-mac.zip` | Unzip, move `uTerm.app` to `/Applications`, then `xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app` (the build is unsigned) |
+| Linux | `uTerm-2.5.0.AppImage` or `.deb` | `chmod +x` and run the AppImage, or `sudo apt install ./uterm-desktop_2.5.0_amd64.deb` (rebuilt with the same version: `sudo dpkg -i` instead). Close uTerm first |
+| macOS (Apple Silicon) | `uTerm-2.5.0-arm64-mac.zip` | Unzip, move `uTerm.app` to `/Applications`, then `xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app` (the build is unsigned) |
 
 Linux, after building (close uTerm first):
 ```bash
 cd desktop/release
-sudo dpkg -i uterm-desktop_2.3.0_amd64.deb   # installs or replaces; then open uTerm from the app menu
-./uTerm-2.3.0.AppImage                       # or run it without installing
+sudo dpkg -i uterm-desktop_2.5.0_amd64.deb   # installs or replaces; then open uTerm from the app menu
+./uTerm-2.5.0.AppImage                       # or run it without installing
 ```
 
 You also need at least one agent CLI installed and logged in (Claude Code, Codex or Kiro). On Linux, `sudo apt install espeak-ng` gives the default voice.

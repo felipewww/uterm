@@ -113,6 +113,10 @@ const isActive = (kind: string, ref: string): boolean => activeTab.value?.kind =
 const agents = computed(() => sessions.value.filter((s) => s.agentType !== 'shell'))
 const terminals = computed(() => sessions.value.filter((s) => s.agentType === 'shell'))
 const SECTIONS = [{ id: 'kb', label: 'Knowledge base', icon: 'book' }, { id: 'diagrams', label: 'Diagrams', icon: 'flow' }, { id: 'models', label: 'Data models', icon: 'model' }, { id: 'databases', label: 'Databases', icon: 'database' }, { id: 'agents', label: 'Agents', icon: 'bot' }, { id: 'terminals', label: 'Terminals', icon: 'agent' }] as const
+const openTasks = computed(() => tasks.list.filter((t) => t.projectId === pid.value && t.status !== 'done').length)
+const projectMeetings = computed(() => meetings.list.filter((m) => m.projectId === pid.value))
+const meetingsOpen = ref(localStorage.getItem('uterm.project.meetings') === '1')
+watch(meetingsOpen, (v) => localStorage.setItem('uterm.project.meetings', v ? '1' : '0'))
 const count = computed<Record<Section, number>>(() => ({ kb: projects.kb[pid.value]?.docs.length ?? 0, diagrams: flows.value.length, models: models.value.length, databases: connections.value.length, agents: agents.value.length, terminals: terminals.value.length }))
 </script>
 
@@ -149,21 +153,6 @@ const count = computed<Record<Section, number>>(() => ({ kb: projects.kb[pid.val
       <button v-if="p.kbReady" type="button" class="pj-graph" :class="{ on: isActive('graph', 'all') }" title="See how the documents and diagrams connect" @click="openTab('graph', 'all')">
         <ProjectIcon name="graph" /><span><strong>Knowledge graph</strong><small>How everything connects</small></span><ProjectIcon name="chevron" />
       </button>
-      <div class="pj-block pj-tasks">
-        <button type="button" class="pj-item" :class="{ on: isActive('tasks', 'all') }" title="The tasks of this project" @click="openTab('tasks', 'all')">
-          <ProjectIcon name="star" /><span class="pj-text">Tasks</span><small>{{ tasks.list.filter((t) => t.projectId === p!.id && t.status !== 'done').length }}</small>
-        </button>
-        <button type="button" class="pj-icon" title="New task in this project" aria-label="New task" @click="newTask({ projectId: p!.id })"><ProjectIcon name="plus" /></button>
-      </div>
-
-      <div class="pj-block pj-meetings">
-        <div class="pj-tasks">
-          <span class="pj-item pj-label"><ProjectIcon name="doc" /><span class="pj-text">Meetings</span><small>{{ meetings.list.filter((m) => m.projectId === p!.id).length }}</small></span>
-          <button type="button" class="pj-icon" title="Record a meeting of this project" aria-label="New recording" @click="newMeeting"><ProjectIcon name="plus" /></button>
-        </div>
-        <button v-for="m in meetings.list.filter((x) => x.projectId === p!.id).slice(0, 8)" :key="m.id" type="button" class="pj-item pj-meeting" :class="{ on: isActive('meeting', m.id) }" :title="m.title" @click="openTab('meeting', m.id)"><span class="pj-text">{{ m.title }}</span></button>
-      </div>
-
       <section v-for="s in SECTIONS" :key="s.id" class="pj-block">
         <div class="pj-section" :class="{ open: open[s.id] }">
           <button type="button" class="pj-toggle" :aria-expanded="open[s.id]" @click="open[s.id] = !open[s.id]">
@@ -218,6 +207,28 @@ const count = computed<Record<Section, number>>(() => ({ kb: projects.kb[pid.val
             <AgentIcon :agent="x.agentType" /><span class="pj-label">{{ x.title }}</span><i class="pj-dot" :class="{ live: x.running, ask: x.needsAttention }"></i>
           </button>
           <p v-if="!(s.id === 'agents' ? agents : terminals).length" class="pj-empty">{{ s.id === 'agents' ? 'No agents yet.' : 'No terminals yet.' }}</p>
+        </template>
+      </section>
+
+      <!-- the project's tasks and meetings have modules of their own: here they are only a way in, kept quiet at the end -->
+      <section class="pj-block pj-quiet">
+        <div class="pj-section">
+          <button type="button" class="pj-toggle" :class="{ on: isActive('tasks', 'all') }" title="The tasks of this project" @click="openTab('tasks', 'all')">
+            <ProjectIcon name="star" /><span>Tasks</span><em v-if="openTasks">{{ openTasks }}</em>
+          </button>
+          <button type="button" class="pj-icon" title="New task in this project" aria-label="New task" @click="newTask({ projectId: p!.id })"><ProjectIcon name="plus" /></button>
+        </div>
+      </section>
+      <section class="pj-block pj-quiet">
+        <div class="pj-section" :class="{ open: meetingsOpen }">
+          <button type="button" class="pj-toggle" :aria-expanded="meetingsOpen" @click="meetingsOpen = !meetingsOpen">
+            <ProjectIcon name="doc" /><span>Meetings</span><em v-if="projectMeetings.length">{{ projectMeetings.length }}</em><ProjectIcon name="chevron" />
+          </button>
+          <button type="button" class="pj-icon" title="Record a meeting of this project" aria-label="New recording" @click="newMeeting"><ProjectIcon name="plus" /></button>
+        </div>
+        <template v-if="meetingsOpen">
+          <button v-for="m in projectMeetings.slice(0, 8)" :key="m.id" type="button" class="pj-item" :class="{ on: isActive('meeting', m.id) }" :title="m.title" @click="openTab('meeting', m.id)"><ProjectIcon name="doc" /><span class="pj-label">{{ m.title }}</span></button>
+          <p v-if="!projectMeetings.length" class="pj-empty">None yet.</p>
         </template>
       </section>
     </div>

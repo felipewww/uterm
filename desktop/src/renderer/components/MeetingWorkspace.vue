@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { clock } from '@shared/meetings'
 import { closeMeetingTab, meetings, newMeeting, openMeeting } from '../meetings'
 import { projectName } from '../tasks'
+import { guard } from '../projects'
 import MeetingReview from './MeetingReview.vue'
 
 /** The tabs of open meetings, and the list to pick from. */
@@ -18,6 +19,10 @@ const shown = computed(() => {
   const f = meetings.filter
   return meetings.list.filter((m) => (f.kind === 'all' ? true : f.kind === 'folder' ? m.folderId === f.id : f.kind === 'project' ? m.projectId === f.id : !m.projectId) && (!hits.value || hits.value.has(m.id)))
 })
+async function importOnly(): Promise<void> {
+  const id = await guard(() => window.echo.meetings.importTranscript({ id: null }) as Promise<string | null>)
+  if (id) openMeeting(id)
+}
 const title = (id: string): string => meetings.list.find((m) => m.id === id)?.title ?? ''
 </script>
 
@@ -34,6 +39,7 @@ const title = (id: string): string => meetings.list.find((m) => m.id === id)?.ti
     <div v-else class="mt-home">
       <div class="mt-home-top">
         <input v-model="query" type="search" class="mt-search" placeholder="Search titles, transcripts and notes…" aria-label="Search meetings" />
+        <button type="button" class="mt-btn big" title="A Teams transcript (.vtt or .docx), without a recording" @click="importOnly">Import transcript</button>
         <button type="button" class="mt-record" @click="newMeeting"><i class="mt-dot" aria-hidden="true"></i>{{ meetings.status ? 'Open the recording' : 'New recording' }}</button>
       </div>
       <ul v-if="shown.length" class="mt-list">
@@ -46,7 +52,6 @@ const title = (id: string): string => meetings.list.find((m) => m.id === id)?.ti
               <small v-if="m.state === 'recovered'" class="mt-chip warn">recovered</small>
               <small v-if="m.transcript === 'done'" class="mt-chip">transcript</small>
               <small v-else-if="m.transcript === 'running'" class="mt-chip">transcribing…</small>
-              <small v-if="m.agentsAllowed" class="mt-chip">agents</small>
             </span>
             <span v-if="hits?.get(m.id)?.snippet" class="mt-snippet">{{ clock(hits.get(m.id)!.atMs ?? 0) }} · {{ hits.get(m.id)!.snippet }}</span>
           </button>
@@ -54,7 +59,7 @@ const title = (id: string): string => meetings.list.find((m) => m.id === id)?.ti
       </ul>
       <div v-else class="mt-empty">
         <strong>{{ query ? 'Nothing found' : 'No meetings yet' }}</strong>
-        <span v-if="!query">Record the computer's audio and your microphone, mark moments, take screenshots, and talk about it with an agent afterwards. Everything stays on this computer.</span>
+        <span v-if="!query">Record the computer's audio and your microphone, mark moments, take screenshots and transcribe afterwards, or import a Teams transcript. Everything stays on this computer.</span>
       </div>
     </div>
   </div>

@@ -561,6 +561,13 @@ export class CloudEngine {
     this.rt?.poke?.()
     return this.online ? this.run(() => this.afterConnect()) : Promise.resolve()
   }
+  /** Resolves once what was scheduled to be sent has gone (or failed): used before a manually opened folder is closed. */
+  async settle(maxMs = 30_000): Promise<void> {
+    const until = Date.now() + maxMs
+    await this.run(async () => {})
+    while ((this.timers.size || this.metaTimers.size || this.inflight.size) && Date.now() < until) await sleep(20)
+    await this.run(async () => {})
+  }
   /** Removes every link (signing in as someone else, or "stop syncing everything"). Local data is untouched. */
   forgetAll(): void { this.d.store.clearLinks(); this.d.store.setState('ignored', null); this.changed() }
 

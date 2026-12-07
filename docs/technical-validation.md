@@ -315,14 +315,16 @@ related items) and the filters.
 
 **Not tested:** macOS; the desktop notification itself and clicking it; an agent actually calling the task tools; reordering checklist items by drag; thousands of tasks in the interface; a task sync against the production API (the `task` resource is deployed there).
 
-## Meetings (`desktop/src/main/meetings`, `main/mcp/meetingTools.ts`)
+## Meetings (`desktop/src/main/meetings`)
 
 Verified on Linux (GNOME/Wayland, PipeWire 1.4.7) on 2026-12-07:
-- Unit tests: two tracks on one time line with pause and a lost source, recovery with a truncated file, full disk, removal, agent isolation.
-- Real app on a virtual PipeWire device: record, bookmark, note, indicator in another module, stop, playback of both tracks, seek,
-  transcription with Whisper base (spoken sample recognised), search, project tab.
+- Unit tests: two tracks on one time line with pause and a lost source, recovery with a truncated file, full disk, removal, muted start,
+  shared-folder sync between two stores, voice grouping, reading `.vtt` / `.docx` and finding their offset.
+- Real app on a virtual PipeWire device: record, bookmark, note, rename a mark while recording, indicator in another module, stop,
+  playback of both tracks, seek, transcription (spoken sample recognised), voices told apart and named, search, project tab.
+- Used by the author: recording on Linux and macOS, and transcription with the Fast model of a video with several people.
 - Encoding cost: about 3 s of CPU for 10 minutes of one track.
 
-**Not verified:** macOS entirely; screen capture, screenshots through the system picker, video clips and their playback, cropping; global
-shortcuts actually firing (registration succeeded); an agent using the meeting tools (including images) and the Discuss/Review buttons;
-the Small and Large models, Portuguese, and long recordings.
+**Not verified:** screen capture, video clips and their playback, cropping; global shortcuts actually firing (registration succeeded);
+the Balanced and Accurate models, Portuguese, long recordings; muting in a real meeting; meeting sync over a real shared folder
+between two computers; a transcript file really produced by Teams, and aligning one with real audio.

@@ -12,7 +12,7 @@ export type SyncTarget = 'cloud' | 'folder'
  * `folder`: the shared folder's path here, or null.
  * `avatar` is the profile picture as a data URL (fetched by the main process), or null when there is none yet.
  */
-export interface CloudAccount { apiUrl: string; user: CloudUser | null; deviceId: string | null; deviceName: string; avatar: string | null; folder: string | null }
+export interface CloudAccount { apiUrl: string; user: CloudUser | null; deviceId: string | null; deviceName: string; avatar: string | null; folder: string | null; /** seconds between looks at the folder; 0 = only on "Sync now" */ folderEvery?: number }
 export interface SyncInfo { state: SyncState; version: number; error?: string }
 export interface CloudStatus {
   /** The link to the cloud account, and to the shared folder. */
@@ -45,6 +45,7 @@ const Id = z.string().uuid()
 export const cloudSchemas = {
   setUrl: z.object({ apiUrl: z.string().max(300) }),
   folder: z.object({ path: z.string().min(1).max(1000) }),
+  folderEvery: z.object({ seconds: z.union([z.literal(0), z.literal(3), z.literal(15), z.literal(60), z.literal(300), z.literal(900)]) }),
   sync: z.object({ ids: z.array(Id).min(1).max(500) }),
   unsync: z.object({ ids: z.array(Id).min(1).max(500), deleteRemote: z.boolean().optional() }),
   activate: z.object({ id: Id.nullable() }),

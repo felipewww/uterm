@@ -47,8 +47,8 @@ If your computers cannot reach the cloud (a company proxy, for instance) but can
 
 Everything else works as above: you choose which diagrams sync (right-click, or **Sync all**), edits are saved here first, and two versions of the same diagram are never overwritten.
 
-- **The folder is not there.** If the Mac is off or the share is not mounted, the tile turns red and edits stay here as **Offline: saved here**. When it is back they go, or press **Sync now**.
-- **Not live.** Nothing pushes, so uTerm looks at the folder every few seconds; the diagram on screen follows within a few seconds, the rest when you open them.
+- **The folder is not there.** If the Mac is off or the share is not mounted, the tile turns red and edits stay here as **Offline: saved here**. When it is back, they go on the next **Sync now** (or by themselves, if you chose an interval).
+- **Only when you ask.** By default nothing is read from or written to the folder until you press **Sync now**; your changes wait here. In the account window each computer can instead look every 3 or 15 seconds, or every 1, 5 or 15 minutes.
 - **Both at once works.** Signed in to the cloud, you can also choose a folder. What you sync goes to both, and that computer passes changes between them while uTerm is running. Changes from your other cloud computers to a diagram you do not have open arrive when it reconnects, or on **Sync now**.
 
 ## The server

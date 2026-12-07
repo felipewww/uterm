@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import {
-  DEFAULT_MEETING_PREFS, dropEcho, exportTranscript, tracksOf, type Analysis, type CaptureMode, type Language, type Meeting, type MeetingDetail, type MeetingEvent,
-  type MeetingFolder, type MeetingPrefs, type RecorderStatus, type Segment, type Suggestion, type TrackStatus, type Track
+  DEFAULT_MEETING_PREFS, dropEcho, exportTranscript, tracksOf, type CaptureMode, type Language, type Meeting, type MeetingDetail, type MeetingEvent,
+  type MeetingFolder, type MeetingPrefs, type RecorderStatus, type Segment, type TrackStatus, type Track
 } from '@shared/meetings'
 import type { LocalDb } from '../db/sqliteStore'
 import { MeetingStore } from './store'
+import { speakerOf, type Turn } from './speakers'
+import type { ImportedLine } from './importTranscript'
 import { Recorder, type RecorderDeps } from './recorder'
 import { oggDurationMs } from './ogg'
 
@@ -69,9 +71,14 @@ export class MeetingService {
 
   // ---------- reading
   private need(id: string): Meeting { const m = this.store.get(id); if (!m) throw new Error('That meeting no longer exists.'); return m }
+  private syncState(id: string): MeetingDetail['sync'] {
+    const v = this.store.getState(`sync:${id}`)
+    return !v ? 'off' : (JSON.parse(v) as { digest: string | null }).digest === null ? 'waiting' : 'on'
+  }
+  touched(id: string): void { this.d.changed(id) }
   detail(id: string): MeetingDetail {
     const meeting = this.need(id)
-    return { meeting, events: this.store.events(id), segments: this.store.segments(id), suggestions: this.store.suggestions(id), analyses: this.analyses(id), taskIds: this.store.taskIds(id), sessionIds: this.store.sessionIds(id) }
+    return { meeting, events: this.store.events(id), segments: this.store.segments(id), taskIds: this.store.taskIds(id), sync: this.syncState(id), speakers: this.store.speakers(id), imported: !!this.store.getState(`import:${id}`) }
   }
   peaks(id: string): Partial<Record<Track, Uint8Array>> {
     const m = this.need(id)
@@ -83,11 +90,11 @@ export class MeetingService {
   // ---------- recording
   status(): RecorderStatus | null {
     if (!this.rec || !this.current) return null
-    return { meetingId: this.current.id, title: this.current.title, state: this.rec.paused ? 'paused' : 'recording', elapsedMs: this.rec.elapsedMs(), tracks: this.tracks, warning: this.warning, clipId: [...this.clips.keys()][0] ?? null }
+    return { meetingId: this.current.id, title: this.current.title, state: this.rec.paused ? 'paused' : 'recording', elapsedMs: this.rec.elapsedMs(), tracks: this.tracks, warning: this.warning, clipId: [...this.clips.keys()][0] ?? null, micMuted: this.rec.micMuted }
   }
   recording(): boolean { return !!this.rec }
 
-  start(i: { title: string; projectId: string | null; folderId: string | null; mode: CaptureMode; micId: string; outputId: string; language: Language }): Meeting {
+  start(i: { title: string; projectId: string | null; folderId: string | null; mode: CaptureMode; micId: string; outputId: string; language: Language; micMuted?: boolean }): Meeting {
     if (this.rec) throw new Error('A recording is already running.')
     this.stopTest()
     const id = randomUUID()
@@ -96,11 +103,12 @@ export class MeetingService {
     mkdirSync(join(dir, 'clips'), { recursive: true, mode: 0o700 })
     const m: Meeting = {
       id, title: i.title.trim() || dayTitle(new Date()), folderId: i.folderId, projectId: i.projectId, state: 'recording', mode: i.mode, createdAt: Date.now(), durationMs: 0,
-      language: i.language, agentsAllowed: false, transcript: 'none', transcriptError: '', dir
+      language: i.language, transcript: 'none', transcriptError: '', dir
     }
     this.store.save(m)
     this.writeMetadata(m)
     this.rec = new Recorder(dir, tracksOf(i.mode).map((track) => ({ track, device: track === 'mic' ? i.micId : i.outputId })), this.d)
+    this.rec.micMuted = !!i.micMuted // before any sound arrives
     this.current = m
     this.warning = ''
     this.timer = setInterval(() => this.tick(), 200)
@@ -123,6 +131,7 @@ export class MeetingService {
 
   pause(): void { if (!this.rec || !this.current) return; this.rec.pause(); this.setState('paused'); this.d.status(this.status()) }
   resume(): void { if (!this.rec || !this.current) return; this.rec.resume(); this.setState('recording'); this.d.status(this.status()) }
+  toggleMic(): void { if (!this.rec) return; this.rec.micMuted = !this.rec.micMuted; this.d.status(this.status()) }
   private setState(state: Meeting['state']): void {
     this.current = { ...this.need(this.current!.id), state, durationMs: this.rec!.elapsedMs() }
     this.store.save(this.current)
@@ -175,9 +184,9 @@ export class MeetingService {
   }
 
   // ---------- organising
-  update(i: { id: string; title?: string; folderId?: string | null; projectId?: string | null; language?: Language; agentsAllowed?: boolean }): Meeting {
+  update(i: { id: string; title?: string; folderId?: string | null; projectId?: string | null; language?: Language }): Meeting {
     const m = this.need(i.id)
-    const next: Meeting = { ...m, title: i.title?.trim() || m.title, folderId: i.folderId === undefined ? m.folderId : i.folderId, projectId: i.projectId === undefined ? m.projectId : i.projectId, language: i.language ?? m.language, agentsAllowed: i.agentsAllowed ?? m.agentsAllowed }
+    const next: Meeting = { ...m, title: i.title?.trim() || m.title, folderId: i.folderId === undefined ? m.folderId : i.folderId, projectId: i.projectId === undefined ? m.projectId : i.projectId, language: i.language ?? m.language }
     this.store.save(next)
     if (this.current?.id === next.id) this.current = next
     this.writeMetadata(next)
@@ -189,6 +198,8 @@ export class MeetingService {
     if (this.current?.id === id) throw new Error('Stop the recording first.')
     // only a folder named after the meeting is ever deleted
     if (basename(m.dir) === m.id) rmSync(m.dir, { recursive: true, force: true })
+    // a synced meeting is removed from the shared folder too, now or when it can be reached
+    if (this.store.getState(`sync:${id}`)) { this.store.setState(`sync:${id}`, ''); this.store.setState(`drop:${id}`, '1') }
     this.store.remove(id)
     this.d.changed(null)
   }
@@ -258,14 +269,6 @@ export class MeetingService {
     const m = this.need(e.meetingId)
     if (existsSync(join(m.dir, e.file))) appendFileSync(join(m.dir, e.file), data)
   }
-  /** A still of the clip, so agents that cannot watch video can still see it. */
-  clipFrame(i: { id: string; atMs: number; data: Uint8Array }): void {
-    const e = this.store.event(i.id)
-    if (!e || e.type !== 'clip' || !(i.data[0] === 0xff && i.data[1] === 0xd8)) return
-    const dir = join(this.need(e.meetingId).dir, 'clips', e.id)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, `${i.atMs}.jpg`), i.data, { mode: 0o600 })
-  }
   clipEnd(id: string): void {
     const e = this.clips.get(id)
     if (!e) return
@@ -273,30 +276,6 @@ export class MeetingService {
     const saved = this.store.event(id) ?? e
     this.store.saveEvent({ ...saved, endMs: Math.max(e.atMs, this.rec?.elapsedMs() ?? e.atMs) })
     this.d.changed(e.meetingId)
-  }
-
-  /** The picture on screen at a moment: a screenshot taken then, or a still of a clip that was running. */
-  imageAt(meetingId: string, at: { atMs?: number; eventId?: string }): { data: Buffer; mime: string; atMs: number } | null {
-    const m = this.need(meetingId)
-    const events = this.store.events(meetingId)
-    const read = (file: string, atMs: number) => ({ data: readFileSync(join(m.dir, file)), mime: file.endsWith('.png') ? 'image/png' : 'image/jpeg', atMs })
-    const frameOf = (clip: MeetingEvent, t: number) => {
-      const dir = join(m.dir, 'clips', clip.id)
-      const frames = existsSync(dir) ? readdirSync(dir).map((f) => Number(f.replace('.jpg', ''))).filter((n) => !Number.isNaN(n)).sort((a, b) => a - b) : []
-      const best = [...frames].reverse().find((n) => n <= t) ?? frames[0]
-      return best === undefined ? null : read(`clips/${clip.id}/${best}.jpg`, best)
-    }
-    if (at.eventId) {
-      const e = events.find((x) => x.id === at.eventId)
-      if (e?.type === 'screenshot' && e.file) return read(e.file, e.atMs)
-      return e?.type === 'clip' ? frameOf(e, at.atMs ?? e.atMs) : null
-    }
-    const t = at.atMs ?? 0
-    const clip = events.find((e) => e.type === 'clip' && e.atMs <= t && (e.endMs ?? e.atMs) >= t)
-    if (clip) { const f = frameOf(clip, t); if (f) return f }
-    const shots = events.filter((e) => e.type === 'screenshot')
-    const shot = [...shots].reverse().find((e) => e.atMs <= t + 2000)
-    return shot?.file ? read(shot.file, shot.atMs) : null
   }
 
   // ---------- transcript
@@ -308,6 +287,75 @@ export class MeetingService {
     this.d.changed(id)
   }
   addSegment(s: Omit<Segment, 'id' | 'edited'>): void { this.store.saveSegment({ ...s, id: randomUUID(), edited: false }); this.d.changed(s.meetingId) }
+  /** Gives each line of the system track the voice heard the most in it. */
+  setVoices(meetingId: string, turns: Turn[]): void {
+    for (const s of this.store.segments(meetingId)) if (s.track === 'system') this.store.saveSegment({ ...s, speaker: speakerOf(turns, s.startMs, s.endMs) })
+    this.writeTranscript(meetingId)
+    this.d.changed(meetingId)
+  }
+  /** An empty name goes back to "Speaker N". */
+  nameSpeaker(i: { id: string; speaker: number; name: string }): void {
+    this.need(i.id)
+    const names = this.store.speakers(i.id)
+    if (i.name.trim()) names[i.speaker] = i.name.trim()
+    else delete names[i.speaker]
+    this.store.setSpeakers(i.id, names)
+    this.writeTranscript(i.id)
+    this.d.changed(i.id)
+  }
+  /** Replaces the transcript with one made elsewhere; without a meeting, makes one that has no recording. */
+  importLines(id: string | null, title: string, lines: ImportedLine[]): Meeting {
+    let m = id ? this.need(id) : null
+    if (m && (this.current?.id === m.id || m.transcript === 'running')) throw new Error('Wait until the recording and the transcription are done.')
+    const end = Math.max(...lines.map((l) => l.endMs))
+    if (!m) {
+      const newId = randomUUID()
+      m = { id: newId, title: title.slice(0, 200) || dayTitle(new Date()), folderId: null, projectId: null, state: 'ready', mode: 'none', createdAt: Date.now(), durationMs: end, language: 'auto', transcript: 'done', transcriptError: '', dir: join(this.root(), newId) }
+      mkdirSync(m.dir, { recursive: true, mode: 0o700 })
+    }
+    const next: Meeting = { ...m, transcript: 'done', transcriptError: '' }
+    this.store.save(next)
+    this.writeMetadata(next)
+    this.store.clearSegments(next.id)
+    const names = [...new Set(lines.map((l) => l.name).filter(Boolean))].slice(0, 999)
+    this.store.setSpeakers(next.id, Object.fromEntries(names.map((n, i) => [String(i + 1), n])))
+    const original: Record<string, [number, number]> = {}
+    for (const l of lines) {
+      const segmentId = randomUUID()
+      original[segmentId] = [l.startMs, l.endMs]
+      this.store.saveSegment({ id: segmentId, meetingId: next.id, track: 'system', startMs: l.startMs, endMs: l.endMs, text: l.text, edited: false, speaker: names.indexOf(l.name) + 1 || null })
+    }
+    // their own times, so aligning can be redone without piling up errors
+    this.store.setState(`import:${next.id}`, JSON.stringify(original))
+    this.writeTranscript(next.id)
+    this.d.changed(next.id)
+    return next
+  }
+  imported(meetingId: string): ImportedLine[] {
+    const original = JSON.parse(this.store.getState(`import:${meetingId}`) || '{}') as Record<string, [number, number]>
+    return this.store.segments(meetingId).map((s) => ({ name: '', text: s.text, startMs: original[s.id]?.[0] ?? s.startMs, endMs: original[s.id]?.[1] ?? s.endMs }))
+  }
+  /** Moves imported lines so that theirs + offset = ours. `from` limits it to the lines at and after that one (a pause in the middle). */
+  shift(meetingId: string, offsetMs: number, from?: string): void {
+    const original = JSON.parse(this.store.getState(`import:${meetingId}`) || '{}') as Record<string, [number, number]>
+    const all = this.store.segments(meetingId)
+    const theirs = (s: Segment): [number, number] => original[s.id] ?? [s.startMs, s.endMs]
+    const first = from ? all.find((s) => s.id === from) : null
+    for (const s of all) {
+      const [start, end] = theirs(s)
+      if (first && start < theirs(first)[0]) continue
+      this.store.saveSegment({ ...s, startMs: Math.max(0, start + offsetMs), endMs: Math.max(0, end + offsetMs) })
+    }
+    this.writeTranscript(meetingId)
+    this.d.changed(meetingId)
+  }
+  /** "This line is at this moment of the recording." */
+  alignAt(i: { segmentId: string; atMs: number; onlyAfter: boolean }): void {
+    const s = this.store.segment(i.segmentId)
+    if (!s) return
+    const original = JSON.parse(this.store.getState(`import:${s.meetingId}`) || '{}') as Record<string, [number, number]>
+    this.shift(s.meetingId, i.atMs - (original[s.id]?.[0] ?? s.startMs), i.onlyAfter ? s.id : undefined)
+  }
   /** Once both tracks are done: removes what the microphone only repeated from the speakers. */
   cleanEcho(meetingId: string): void {
     const all = this.store.segments(meetingId)
@@ -327,43 +375,8 @@ export class MeetingService {
     if (!m || !existsSync(m.dir)) return
     writeFileSync(join(m.dir, 'transcript.json'), JSON.stringify(this.store.segments(id).map(({ track, startMs, endMs, text }) => ({ track, startMs, endMs, text })), null, 1), { mode: 0o600 })
   }
-  exportText(id: string, format: 'md' | 'txt' | 'srt'): string { return exportTranscript(this.need(id), this.store.segments(id), format) }
+  exportText(id: string, format: 'md' | 'txt' | 'srt'): string { return exportTranscript(this.need(id), this.store.segments(id), format, this.store.speakers(id)) }
 
-  // ---------- analyses (Markdown beside the recording) and suggested tasks
-  private analysisFile(id: string, name: string): string {
-    if (basename(name) !== name || !name.endsWith('.md') || name.startsWith('.')) throw new Error('That is not a document name.')
-    return join(this.need(id).dir, 'analyses', name)
-  }
-  analyses(id: string): Analysis[] {
-    const dir = join(this.need(id).dir, 'analyses')
-    if (!existsSync(dir)) return []
-    return readdirSync(dir).filter((f) => f.endsWith('.md')).map((name) => ({
-      name, title: /^#\s+(.+)$/m.exec(readFileSync(join(dir, name), 'utf8'))?.[1] ?? name.replace(/\.md$/, ''), updatedAt: statSync(join(dir, name)).mtimeMs
-    })).sort((a, b) => b.updatedAt - a.updatedAt)
-  }
-  readAnalysis(id: string, name: string): string { return readFileSync(this.analysisFile(id, name), 'utf8') }
-  saveAnalysis(id: string, name: string, content: string): void {
-    const file = this.analysisFile(id, name)
-    mkdirSync(join(this.need(id).dir, 'analyses'), { recursive: true })
-    writeFileSync(file, content, { mode: 0o600 })
-    this.d.changed(id)
-  }
-  removeAnalysis(id: string, name: string): void { rmSync(this.analysisFile(id, name), { force: true }); this.d.changed(id) }
-
-  suggest(meetingId: string, items: Array<{ title: string; description: string; atMs: number | null }>): Suggestion[] {
-    this.need(meetingId)
-    const out = items.map((i) => ({ id: randomUUID(), meetingId, ...i, state: 'open' as const, taskId: null }))
-    for (const s of out) this.store.saveSuggestion(s)
-    this.d.changed(meetingId)
-    return out
-  }
-  resolveSuggestion(id: string, taskId: string | null): void {
-    const s = this.store.suggestion(id)
-    if (!s) return
-    this.store.saveSuggestion({ ...s, state: taskId ? 'accepted' : 'dismissed', taskId })
-    if (taskId) this.store.linkTask(s.meetingId, taskId, true)
-    this.d.changed(s.meetingId)
-  }
+  // ---------- tasks
   linkTask(meetingId: string, taskId: string, on: boolean): void { this.store.linkTask(meetingId, taskId, on); this.d.changed(meetingId) }
-  linkSession(meetingId: string, sessionId: string): void { this.need(meetingId); this.store.linkSession(meetingId, sessionId); this.d.changed(meetingId) }
 }

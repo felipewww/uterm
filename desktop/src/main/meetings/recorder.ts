@@ -47,6 +47,8 @@ export class Recorder {
   private before = 0
   private readonly now: () => number
   private done = false
+  /** the person muted themselves here: the mic track gets silence, the device and the other apps are not touched */
+  micMuted = false
 
   constructor(readonly dir: string, devices: Array<{ track: Track; device: string }>, private deps: RecorderDeps) {
     this.now = deps.now ?? (() => performance.now())
@@ -75,7 +77,8 @@ export class Recorder {
     )
   }
 
-  private feed(l: Line, samples: Int16Array): void {
+  private feed(l: Line, heard: Int16Array): void {
+    const samples = this.micMuted && l.track === 'mic' ? new Int16Array(heard.length) : heard
     const t = this.now()
     l.lastData = t
     l.failure = ''
@@ -119,6 +122,8 @@ export class Recorder {
     const tracks = this.lines.map((l) => {
       if (!l.source && t >= l.retryAt && !this.done) this.open(l)
       const stalled = t - l.lastData > STALLED_AFTER
+      const muted = this.micMuted && l.track === 'mic'
+      if (muted) l.lastSound = t // silence asked for is not a problem to warn about
       const silent = !stalled && t - l.lastSound > SILENT_AFTER
       if (!this.paused) this.pad(l, this.elapsedMs(), 1000)
       const name = l.track === 'mic' ? 'Microphone' : 'System audio'

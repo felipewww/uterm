@@ -101,3 +101,6 @@
 .acct-url-inline { flex: 1 1 100%; }
 .acct-sync .acct-path { overflow-wrap: anywhere; }
 .acct-sync strong .acct-pill { margin-left: 6px; font-weight: 400; }
+.acct-every { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: var(--text-xs); color: var(--text-secondary); }
+.modal .acct-every { flex-direction: row; }
+.acct-every select { width: auto; font-size: var(--text-xs); }

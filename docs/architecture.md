@@ -59,6 +59,12 @@ screen scraping is used for semantics.
 
 - **One floating menu.** Every right-click / floating menu uses `FloatMenu.vue` (placement, stays inside the window, optional header) and `MenuItem.vue` (icon, label, hint, key, danger); the look is in `design/primitives.css` (`.menu*`). A new menu must use them, not its own markup.
 
+## Tasks
+`src/shared/tasks.ts` holds the pure rules (My Focus sections, card order as a fractional string rank, three-way merge, zod inputs);
+`src/main/tasks/` stores them in SQLite (`tasks`, `task_events` for notes and history, `task_counters` for the readable numbers) and
+sends the follow-up reminders; `src/main/mcp/taskTools.ts` gives agents the tools, scoped to the session's project. A task is identified
+by a UUID; `PREFIX-NNN` is only its readable name. Tag colours are kept in the window's local storage.
+
 ## Capability differences
 | | Claude Code | Codex CLI |
 |---|---|---|

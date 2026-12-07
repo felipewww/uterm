@@ -1,21 +1,25 @@
 # Cloud sync
 
-An optional uTerm account that keeps the **diagrams and data models you choose** in step between your own computers. uTerm works exactly the same without it, and nothing leaves your computer until you pick a diagram to sync.
+An optional uTerm account that keeps your **diagrams, data models, [projects](./projects) and [tasks](./tasks)** in step between your own computers. uTerm works exactly the same without it, and nothing leaves your computer until you sign in or choose a shared folder.
 
 ::: tip Not collaboration
-This is one person on several computers. There is no sharing, no live co-editing and no merge: if two computers change the same diagram at once, you choose which version stays.
+This is one person on several computers. There is no sharing and no live co-editing: if two computers change the same diagram or document at once, you choose which version stays.
 :::
 
 ## What is, and is not, synced
 
-| Synced, only if you choose | Never sent |
+| Synced | Never sent |
 |---|---|
-| Diagrams and their zooms | Terminals, agent sessions and history |
-| Data models | Database connections and passwords |
-| The groups that hold them | Your source code and folders |
-| | API keys, tokens, settings, open tabs |
+| Diagrams and their zooms, when you choose them | Terminals, agent sessions and history |
+| Data models, when you choose them | Database connections and passwords |
+| The groups that hold them | Your source code and folder paths |
+| Documents of a synced project (attachments are a switch) | API keys, tokens, settings, open tabs |
+| Tasks of a synced project, and tasks with no project (a switch) | |
 
 The server refuses any other kind of data, so this holds even if the app is changed.
+
+Projects have their own switch, on by default for a new one while you are signed in or have a sync folder. Tasks follow their project;
+those with no project have a switch in the Tasks sidebar, on by default. Tag colours stay on each computer.
 
 ## Turn it on
 

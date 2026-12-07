@@ -1,7 +1,7 @@
 # Projects and knowledge base
 
 A **project** joins three things: a folder on your computer, a knowledge base written in Markdown, and the agents working on it.
-It is not a task board and not a code editor. It works without an account and without a network.
+It is not a code editor. It works without an account and without a network.
 
 <Shot name="projects.png" alt="A project's sidebar and its knowledge graph" caption="Documents, diagrams and models of a project, and how they connect." />
 
@@ -47,9 +47,13 @@ database schemas. It also reads the history of the project's other sessions (you
 other projects through that server. This does not restrict what the agent can read on disk with
 its own tools.
 
+## Tasks
+
+**Tasks** in the project's sidebar opens a board with this project's [tasks](./tasks); **+** beside it creates one here.
+
 ## Sync (optional)
 
-On by default for a new project when you are signed in or have a sync folder; turn it off in the project settings. Documents, the context document, folders and associated diagrams go to your cloud account, your
+On by default for a new project when you are signed in or have a sync folder; turn it off in the project settings. Documents, the context document, folders, associated diagrams and the project's tasks go to your cloud account, your
 shared folder, or both. Attachments are a separate switch (up to 4 MB each).
 
 On the other computer the project appears with its documents. Choose a folder there to see files and start agents.

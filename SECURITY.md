@@ -39,6 +39,7 @@ By default **nothing**. Data leaves only when you turn a cloud feature on, and o
 | A cloud voice (OpenAI or Gemini) for spoken replies | The text of the replies that get spoken | That provider |
 | Cloud transcription | Your recorded audio | That provider |
 | English coach | What you type or say (text), to rewrite it more naturally | OpenAI |
+| Sync (cloud account or shared folder) | The diagrams you choose, synced projects with their documents, and tasks; never source code, sessions or passwords | The uTerm cloud server you set, or your folder |
 
 The agents themselves (Claude Code, Codex, Kiro) talk to their own vendors exactly as they do outside uTerm.
 The local database stores session titles, folders, the structured activity feed (including agent replies) and, if you enable it, English

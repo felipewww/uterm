@@ -1,20 +1,23 @@
 # Cloud sync
 
-An optional uTerm account that keeps the diagrams you choose in step between your own computers. uTerm stays local-first: without an
+An optional uTerm account that keeps diagrams, data models, projects and tasks in step between your own computers. uTerm stays local-first: without an
 account nothing here runs and nothing leaves the computer. This is not collaboration; it is one person, several computers.
 
 ## What is synced (and what never is)
 
-| Synced, only if you choose it | Never leaves the computer |
+| Synced | Never leaves the computer |
 |---|---|
 | Diagrams (flows) and their zooms | Terminals, agent sessions and their history |
 | Data models (ER) | Database connections and their passwords |
 | The folders that hold them | Source code, working directories |
-| | API keys, tokens, settings, open tabs |
+| Projects, their documents and (optional) attachments | API keys, tokens, settings, open tabs |
+| Tasks, with their checklist, notes, tags and references | Folder paths of this computer, tag colours |
 
 The API refuses any resource type that is not registered (its type registry, in the server project), so this is enforced on the server too,
-not only in the app. Nothing is sent automatically: a diagram goes up when you choose **Sync to the cloud** (or **Sync all**). Syncing a
+not only in the app. A diagram goes up when you choose **Sync to the cloud** (or **Sync all**). Syncing a
 diagram also syncs its zooms, the diagram it hangs from, and the folders above it, because the cloud needs those to place it.
+A project has its own sync switch, on by default for a new one while a destination is set up. A task follows its project; tasks with no
+project have a switch of their own, on by default.
 
 ## Parts
 
@@ -48,13 +51,12 @@ The Google OAuth client is a "Web application" client; set `GOOGLE_CLIENT_ID` an
 
 `users`, `devices`, `refresh_tokens`, `auth_codes`, and one generic table `resources`:
 
-`id` (UUID, the same on every computer), `owner_id`, `type` (`folder` | `diagram`), `name`, `folder_id`, `parent_id`, `meta` (JSON, small),
+`id` (UUID, the same on every computer), `owner_id`, `type` (`folder` | `diagram` | `project` | `document` | `attachment` | `task`), `name`, `folder_id`, `parent_id`, `meta` (JSON, small),
 `content` (JSON snapshot), `content_hash`, `version`, `meta_rev`, `created_at`, `updated_at`, `deleted_at` (a tombstone, kept 30 days so other
 computers learn of the removal), `last_device_id`.
 
 Two counters on purpose: **`version`** moves when the content changes and is the optimistic-concurrency token; **`meta_rev`** moves when the
-name, folder or parent changes and is last-write-wins (cheap to redo, and not worth a conflict dialog). A new kind of resource (a Markdown
-document, a project) is a new entry in the type registry; the tables, endpoints, ownership checks and channels need no change.
+name, folder or parent changes and is last-write-wins (cheap to redo, and not worth a conflict dialog). A new kind of resource is a new entry in the type registry; the tables, endpoints, ownership checks and channels need no change.
 
 ## REST
 
@@ -107,6 +109,12 @@ catch-up event. So the client reads over REST, subscribes with the version it re
 - **Removing** a synced diagram removes it from the cloud and from your other computers. One with unsent edits on another computer is kept
   there, no longer synced. **Stop syncing** keeps the local copy and the cloud copy and remembers to ignore it; **Remove from the cloud** deletes the cloud copy.
 - **Signing in as someone else** unlinks everything (the diagrams stay, local). The same account on a new computer simply downloads its list.
+
+## Tasks
+
+One resource per task (`desktop/src/main/cloud/taskSync.ts`, SQLite `task_links`). Unlike diagrams, two changed copies are merged field by
+field against the last version both agreed on: checklist, tags, references and notes merge item by item, the rest of the history only
+grows, and only a title or description changed differently on both sides becomes a conflict to choose.
 
 ## Shared folder (no account, no internet)
 

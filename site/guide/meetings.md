@@ -3,6 +3,8 @@
 Record a meeting from any app, mark the moments that matter, and go through it afterwards.
 **Meetings stay on this computer**: they never go to the cloud, only the ones you mark go to a shared folder.
 
+<Shot name="meetings.png" alt="Reviewing a meeting: both audio tracks, marked moments and the transcript with names" caption="After the meeting: your voice and the others on one time line, what you marked, and who said what." />
+
 ::: warning Ask first
 Recording other people may need their consent, and your company may forbid it. uTerm shows no one else that it is recording.
 :::
@@ -14,6 +16,8 @@ show what each source hears before you start: speak, and play something in the m
 
 While recording, a bar stays on screen in every module, with the time, the levels, pause and stop. It warns when a source stops
 delivering, when there is only silence, and when the disk is filling up. If uTerm closes unexpectedly, what had reached the disk is kept.
+
+<Shot name="meetings-recording.png" alt="A recording in progress with the microphone muted, notes being taken and the recording bar" caption="While recording: levels, your mic muted when you are not speaking, and notes with their time." />
 
 - **Mute mic** keeps your side out of the recording (it records silence) without touching the meeting app, which still hears you. You can also start the
   recording already muted.

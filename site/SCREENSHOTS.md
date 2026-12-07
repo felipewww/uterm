@@ -6,6 +6,8 @@ home: hero.png
 guide/sessions: agents.png, voice.png
 guide/diagrams: diagrams.png, er-model.png
 guide/projects: projects.png
+guide/meetings: meetings.png, meetings-recording.png
+guide/tasks: tasks.png, tasks-board.png, task.png
 guide/databases: databases.png, table-editor.png, delete-tables.png
 
 To replace one, drop a PNG (about 1600 px wide) with the same name.

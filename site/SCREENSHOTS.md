@@ -2,7 +2,7 @@
 
 The images in `public/screens/` are the real interface rendered with sample data (a made-up shop database, a checkout flow, three agent sessions), not captures of anyone's work. A page shows an image only when its file exists.
 
-home: hero.png
+home (slider, `.vitepress/theme/Tour.vue`): hero.png and one per module
 guide/sessions: agents.png, voice.png
 guide/diagrams: diagrams.png, er-model.png
 guide/projects: projects.png

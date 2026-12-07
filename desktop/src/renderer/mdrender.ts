@@ -27,17 +27,19 @@ md.core.ruler.after('inline', 'tasks', (state) => {
   for (let i = 2; i < t.length; i++) {
     if (t[i]!.type !== 'inline' || t[i - 1]!.type !== 'paragraph_open' || t[i - 2]!.type !== 'list_item_open') continue
     const first = t[i]!.children?.[0]
-    const m = first?.type === 'text' ? /^\[([ xX])\](\s+|$)/.exec(first.content) : null
+    const m = first?.type === 'text' ? /^\[([ xX]?)\](\s+|$)/.exec(first.content) : null
     if (!first || !m) continue
     first.content = first.content.slice(m[0].length)
-    const box = new state.Token('checkbox', '', 0); box.meta = { on: m[1] !== ' ' }
+    const box = new state.Token('checkbox', '', 0); box.meta = { on: m[1] === 'x' || m[1] === 'X' }
     t[i]!.children!.unshift(box)
     t[i - 2]!.attrJoin('class', 'task')
   }
 })
 md.renderer.rules.checkbox = (tokens, i) => `<input type="checkbox" disabled${(tokens[i]!.meta as { on: boolean }).on ? ' checked' : ''}> `
 
-interface Env { [key: string]: unknown; projectId: string; docs: KbDoc[]; dir: string }
+md.renderer.rules.softbreak = (_tokens, _i, _options, env) => ((env as unknown as Env).breaks ? '<br>\n' : '\n')
+
+interface Env { [key: string]: unknown; projectId: string; docs: KbDoc[]; dir: string; breaks?: boolean }
 /** `a/b` + `../c.png` → `a/c.png`; null when it climbs out of the knowledge base. */
 export function joinRel(dir: string, link: string): string | null {
   const out = link.startsWith('/') ? [] : dir.split('/').filter(Boolean)
@@ -68,7 +70,7 @@ export function looseTasks(text: string): string {
 }
 export function renderDoc(text: string, env: Env): string { return md.render(looseTasks(text.replace(/^---\n[\s\S]*?\n---\n/, '')), env as never) }
 
-export type LinkClick = { type: 'wiki'; target: string } | { type: 'diagram'; id: string } | { type: 'doc'; path: string } | { type: 'web'; url: string } | null
+export type LinkClick = { type: 'wiki'; target: string } | { type: 'diagram'; id: string } | { type: 'task'; id: string } | { type: 'doc'; path: string } | { type: 'web'; url: string } | null
 /** What a click on a link of the preview means. */
 export function linkOf(a: { dataset: Record<string, string | undefined>; getAttribute(n: string): string | null }, dir: string): LinkClick {
   const wiki = a.dataset.wiki
@@ -76,6 +78,8 @@ export function linkOf(a: { dataset: Record<string, string | undefined>; getAttr
   const href = a.getAttribute('href') ?? ''
   const dia = /^uterm:\/\/diagram\/([0-9a-fA-F-]{36})$/.exec(href)
   if (dia) return { type: 'diagram', id: dia[1]!.toLowerCase() }
+  const task = /^uterm:\/\/task\/([0-9a-fA-F-]{36})$/.exec(href)
+  if (task) return { type: 'task', id: task[1]!.toLowerCase() }
   if (/^https?:\/\//i.test(href)) return { type: 'web', url: href }
   const rel = joinRel(dir, decode(href.split('#')[0]!))
   return rel && isMarkdown(rel) ? { type: 'doc', path: rel } : null

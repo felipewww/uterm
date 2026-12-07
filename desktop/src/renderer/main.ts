@@ -11,5 +11,6 @@ import '@vue-flow/node-resizer/dist/style.css'
 initTheme()
 initTerminalBackground()
 import './styles/projects.css'
+import './styles/tasks.css'
 
 createApp(App).directive('backdrop-close', vBackdropClose).mount('#app')

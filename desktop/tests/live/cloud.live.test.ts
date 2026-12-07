@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ProjectService } from '../../src/main/projects/service'
 import { SqliteProjectStore } from '../../src/main/projects/store'
+import { TaskService } from '../../src/main/tasks/service'
 import { CloudService } from '../../src/main/cloud/service'
 import { LocalDb, SqliteCloudStore, SqliteDiagramStore, SqliteSessionRepo } from '../../src/main/db/sqliteStore'
 
@@ -22,7 +23,7 @@ async function computer(name: string, email = 'live@example.com', withProjects =
   let refresh: string | null = null
   const events: Array<{ ch: string; p: any }> = []
   const svc = new CloudService({
-    store, projects, platform: 'linux', appVersion: '2.1.1', defaultUrl: URL, devEmail: email,
+    store, projects, tasks: projects ? new TaskService({ db, projectName: (id) => projects.view(id)?.name ?? null, changed: () => undefined }) : null, platform: 'linux', appVersion: '2.1.1', defaultUrl: URL, devEmail: email,
     secrets: { get: () => refresh, set: async (_n, v) => { refresh = v; return true }, remove: () => { refresh = null }, persistent: () => true },
     send: (ch, p) => events.push({ ch, p }),
     // the "browser": follows the API's redirect and then calls the app's loopback address, like a real browser would
@@ -32,7 +33,8 @@ async function computer(name: string, email = 'live@example.com', withProjects =
   await svc.login()
   await until(() => svc.status().conn === 'online', 6000, 'online ' + name)
   const state = (id: string) => svc.status().links[id]?.state
-  return { projects, db, store, diagrams, repo, svc, name, events, state, refreshToken: () => refresh }
+  const tasks = (svc as unknown as { d: { tasks: TaskService } }).d.tasks
+  return { tasks, projects, db, store, diagrams, repo, svc, name, events, state, refreshToken: () => refresh }
 }
 type C = Awaited<ReturnType<typeof computer>>
 const nodes = (c: C, id: string) => (JSON.parse(c.store.diagram(id)!.json).nodes ?? []).length
@@ -118,5 +120,24 @@ describe.skipIf(!URL)('live: a project between two computers', () => {
     await until(() => existsSync(b('attachments/big.png')), 20000, 'attachment arrives')
     expect(A.svc.conflicts()).toEqual([]); expect(B.svc.conflicts()).toEqual([])
     A.svc.dispose(); B.svc.dispose(); A.projects!.close(); B.projects!.close()
+  }, 90000)
+})
+
+describe.skipIf(!URL)('live: tasks between two computers', () => {
+  it('carries a task, follows edits both ways and removes it', async () => {
+    const email = `live-tasks-${Date.now()}@example.com`
+    const A = await computer('A', email, true); const B = await computer('B', email, true)
+    const p = A.projects!.create({ name: 'Atlas' }); A.projects!.update({ id: p.id, sync: true })
+    const t = A.tasks.create({ title: 'Review', projectId: p.id, refs: [{ kind: 'url', ref: 'https://example.com/T-1', label: 'T-1' }] })
+    const loose = A.tasks.create({ title: 'Loose' })
+    await until(() => !!B.tasks.find(t.id) && !!B.tasks.find(loose.id), 15000, 'B has the tasks')
+    B.tasks.update(t.id, { status: 'doing' }); B.tasks.note(t.id, 'from B', undefined)
+    await until(() => A.tasks.find(t.id)?.status === 'doing', 15000, 'A sees the change')
+    expect(A.tasks.events(t.id).map((e) => e.text)).toContain('from B')
+    A.tasks.update(t.id, { title: 'Review the design' })
+    await until(() => B.tasks.find(t.id)?.title === 'Review the design', 15000, 'B sees the title')
+    B.tasks.remove([loose.id])
+    await until(() => !A.tasks.find(loose.id), 15000, 'removal reaches A')
+    A.svc.dispose(); B.svc.dispose()
   }, 90000)
 })

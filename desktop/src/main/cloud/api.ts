@@ -1,6 +1,6 @@
 import type { CloudDevice, CloudUser } from '@shared/cloud'
 
-export type ResourceKind = 'folder' | 'diagram' | 'project' | 'document' | 'attachment'
+export type ResourceKind = 'folder' | 'diagram' | 'project' | 'document' | 'attachment' | 'task'
 /** What the cloud API says about a resource (no content). */
 export interface RemoteItem {
   id: string; type: ResourceKind; name: string; folderId: string | null; parentId: string | null; meta: Record<string, unknown>

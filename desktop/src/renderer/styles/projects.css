@@ -238,8 +238,6 @@
 .pj-work > .personal { flex: 1; min-height: 0; border-top: 1px solid var(--divider); }
 /* statistics use the whole centre: no maximum width, and the calendar grows with it */
 .pj-work .pv-inner { max-width: none; width: 100%; box-sizing: border-box; }
-.pj-work .pv-week { max-width: none; }
-.pj-work .pv-calendar .pv-cell { aspect-ratio: auto; height: clamp(14px, 2.4cqw, 24px); }
 .sidebar.pj-side .pj-icon.on { background: var(--accent-soft); color: var(--accent-text); }
 
 /* what the graph shows: a legend floating over it, each line a switch */

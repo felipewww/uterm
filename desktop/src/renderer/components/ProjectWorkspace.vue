@@ -13,6 +13,9 @@ import ProjectStart from './ProjectStart.vue'
 import ProjectStats from './ProjectStats.vue'
 import QueryPane from './QueryPane.vue'
 import TableEditor from './TableEditor.vue'
+import TaskBoard from './TaskBoard.vue'
+import TaskFilters from './TaskFilters.vue'
+import { } from '../projects'
 
 /** What the active tab of a project shows. Terminals are not drawn here: the app's terminal pane shows them. */
 const tab = activeTab
@@ -38,11 +41,14 @@ async function removeZoom(id: string, parentId: string): Promise<void> { await d
 
     <MarkdownDoc v-else-if="tab?.kind === 'doc'" :key="`${project.id}:${tab.ref}`" :project-id="project.id" :doc-ref="tab.ref" />
     <KnowledgeGraph v-else-if="tab?.kind === 'graph'" :key="`${project.id}:${tab.ref}`" :project-id="project.id" :around="tab.ref" />
+    <div v-else-if="tab?.kind === 'tasks'" class="tk"><TaskFilters :project-id="project.id" /><TaskBoard :project-id="project.id" /></div>
     <ProjectStats v-else-if="tab?.kind === 'stats'" :key="project.id" :project-id="project.id" />
-    <div v-else-if="diagram" class="dv"><div class="dv-main">
+    <div v-else-if="diagram" class="dv">
+<div class="dv-main">
       <ErCanvas v-if="diagram.kind === 'er'" :id="diagram.id" :key="diagram.id" :all="store.diagrams" />
       <DiagramCanvas v-else :id="diagram.id" :key="diagram.id" :all="store.diagrams" @open="(to) => openTab('diagram', to)" @remove="removeZoom" />
-    </div></div>
+    </div>
+</div>
     <div v-else-if="query" class="pj-query">
       <TableEditor v-if="query.table" :key="query.id" :tab="query" />
       <QueryPane v-else :key="query.id" :tab="query" />

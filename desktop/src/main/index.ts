@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, safeStorage, session, shell, protocol } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, safeStorage, session, shell, protocol } from 'electron'
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -29,6 +29,9 @@ import { parseVoiceId } from '@shared/voices'
 import { KB_SCHEME, registerProjectIpc, serveKnowledgeImages } from './projects/ipc'
 import { ProjectService } from './projects/service'
 import { SqliteProjectStore } from './projects/store'
+import { TaskService } from './tasks/service'
+import { registerTaskIpc } from './tasks/ipc'
+import { taskKey } from '@shared/tasks'
 import { PLAIN_SPEECH_INSTRUCTIONS, SPEECH_INSTRUCTIONS, withContext } from './speechInstructions'
 import { claudeProfiles } from './agents/claudeProfiles'
 import { McpManager } from './mcp/manager'
@@ -58,6 +61,7 @@ import { VoiceCoordinator } from './voice/voiceCoordinator'
 let win: BrowserWindow | null = null
 let settings: AppSettings = { ...DEFAULT_SETTINGS }
 let projects: ProjectService | null = null
+let tasks: TaskService | null = null
 protocol.registerSchemesAsPrivileged([{ scheme: KB_SCHEME, privileges: { standard: true, secure: true } }])
 let mcp: McpManager | null = null // uTerm's MCP servers: set once the database and the key store are up
 let quitting = false
@@ -152,6 +156,21 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   await sessions.load()
   if (localDb) {
     projects = new ProjectService({ kbRoot: join(app.getPath('userData'), 'knowledge'), store: new SqliteProjectStore(localDb), trash: (p) => shell.trashItem(p), changed: (id) => send('projects:changed', { id }) })
+    const names = projects
+    tasks = new TaskService({ db: localDb, projectName: (id) => names.view(id)?.name ?? null, changed: () => send('tasks:changed') })
+    // follow-up reminders, while the app is open and only when switched on
+    const remind = (): void => {
+      if (!Notification.isSupported()) return
+      const due = tasks?.takeReminders() ?? []
+      if (!due.length) return
+      const n = new Notification(due.length === 1
+        ? { title: `Follow up: ${taskKey(due[0]!)}`, body: `${due[0]!.title}${due[0]!.waitingFor ? ` · waiting for ${due[0]!.waitingFor}` : ''}` }
+        : { title: `${due.length} follow-ups for today`, body: due.slice(0, 3).map((t) => t.title).join('\n') })
+      n.on('click', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus() }; send('tasks:open', { id: due.length === 1 ? due[0]!.id : null }) })
+      n.show()
+    }
+    setInterval(remind, 5 * 60_000).unref()
+    setTimeout(remind, 15_000).unref()
   }
   if (timeStore) {
     const recorder = new TimeRecorder(timeStore, (id) => {
@@ -170,7 +189,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   await secrets.load()
   // optional cloud account: nothing here touches the network until someone signs in
   const cloud = localDb ? new CloudService({
-      projects,
+      projects, tasks,
     store: new SqliteCloudStore(localDb), secrets, send, platform: process.platform, appVersion: app.getVersion(),
     openExternal: (u) => shell.openExternal(u), defaultUrl: process.env.UTERM_CLOUD_URL, devEmail: process.env.UTERM_CLOUD_DEV_EMAIL
   }) : null
@@ -383,7 +402,8 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
       dbConnections: () => dbs().list(hasPass),
       dbSchemas: (id) => dbManager.schemas(id, savedTarget(id)),
       diagramsChanged: () => send('diagrams:changed'),
-      projects: () => projects
+      projects: () => projects,
+      tasks: () => tasks
     }
   })
   try { await mcp.init() } catch (e) { notice('warn', `uTerm's MCP server could not start: ${(e as Error).message}`) }
@@ -405,8 +425,9 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   registerProjectIpc({
     ipcMain, projects, diagrams: diagramStore ?? null,
     createSession: (a) => sessions.create(a),
-    detachSessions: (id) => sessions.detachProject(id)
+    detachSessions: (id) => { sessions.detachProject(id); tasks?.detachProject(id) }
   })
+  registerTaskIpc({ ipcMain, tasks })
   serveKnowledgeImages(protocol, () => projects)
   const cl = () => { if (!cloud) throw new Error('The cloud needs the local database, which is not available.'); return cloud }
   ipcMain.handle('sync:status', () => cloud?.status() ?? null)

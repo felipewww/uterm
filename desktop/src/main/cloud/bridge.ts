@@ -3,6 +3,8 @@ import type { SqliteCloudStore } from '../db/sqliteStore'
 import type { RemoteApi } from './api'
 import type { ProjectService } from '../projects/service'
 import { ProjectSync } from './projectSync'
+import { TaskSync } from './taskSync'
+import type { TaskService } from '../tasks/service'
 import { CloudEngine, type EngineDeps, type Peer } from './engine'
 import type { Realtime, RealtimeHandlers } from './realtime'
 
@@ -23,6 +25,8 @@ export interface HubDeps {
   retryMs?: number
   /** When there are projects, they sync to the same destinations. */
   projects?: ProjectService | null
+  /** Tasks go with them (they need the projects to know what syncs). */
+  tasks?: TaskService | null
 }
 
 /**
@@ -34,6 +38,7 @@ export class SyncHub {
   readonly engines: Record<SyncTarget, CloudEngine>
   private lastApplied = new Map<string, SyncTarget>()
   private projectSync: Partial<Record<SyncTarget, ProjectSync>> = {}
+  private taskSync: Partial<Record<SyncTarget, TaskSync>> = {}
 
   constructor(private d: HubDeps) {
     const make = (t: SyncTarget): CloudEngine => {
@@ -55,8 +60,16 @@ export class SyncHub {
         changed: () => d.ui.status(this.status())
       }) : null
       if (projects) this.projectSync[t] = projects
+      const tasks = d.tasks && d.projects ? new TaskSync({
+        target: t, tasks: d.tasks, projects: d.projects, api: d[t].api, debounceMs: d.debounceMs,
+        online: () => d.configured(t) && this.engines[t].isOnline(),
+        say: (text) => this.engines[t].notify(text),
+        changed: () => d.ui.status(this.status())
+      }) : null
+      if (tasks) this.taskSync[t] = tasks
       return new CloudEngine({
-        extra: projects ?? undefined,
+        // projects first: a task of a project made elsewhere needs the project to be here
+        extra: projects ? { poke: () => { projects.poke(); tasks?.poke() }, since: (id) => projects.since(id) ?? tasks?.since(id) ?? null } : undefined,
         store: t === 'cloud' ? d.store : d.store.as('folder'), ...d[t], peer, debounceMs: d.debounceMs, retryMs: d.retryMs,
         // a bridge needs the content to pass it on; the folder is close by, and the other computer may be off later
         eager: () => t === 'folder' || d.configured('folder'),
@@ -72,7 +85,10 @@ export class SyncHub {
     if (d.projects) {
       d.projects.onLocalChange(() => { for (const p of Object.values(this.projectSync)) p.poke() })
       d.projects.onRemoved = (id) => { for (const p of Object.values(this.projectSync)) p.removed(id) }
+      // switching a project's sync changes which tasks travel
+      d.projects.onLocalChange(() => { for (const t of Object.values(this.taskSync)) t.poke() })
     }
+    d.tasks?.onLocalChange(() => { for (const t of Object.values(this.taskSync)) t.poke() })
   }
 
   private active(): CloudEngine[] { return TARGETS.filter((t) => this.d.configured(t)).map((t) => this.engines[t]) }
@@ -84,10 +100,10 @@ export class SyncHub {
     if (this.d.configured('folder')) for (const [id, f] of Object.entries(folder.links)) { const c = links[id]; if (!c || RANK[f.state] > RANK[c.state]) links[id] = f }
     return { conn: cloud.conn, folderConn: folder.conn, account: this.d.cloud.account(), links, conflicts: cloud.conflicts + folder.conflicts + this.documentConflicts().length, notice: cloud.notice ?? folder.notice }
   }
-  private documentConflicts(): CloudConflict[] { return TARGETS.flatMap((t) => (this.projectSync[t]?.conflicts() ?? []).map((c) => ({ ...c, target: t }))) }
+  private documentConflicts(): CloudConflict[] { return TARGETS.flatMap((t) => [...(this.projectSync[t]?.conflicts() ?? []), ...(this.taskSync[t]?.conflicts() ?? [])].map((c) => ({ ...c, target: t }))) }
   conflictList(): CloudConflict[] { return [...TARGETS.flatMap((t) => this.engines[t].conflictList().map((c) => ({ ...c, target: t }))), ...this.documentConflicts()] }
   /** The links to a destination are gone (another account or folder): so are the ones of its projects. */
-  forgetProjects(t: SyncTarget): void { this.projectSync[t]?.forgetAll() }
+  forgetProjects(t: SyncTarget): void { this.projectSync[t]?.forgetAll(); this.taskSync[t]?.forgetAll() }
 
   onLocalChange(c: LocalChange): void { for (const e of this.both()) e.onLocalChange(c) }
   /** Syncs the diagrams to every destination. One that cannot be reached right now takes them when it comes back. */
@@ -106,14 +122,15 @@ export class SyncHub {
   }
   async activate(id: string | null): Promise<void> { await Promise.all(this.both().map((e) => e.activate(id))) }
   async beforeOpen(id: string): Promise<void> { await Promise.all(this.both().map((e) => e.beforeOpen(id))) }
-  async syncNow(): Promise<void> { await Promise.all(this.active().map((e) => e.syncNow())); await Promise.all(Object.values(this.projectSync).map((p) => p.pass())) }
+  async syncNow(): Promise<void> { await Promise.all(this.active().map((e) => e.syncNow())); await Promise.all(Object.values(this.projectSync).map((p) => p.pass())); await Promise.all(Object.values(this.taskSync).map((p) => p.pass())) }
   resolve(id: string, keep: 'mine' | 'cloud'): Promise<void> {
     const c = this.conflictList().find((x) => x.id === id)
     const t = c?.target ?? 'cloud'
+    if (c?.kind === 'task') return this.taskSync[t]!.resolve(id, keep)
     return c?.kind === 'doc' ? this.projectSync[t]!.resolve(id, keep) : this.engines[t].resolve(id, keep)
   }
   reportLocalEdit(id: string, doc: unknown): Promise<void> {
     return this.engines[this.lastApplied.get(id) ?? (this.d.configured('cloud') ? 'cloud' : 'folder')].reportLocalEdit(id, doc)
   }
-  dispose(): void { for (const e of this.both()) e.dispose(); for (const p of Object.values(this.projectSync)) p.dispose() }
+  dispose(): void { for (const e of this.both()) e.dispose(); for (const p of Object.values(this.projectSync)) p.dispose(); for (const p of Object.values(this.taskSync)) p.dispose() }
 }

@@ -51,7 +51,13 @@ export const INTERNAL_TOOLS: McpToolInfo[] = [
   { name: 'read_document', title: 'Read a document', description: 'Project sessions only: one Markdown document.', write: false },
   { name: 'get_backlinks', title: 'Read backlinks', description: 'Project sessions only: what links to a document and from it.', write: false },
   { name: 'get_graph', title: 'Read the knowledge graph', description: 'Project sessions only: how documents and diagrams are linked.', write: false },
-  { name: 'write_document', title: 'Write a document', description: 'Project sessions only: creates or replaces a document.', write: true }
+  { name: 'write_document', title: 'Write a document', description: 'Project sessions only: creates or replaces a document.', write: true },
+  { name: 'list_tasks', title: 'List tasks', description: 'Your tasks (of the session\u2019s project, or the ones of no project).', write: false },
+  { name: 'get_task', title: 'Read a task', description: 'Description, checklist, related resources and notes.', write: false },
+  { name: 'create_task', title: 'Create a task', description: 'A new task in the session\u2019s project.', write: true },
+  { name: 'update_task', title: 'Update a task', description: 'Fields, status, priority, dates and who it waits for.', write: true },
+  { name: 'add_task_note', title: 'Add a note to a task', description: 'A note in its history, optionally rescheduling the follow-up.', write: true },
+  { name: 'update_checklist', title: 'Change a checklist', description: 'Adds, ticks, rewrites or removes checklist items.', write: true }
 ]
 
 export interface McpInternal {

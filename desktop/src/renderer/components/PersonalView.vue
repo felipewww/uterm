@@ -179,60 +179,62 @@ const hide = () => { tip.value = null }
         </div>
       </section>
 
-      <section class="pv-card">
-        <div class="pv-card-head">
-          <h3>Strength of your days</h3>
-          <span class="pv-legend">Less<i v-for="n in 5" :key="n" class="pv-cell" :class="`l${n - 1}`"></i>More</span>
-        </div>
-        <div class="pv-strength">
-        <div class="pv-calendar" role="grid" aria-label="Your time per day, last 26 weeks">
-          <div class="pv-weekdays"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
-          <div v-for="w in calendar" :key="w.key" class="pv-week">
-            <span class="pv-month">{{ w.month }}</span>
-            <button
-              v-for="c in w.cells" :key="c.key" class="pv-cell" :class="[`l${c.level}`, { future: c.future, on: c.key === selected }]" :disabled="c.future"
-              :aria-label="`${dayLabel(c.key)}: ${duration(c.you)}`" @click="picked = c.key" @mouseleave="hide" @blur="hide"
-              @mouseenter="show($event, dayLabel(c.key), [{ text: `You ${duration(c.you)} · agents ${duration(c.agent)}` }, ...(c.estimated ? [{ text: 'Estimated from your messages' }] : [])])"
-              @focus="show($event, dayLabel(c.key), [{ text: `You ${duration(c.you)} · agents ${duration(c.agent)}` }])"
-            ></button>
+      <div class="pv-top">
+        <section class="pv-card">
+          <div class="pv-card-head">
+            <h3>Strength of your days</h3>
+            <span class="pv-legend">Less<i v-for="n in 5" :key="n" class="pv-cell" :class="`l${n - 1}`"></i>More</span>
           </div>
-        </div>
-        <dl class="pv-summary">
-          <div><dt>Active days</dt><dd>{{ summary.days }}</dd></div>
-          <div><dt>Average per active day</dt><dd>{{ duration(summary.average) }}</dd></div>
-          <div v-if="summary.best"><dt>Best day</dt><dd><button @click="picked = summary.best.key">{{ duration(summary.best.you) }}<small>{{ dayLabel(summary.best.key) }}</small></button></dd></div>
-        </dl>
-        </div>
-        <p v-if="summary.estimated" class="pv-note">Days before recording started are estimated from your messages.</p>
-      </section>
-
-      <section class="pv-card">
-        <div class="pv-card-head">
-          <h3>{{ selected === todayKey ? 'Today' : dayLabel(selected) }}, through the day</h3>
-          <span class="pv-sub">Your minutes in each hour</span>
-        </div>
-        <p v-if="!flow.series.length" class="pv-empty">Nothing of yours on this day.</p>
-        <template v-else>
-          <div class="pv-flow">
-            <div class="pv-plot tall">
-              <div v-for="m in [0, 15, 30, 45, 60]" :key="m" class="pv-grid-h" :style="{ bottom: (m / 60) * 100 + '%' }"><span>{{ m ? `${m}m` : '' }}</span></div>
-              <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-                <g v-for="s in flow.series" :key="s.id" :class="tone(s.id)"><path class="pv-area" :d="s.area" /><path class="pv-stroke" :d="s.line" /></g>
-              </svg>
-              <div class="pv-hours">
-                <span v-for="h in flow.hours" :key="h" :class="{ on: hovered === h }" @mouseenter="showHour($event, h)" @mouseleave="leaveHour">
-                  <template v-if="hovered === h"><i v-for="s in flow.series.filter((s) => s.values[h]! > 0)" :key="s.id" :class="tone(s.id)" :style="{ bottom: (Math.min(60, s.values[h]!) / 60) * 100 + '%' }"></i></template>
-                </span>
-              </div>
+          <div class="pv-strength">
+          <div class="pv-calendar" role="grid" aria-label="Your time per day, last 26 weeks">
+            <div class="pv-weekdays"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
+            <div v-for="w in calendar" :key="w.key" class="pv-week">
+              <span class="pv-month">{{ w.month }}</span>
+              <button
+                v-for="c in w.cells" :key="c.key" class="pv-cell" :class="[`l${c.level}`, { future: c.future, on: c.key === selected }]" :disabled="c.future"
+                :aria-label="`${dayLabel(c.key)}: ${duration(c.you)}`" @click="picked = c.key" @mouseleave="hide" @blur="hide"
+                @mouseenter="show($event, dayLabel(c.key), [{ text: `You ${duration(c.you)} · agents ${duration(c.agent)}` }, ...(c.estimated ? [{ text: 'Estimated from your messages' }] : [])])"
+                @focus="show($event, dayLabel(c.key), [{ text: `You ${duration(c.you)} · agents ${duration(c.agent)}` }])"
+              ></button>
             </div>
-            <div class="pv-axis"><span v-for="t in flow.ticks" :key="t.hour" :style="{ left: t.left + '%' }">{{ hourName(t.hour) }}</span></div>
           </div>
-        </template>
-        <ul v-if="flow.series.length || flow.agentsOnly.length" class="pv-keys">
-          <li v-for="s in flow.series" :key="s.id"><i class="pv-dot" :class="tone(s.id)"></i>{{ folderOf(s.id).name }}<b>{{ duration(s.you) }}</b><small v-if="s.agent">agents {{ duration(s.agent) }}</small></li>
-          <li v-for="[id, a] in flow.agentsOnly" :key="id"><i class="pv-dot" :class="tone(id)"></i>{{ folderOf(id).name }}<small>agents only {{ duration(a.agent) }}</small></li>
-        </ul>
-      </section>
+          <dl class="pv-summary">
+            <div><dt>Active days</dt><dd>{{ summary.days }}</dd></div>
+            <div><dt>Average per active day</dt><dd>{{ duration(summary.average) }}</dd></div>
+            <div v-if="summary.best"><dt>Best day</dt><dd><button @click="picked = summary.best.key">{{ duration(summary.best.you) }}<small>{{ dayLabel(summary.best.key) }}</small></button></dd></div>
+          </dl>
+          </div>
+          <p v-if="summary.estimated" class="pv-note">Days before recording started are estimated from your messages.</p>
+        </section>
+
+        <section class="pv-card">
+          <div class="pv-card-head">
+            <h3>{{ selected === todayKey ? 'Today' : dayLabel(selected) }}, through the day</h3>
+            <span class="pv-sub">Your minutes in each hour</span>
+          </div>
+          <p v-if="!flow.series.length" class="pv-empty">Nothing of yours on this day.</p>
+          <template v-else>
+            <div class="pv-flow">
+              <div class="pv-plot tall">
+                <div v-for="m in [0, 15, 30, 45, 60]" :key="m" class="pv-grid-h" :style="{ bottom: (m / 60) * 100 + '%' }"><span>{{ m ? `${m}m` : '' }}</span></div>
+                <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+                  <g v-for="s in flow.series" :key="s.id" :class="tone(s.id)"><path class="pv-area" :d="s.area" /><path class="pv-stroke" :d="s.line" /></g>
+                </svg>
+                <div class="pv-hours">
+                  <span v-for="h in flow.hours" :key="h" :class="{ on: hovered === h }" @mouseenter="showHour($event, h)" @mouseleave="leaveHour">
+                    <template v-if="hovered === h"><i v-for="s in flow.series.filter((s) => s.values[h]! > 0)" :key="s.id" :class="tone(s.id)" :style="{ bottom: (Math.min(60, s.values[h]!) / 60) * 100 + '%' }"></i></template>
+                  </span>
+                </div>
+              </div>
+              <div class="pv-axis"><span v-for="t in flow.ticks" :key="t.hour" :style="{ left: t.left + '%' }">{{ hourName(t.hour) }}</span></div>
+            </div>
+          </template>
+          <ul v-if="flow.series.length || flow.agentsOnly.length" class="pv-keys">
+            <li v-for="s in flow.series" :key="s.id"><i class="pv-dot" :class="tone(s.id)"></i>{{ folderOf(s.id).name }}<b>{{ duration(s.you) }}</b><small v-if="s.agent">agents {{ duration(s.agent) }}</small></li>
+            <li v-for="[id, a] in flow.agentsOnly" :key="id"><i class="pv-dot" :class="tone(id)"></i>{{ folderOf(id).name }}<small>agents only {{ duration(a.agent) }}</small></li>
+          </ul>
+        </section>
+      </div>
 
       <div class="pv-period">
         <div class="pv-seg" role="group" aria-label="Period">

@@ -26,6 +26,7 @@ uTerm never answers a permission prompt for you and never puts a chat UI between
 
 ## Features
 - **Projects:** a folder, a knowledge base in Markdown with `[[links]]` and a graph, and the agents working on it. Every project starts at its `CONTEXT.md`, which its agents read first; through uTerm's MCP server they search, read and write the documents. Works without an account; sync is optional.
+- **Tasks:** your own work and follow-ups across projects: My Focus, board and list, Markdown descriptions, checklists and history; agents reach them through MCP. Works without an account; sync is optional.
 - **Sessions:** several agents at once, each in its own terminal; resume and import existing conversations; nested folders; live state (working, needs input, error); several Claude accounts; plain shell terminals.
 - **Voice input:** Whisper runs inside the app (offline, nothing to install). Record, review the text, send.
 - **Spoken replies:** per-session modes (silent, essential, balanced, conversational). Default voice is the system one (`say` on macOS, `espeak-ng` on Linux); optionally a [Chatterbox](https://github.com/resemble-ai/chatterbox) server by URL, or Google Gemini / OpenAI with your own API key.

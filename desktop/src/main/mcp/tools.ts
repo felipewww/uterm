@@ -5,6 +5,8 @@ import { INTERNAL_NAME, INTERNAL_TOOLS, type McpInternal } from '@shared/mcp'
 import type { SessionView } from '@shared/types'
 import { CONTEXT_DOC, CONTEXT_INLINE_BYTES, isMarkdown, localGraph, stem } from '@shared/projects'
 import type { ProjectService } from '../projects/service'
+import type { TaskService } from '../tasks/service'
+import { buildTaskTools } from './taskTools'
 
 /** What the tools of uTerm's own MCP server can reach. Passwords and keys are not among it. */
 export interface McpToolDeps {
@@ -23,6 +25,7 @@ export interface McpToolDeps {
   diagramsChanged: () => void
   /** Projects, when the database is there. A session of a project sees that project's resources and no other's. */
   projects?: () => ProjectService | null
+  tasks?: () => TaskService | null
 }
 
 export interface ToolDef {
@@ -304,7 +307,7 @@ export function buildTools(d: McpToolDeps): ToolDef[] {
       }
     }
   ]
-  return all
+  return [...all, ...buildTaskTools(d)]
 }
 
 /** The tools the agents may see now: the switches of the settings decide. */

@@ -73,7 +73,7 @@ export class SqliteProjectStore {
   setFolders(id: string, paths: string[]): void { this.db.run('DELETE FROM project_folders WHERE project_id = ?', id); for (const p of new Set(paths)) this.db.run('INSERT INTO project_folders (project_id, path) VALUES (?,?)', id, p) }
 
   tabs(id: string): ProjectTabs {
-    try { const r = this.db.one('SELECT state FROM project_tabs WHERE project_id = ?', id); if (r) return JSON.parse(r.state as string) as ProjectTabs } catch { /* start clean */ }
+    try { const r = this.db.one('SELECT state FROM project_tabs WHERE project_id = ?', id); if (r) { const t = JSON.parse(r.state as string) as ProjectTabs; const tabs = t.tabs.filter((x) => (x.kind as string) !== 'task'); return tabs.length === t.tabs.length ? t : { tabs, active: Math.min(t.active, tabs.length - 1) } } } catch { /* start clean */ }
     return { tabs: [], active: -1 }
   }
   setTabs(id: string, t: ProjectTabs): void { this.db.run('INSERT INTO project_tabs (project_id, state) VALUES (?,?) ON CONFLICT(project_id) DO UPDATE SET state = excluded.state', id, JSON.stringify(t)) }

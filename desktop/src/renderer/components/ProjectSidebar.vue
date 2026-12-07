@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { newTask, tasks } from '../tasks'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AGENT_LABELS, CODING_AGENTS } from '@shared/types'
 import { baseName, CONTEXT_DOC, dirName, stem, type KbDoc, type KbHit } from '@shared/projects'
@@ -147,6 +148,13 @@ const count = computed<Record<Section, number>>(() => ({ kb: projects.kb[pid.val
       <button v-if="p.kbReady" type="button" class="pj-graph" :class="{ on: isActive('graph', 'all') }" title="See how the documents and diagrams connect" @click="openTab('graph', 'all')">
         <ProjectIcon name="graph" /><span><strong>Knowledge graph</strong><small>How everything connects</small></span><ProjectIcon name="chevron" />
       </button>
+      <div class="pj-block pj-tasks">
+        <button type="button" class="pj-item" :class="{ on: isActive('tasks', 'all') }" title="The tasks of this project" @click="openTab('tasks', 'all')">
+          <ProjectIcon name="star" /><span class="pj-text">Tasks</span><small>{{ tasks.list.filter((t) => t.projectId === p!.id && t.status !== 'done').length }}</small>
+        </button>
+        <button type="button" class="pj-icon" title="New task in this project" aria-label="New task" @click="newTask({ projectId: p!.id })"><ProjectIcon name="plus" /></button>
+      </div>
+
       <section v-for="s in SECTIONS" :key="s.id" class="pj-block">
         <div class="pj-section" :class="{ open: open[s.id] }">
           <button type="button" class="pj-toggle" :aria-expanded="open[s.id]" @click="open[s.id] = !open[s.id]">

@@ -5,6 +5,7 @@ import { linkOf, renderDoc } from '../mdrender'
 import { clean, guard, openTab, projects, refreshKb } from '../projects'
 import { notify, store } from '../store'
 import MarkdownEditor from './MarkdownEditor.vue'
+import { openTask, tasks } from '../tasks'
 
 /**
  * One Markdown document: editor, preview or both, saved as you type. The file on disk is the document: when something else changes it
@@ -84,6 +85,7 @@ function click(e: MouseEvent): void {
   const l = linkOf(a, dirName(path.value))
   if (l?.type === 'wiki') void follow(l.target)
   else if (l?.type === 'web') window.open(l.url)
+  else if (l?.type === 'task') { if (tasks.list.some((t) => t.id === l.id)) openTask(l.id); else notify('warn', 'That task is not on this computer.', 6000) }
   else if (l?.type === 'diagram') { if (store.diagrams.some((d) => d.id === l.id)) openTab('diagram', l.id); else notify('warn', 'That diagram is not on this computer.', 6000) }
   else if (l?.type === 'doc') { const d = docs.value.find((x) => x.path === l.path); if (d) openTab('doc', d.id); else notify('warn', `No document at ${l.path}.`, 5000) }
 }

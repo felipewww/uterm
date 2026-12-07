@@ -73,6 +73,11 @@ const api = {
     tabs: (p: { id: string }) => call('projects:tabs', p), setTabs: (p: unknown) => call('projects:setTabs', p),
     newSession: (p: unknown) => call('projects:newSession', p)
   },
+  tasks: {
+    list: () => call('tasks:list'), get: (p: { id: string }) => call('tasks:get', p), create: (p: unknown) => call('tasks:create', p), update: (p: unknown) => call('tasks:update', p),
+    bulk: (p: unknown) => call('tasks:bulk', p), move: (p: unknown) => call('tasks:move', p), note: (p: unknown) => call('tasks:note', p), editNote: (p: unknown) => call('tasks:editNote', p), remove: (p: { ids: string[] }) => call('tasks:remove', p),
+    prefs: () => call('tasks:prefs'), setPrefs: (p: unknown) => call('tasks:setPrefs', p)
+  },
   kb: {
     list: (p: { id: string }) => call('kb:list', p), read: (p: { id: string; doc: string }) => call('kb:read', p), write: (p: unknown) => call('kb:write', p),
     create: (p: { id: string; path: string }) => call('kb:create', p), mkdir: (p: { id: string; path: string }) => call('kb:mkdir', p),
@@ -121,6 +126,8 @@ const api = {
     onAudioState: (cb: (p: AudioState) => void) => on('audio:state', cb),
     onSpoken: (cb: (p: { sessionId: string; eventId: string }) => void) => on('activity:spoken', cb),
     onDiagramsChanged: (cb: () => void) => on('diagrams:changed', cb),
+    onTasksChanged: (cb: () => void) => on('tasks:changed', cb),
+    onTaskOpen: (cb: (p: { id: string | null }) => void) => on('tasks:open', cb),
     onProjectsChanged: (cb: (p: { id: string | null }) => void) => on('projects:changed', cb),
     onSyncStatus: (cb: (p: unknown) => void) => on('sync:status', cb),
     onSyncApplied: (cb: (p: { id: string; force: boolean }) => void) => on('sync:applied', cb),

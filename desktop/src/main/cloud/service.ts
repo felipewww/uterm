@@ -4,6 +4,7 @@ import { hostname } from 'node:os'
 import { normalizeApiUrl, wsUrlOf, type CloudAccount, type CloudConflict, type CloudDevice, type CloudStatus, type CloudUser, type SyncTarget } from '@shared/cloud'
 import type { SqliteCloudStore } from '../db/sqliteStore'
 import type { ProjectService } from '../projects/service'
+import type { TaskService } from '../tasks/service'
 import { SyncHub } from './bridge'
 import { CloudNetworkError, HttpCloudApi, type RemoteApi } from './api'
 import { FolderRealtime } from './folderRealtime'
@@ -24,6 +25,7 @@ export interface ServiceDeps {
   devEmail?: string
   fetchFn?: typeof fetch
   projects?: ProjectService | null
+  tasks?: TaskService | null
 }
 
 /**
@@ -55,6 +57,7 @@ export class CloudService {
     this.sync = new SyncHub({
       store: d.store,
       projects: d.projects,
+      tasks: d.tasks,
       configured: (t) => this.configured(t),
       cloud: { api: this.api, account: () => this.account(), makeRealtime: (h) => new RealtimeClient(() => wsUrlOf(this.apiUrl()), () => this.api.token(), h) },
       folder: { api: this.folderApi, account: () => ({ ...this.account(), deviceId: this.folderDevice() }), makeRealtime: (h) => new FolderRealtime(this.dir(), h, () => this.folderDevice()) },

@@ -303,3 +303,14 @@ interface; the new API types in production (not deployed).
 
 Known limits: starting
 a session does not wait for a sync to finish; documents have no per-file sync badge.
+
+## Tasks (`desktop/src/main/tasks`, `main/cloud/taskSync.ts`, `main/mcp/taskTools.ts`)
+
+Verified by tests: card order, My Focus sections, history and numbering, reminders (once per date), MCP isolation between projects and
+the write permission, sync between two installations through a shared folder (merge, conflict, removals, local projects, duplicate
+numbers), and a live run of two installations against the local API and MySQL.
+
+Driven by a script in the running app (Linux, isolated profile): My Focus, drag between columns, list selection, the project's board, the task dialog (description preview, checklist, notes, tags,
+related items) and the filters.
+
+**Not tested:** macOS; the desktop notification itself and clicking it; an agent actually calling the task tools; reordering checklist items by drag; thousands of tasks in the interface; a task sync against the production API (the `task` resource is deployed there).

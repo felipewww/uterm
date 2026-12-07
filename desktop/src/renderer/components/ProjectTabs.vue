@@ -8,13 +8,14 @@ import AgentIcon from './AgentIcon.vue'
 import DriverIcon from './DriverIcon.vue'
 
 /** The one tab bar of a project: sessions, documents, diagrams, queries and graphs side by side. Closing a tab stops nothing. */
-const MARK: Record<ProjectTab['kind'], string> = { session: '❯', doc: '¶', diagram: '◇', query: '⛁', graph: '⌬', stats: '▥' }
+const MARK: Record<ProjectTab['kind'], string> = { session: '❯', doc: '¶', diagram: '◇', query: '⛁', graph: '⌬', stats: '▥', tasks: '☑' }
 const docs = computed(() => (project.value ? projects.kb[project.value.id]?.docs ?? [] : []))
 function label(t: ProjectTab): string {
   if (t.kind === 'session') return store.sessions.find((s) => s.id === t.ref)?.title ?? 'Session'
   if (t.kind === 'diagram') return store.diagrams.find((d) => d.id === t.ref)?.name ?? 'Diagram'
   if (t.kind === 'query') return dbs.connections.find((c) => c.id === t.ref)?.name ?? 'Query'
   if (t.kind === 'stats') return 'Statistics'
+  if (t.kind === 'tasks') return 'Tasks'
   if (t.kind === 'graph') return t.ref === 'all' ? 'Graph' : `Graph: ${stem(docs.value.find((d) => d.id === t.ref)?.path ?? '')}`
   const d = docs.value.find((x) => x.id === t.ref)
   return d ? stem(d.path) : 'Document'

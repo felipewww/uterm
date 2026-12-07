@@ -22,7 +22,7 @@ import type { LocalChange } from '@shared/cloud'
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 15
+const SCHEMA_VERSION = 18
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -87,6 +87,14 @@ CREATE INDEX IF NOT EXISTS ix_kb_docs ON kb_docs(project_id, path);
 CREATE TABLE IF NOT EXISTS kb_links (doc_id TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, line INTEGER NOT NULL, excerpt TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_kb_links ON kb_links(doc_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS kb_fts USING fts5(doc_id UNINDEXED, path, body);
+CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, prefix TEXT NOT NULL, number INTEGER NOT NULL, project_id TEXT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, priority TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '[]', checklist TEXT NOT NULL DEFAULT '[]', refs TEXT NOT NULL DEFAULT '[]', due TEXT, follow_up TEXT, waiting_for TEXT NOT NULL DEFAULT '', rank TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, completed_at INTEGER);
+CREATE INDEX IF NOT EXISTS tasks_key ON tasks (prefix, number);
+CREATE TABLE IF NOT EXISTS task_events (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, by_who TEXT NOT NULL DEFAULT 'you');
+CREATE INDEX IF NOT EXISTS task_events_task ON task_events (task_id);
+CREATE TABLE IF NOT EXISTS task_reminded (task_id TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (task_id, day));
+CREATE TABLE IF NOT EXISTS task_counters (prefix TEXT PRIMARY KEY, last INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS task_links (target TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, base TEXT, conflict TEXT, detached INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (target, id));
+CREATE TABLE IF NOT EXISTS task_state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS db_history (
   id INTEGER PRIMARY KEY AUTOINCREMENT, conn_id TEXT NOT NULL, sql TEXT NOT NULL, ran_at INTEGER NOT NULL, ms INTEGER, rows INTEGER, error TEXT
 );
@@ -132,6 +140,9 @@ export class LocalDb {
         this.db.exec('ALTER TABLE activity_minutes ADD COLUMN project_id TEXT')
         this.db.exec('UPDATE activity_minutes SET project_id = (SELECT s.project_id FROM sessions s WHERE s.id = activity_minutes.session_id)')
       }
+      // Development leftovers of Tasks, dropped before its first release.
+      this.db.exec('DROP TABLE IF EXISTS task_sessions')
+      if (this.all('PRAGMA table_info(tasks)').some((r) => r.name === 'type')) this.db.exec('ALTER TABLE tasks DROP COLUMN type')
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }

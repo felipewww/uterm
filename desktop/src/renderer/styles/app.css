@@ -625,6 +625,7 @@
 .tool.mod { --accent: var(--pick-sessions, #8b6cf0); height: 38px; }
 .tool.mod.k-diagrams { --accent: var(--pick-diagrams, #8b6cf0); }
 .tool.mod.k-projects { --accent: var(--pick-projects, #e0893a); }
+.tool.mod.k-tasks { --accent: var(--pick-tasks, #4c8dff); }
 .tool.mod.k-databases { --accent: var(--pick-databases, #14b8a6); }
 .tool.mod.first { margin-top: -4px; border-radius: 0 0 var(--radius-md) var(--radius-md); } /* level with the top of the panel (the bar has 4px of padding) */
 .tool.mod.joined.on { align-self: flex-start; width: calc(100% + var(--space-1)); margin-right: calc(-1 * var(--space-1)); border-radius: var(--radius-md) 0 0 var(--radius-md); color: color-mix(in srgb, var(--accent) 62%, #fff);

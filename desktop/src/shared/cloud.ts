@@ -26,7 +26,7 @@ export interface CloudStatus {
   notice: string | null
 }
 export interface CloudDevice { id: string; name: string; platform: string; appVersion: string; createdAt: string; lastSeenAt: string; current: boolean }
-export interface CloudConflict { id: string; name: string; kind: 'flow' | 'er' | 'doc'; remoteVersion: number; since: number; target?: SyncTarget }
+export interface CloudConflict { id: string; name: string; kind: 'flow' | 'er' | 'doc' | 'task'; remoteVersion: number; since: number; target?: SyncTarget }
 
 /** What the local database reports when something syncable changes. */
 export interface LocalChange { kind: 'diagram' | 'folder'; op: 'create' | 'save' | 'meta' | 'remove'; id: string }

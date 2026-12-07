@@ -26,7 +26,7 @@ export const store = reactive({
   /** containers with a panel in the Logs tab (not remembered between runs) */
   logs: [] as string[],
   /** a tab that is not a session, on screen instead of one */
-  page: null as 'logs' | 'diagrams' | 'databases' | 'projects' | 'tasks' | null,
+  page: null as 'logs' | 'diagrams' | 'databases' | 'projects' | 'tasks' | 'meetings' | null,
   /** the diagram on screen (one of diagramTabs) */
   diagramId: null as string | null,
   /** diagrams open as tabs, in order; the picker lists and creates them */
@@ -213,7 +213,7 @@ export function openLogs(names: string[]): void {
   if (store.logs.length) openPage('logs')
 }
 /** No session is selected on a page, so voice and keys never reach a hidden terminal. */
-export function openPage(page: 'logs' | 'diagrams' | 'databases' | 'projects' | 'tasks'): void {
+export function openPage(page: 'logs' | 'diagrams' | 'databases' | 'projects' | 'tasks' | 'meetings'): void {
   store.selectedId = null
   void window.echo.sessions.select(null)
   store.page = page
@@ -252,7 +252,7 @@ export const inDiagrams = computed(() => store.page === 'diagrams')
 /** The database module: connections, their tables, and SQL tabs. */
 export const inDatabases = computed(() => store.page === 'databases')
 /** Agents and terminals: everything that is not one of the other two modules. */
-export const inSessions = computed(() => store.page !== 'diagrams' && store.page !== 'databases' && store.page !== 'projects' && store.page !== 'tasks')
+export const inSessions = computed(() => store.page !== 'diagrams' && store.page !== 'databases' && store.page !== 'projects' && store.page !== 'tasks' && store.page !== 'meetings')
 /** A session's terminal is on screen: in the sessions module, or as a tab of a project. */
 export const onSession = computed(() => inSessions.value || (store.page === 'projects' && !!store.selectedId))
 /** The sessions of the sessions module: the ones of a project live in that project. */

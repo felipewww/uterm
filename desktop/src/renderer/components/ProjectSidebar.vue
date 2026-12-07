@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { newTask, tasks } from '../tasks'
+import { meetings, newMeeting } from '../meetings'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AGENT_LABELS, CODING_AGENTS } from '@shared/types'
 import { baseName, CONTEXT_DOC, dirName, stem, type KbDoc, type KbHit } from '@shared/projects'
@@ -153,6 +154,14 @@ const count = computed<Record<Section, number>>(() => ({ kb: projects.kb[pid.val
           <ProjectIcon name="star" /><span class="pj-text">Tasks</span><small>{{ tasks.list.filter((t) => t.projectId === p!.id && t.status !== 'done').length }}</small>
         </button>
         <button type="button" class="pj-icon" title="New task in this project" aria-label="New task" @click="newTask({ projectId: p!.id })"><ProjectIcon name="plus" /></button>
+      </div>
+
+      <div class="pj-block pj-meetings">
+        <div class="pj-tasks">
+          <span class="pj-item pj-label"><ProjectIcon name="doc" /><span class="pj-text">Meetings</span><small>{{ meetings.list.filter((m) => m.projectId === p!.id).length }}</small></span>
+          <button type="button" class="pj-icon" title="Record a meeting of this project" aria-label="New recording" @click="newMeeting"><ProjectIcon name="plus" /></button>
+        </div>
+        <button v-for="m in meetings.list.filter((x) => x.projectId === p!.id).slice(0, 8)" :key="m.id" type="button" class="pj-item pj-meeting" :class="{ on: isActive('meeting', m.id) }" :title="m.title" @click="openTab('meeting', m.id)"><span class="pj-text">{{ m.title }}</span></button>
       </div>
 
       <section v-for="s in SECTIONS" :key="s.id" class="pj-block">

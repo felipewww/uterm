@@ -30,6 +30,7 @@ import { KB_SCHEME, registerProjectIpc, serveKnowledgeImages } from './projects/
 import { ProjectService } from './projects/service'
 import { SqliteProjectStore } from './projects/store'
 import { TaskService } from './tasks/service'
+import { MEETING_SCHEME, setupMeetings, type MeetingsApp } from './meetings/app'
 import { registerTaskIpc } from './tasks/ipc'
 import { taskKey } from '@shared/tasks'
 import { PLAIN_SPEECH_INSTRUCTIONS, SPEECH_INSTRUCTIONS, withContext } from './speechInstructions'
@@ -62,7 +63,13 @@ let win: BrowserWindow | null = null
 let settings: AppSettings = { ...DEFAULT_SETTINGS }
 let projects: ProjectService | null = null
 let tasks: TaskService | null = null
-protocol.registerSchemesAsPrivileged([{ scheme: KB_SCHEME, privileges: { standard: true, secure: true } }])
+protocol.registerSchemesAsPrivileged([
+  { scheme: KB_SCHEME, privileges: { standard: true, secure: true } },
+  { scheme: MEETING_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }
+])
+let meetings: MeetingsApp | null = null
+// global shortcuts under Wayland go through the desktop's portal
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal')
 let mcp: McpManager | null = null // uTerm's MCP servers: set once the database and the key store are up
 let quitting = false
 let cloudShutdown: (() => void) | null = null // set once the cloud service exists
@@ -403,7 +410,8 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
       dbSchemas: (id) => dbManager.schemas(id, savedTarget(id)),
       diagramsChanged: () => send('diagrams:changed'),
       projects: () => projects,
-      tasks: () => tasks
+      tasks: () => tasks,
+      meetings: () => meetings?.service ?? null
     }
   })
   try { await mcp.init() } catch (e) { notice('warn', `uTerm's MCP server could not start: ${(e as Error).message}`) }
@@ -425,9 +433,11 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   registerProjectIpc({
     ipcMain, projects, diagrams: diagramStore ?? null,
     createSession: (a) => sessions.create(a),
-    detachSessions: (id) => { sessions.detachProject(id); tasks?.detachProject(id) }
+    detachSessions: (id) => { sessions.detachProject(id); tasks?.detachProject(id); meetings?.service.detachProject(id) }
   })
   registerTaskIpc({ ipcMain, tasks })
+  const models = join(process.resourcesPath, 'models')
+  meetings = setupMeetings({ ipcMain, db: localDb ?? null, projects: () => projects, tasks: () => tasks, send, bundledModels: app.isPackaged && existsSync(models) ? models : null })
   serveKnowledgeImages(protocol, () => projects)
   const cl = () => { if (!cloud) throw new Error('The cloud needs the local database, which is not available.'); return cloud }
   ipcMain.handle('sync:status', () => cloud?.status() ?? null)
@@ -599,7 +609,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
 
   app.on('before-quit', (e) => {
     if (quitting) return
-    if (sessions.runningCount() > 0) {
+    if (sessions.runningCount() > 0 || meetings?.service.recording()) {
       e.preventDefault()
       send('app:confirm-quit')
       return
@@ -610,6 +620,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   ipcMain.handle('app:quit-confirmed', async () => {
     writeOpenTabs(tabsFile, runningIds()) // what was open right now
     quitting = true
+    meetings?.shutdown()
     await sessions.stopAll()
     await dbManager.closeAll()
     projects?.close()
@@ -619,7 +630,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     app.quit()
   })
 
-  return { onFocusChange: () => voice.focusChanged(), hasRunning: () => sessions.runningCount() > 0 }
+  return { onFocusChange: () => voice.focusChanged(), hasRunning: () => sessions.runningCount() > 0 || !!meetings?.service.recording() }
 }
 
 // Window icon. Must be small (<= 192 px): Chromium on X11 silently drops larger ones, leaving the generic gear icon.
@@ -655,7 +666,7 @@ if (process.platform === 'linux' && !app.isPackaged) app.setDesktopName('uterm-d
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'))
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media' || permission === 'display-capture'))
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media')
   const { onFocusChange, hasRunning } = await bootstrap() // IPC handlers must exist before the renderer loads
   createWindow()
@@ -669,5 +680,5 @@ app.whenReady().then(async () => {
   win?.on('restore', onFocusChange)
 }).catch((err) => { console.error('fatal:', err); app.exit(1) })
 
-app.on('will-quit', () => { dockerLogs.closeAll(); cloudShutdown?.() })
+app.on('will-quit', () => { meetings?.shutdown(); dockerLogs.closeAll(); cloudShutdown?.() })
 app.on('window-all-closed', () => { if (!quitting) app.quit() })

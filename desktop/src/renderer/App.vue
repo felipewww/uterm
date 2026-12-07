@@ -36,6 +36,11 @@ import { activeTab, initProjects, inProjects, openProject, openStart, openSessio
 import { initTasks, inTasks, newTask, showView, tasks } from './tasks'
 import TaskDetails from './components/TaskDetails.vue'
 import TaskDialog from './components/TaskDialog.vue'
+import MeetingDialog from './components/MeetingDialog.vue'
+import MeetingRecordBar from './components/MeetingRecordBar.vue'
+import MeetingSidebar from './components/MeetingSidebar.vue'
+import MeetingWorkspace from './components/MeetingWorkspace.vue'
+import { inMeetings, initMeetings, meetings, newMeeting, showMeetings } from './meetings'
 import TaskSidebar from './components/TaskSidebar.vue'
 import TaskWorkspace from './components/TaskWorkspace.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
@@ -88,9 +93,9 @@ watch(() => store.selectedId, (id) => {
 })
 
 // Two modules share the window: sessions (terminals and agents) and diagrams (flows and data models), each with its own sidebar and tabs.
-// Tasks takes the whole width: the right panel closes on the way in (it can still be opened there) and comes back on the way out.
+// Tasks and Meetings take the whole width: the right panel closes on the way in (it can still be opened there) and comes back on the way out.
 let panelWasOpen = false
-watch(inTasks, (on) => {
+watch(() => inTasks.value || inMeetings.value, (on) => {
   if (on) { panelWasOpen = store.showActivity; store.showActivity = false } else if (panelWasOpen) store.showActivity = true
 })
 let lastSession: string | null = null
@@ -102,6 +107,11 @@ function goProjects() {
   if (inProjects.value) { store.showSessions = !store.showSessions; return }
   store.showSessions = true
   if (projects.current) void openProject(projects.current); else openPage('projects')
+}
+function goMeetings() {
+  if (inMeetings.value) { store.showSessions = !store.showSessions; return }
+  store.showSessions = true
+  showMeetings()
 }
 function goTasks() {
   if (inTasks.value) { store.showSessions = !store.showSessions; return }
@@ -162,7 +172,7 @@ onMounted(async () => {
   void refreshDiagrams()
   // Subscribe first: a failed initial load must never leave the UI deaf to events.
   const ev = window.echo.events
-  offs.push(initSync(), initProjects(), initTasks())
+  offs.push(initSync(), initProjects(), initTasks(), initMeetings())
   offs.push(
     ev.onPtyData(({ id, data }) => writeTo(id, data)),
     ev.onPtyExit(({ id }) => {
@@ -257,8 +267,11 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
       <button class="tool mod k-databases" :class="{ on: inDatabases, joined: inDatabases && store.showSessions }" :aria-pressed="inDatabases" title="Databases: click again to hide or show the list" aria-label="Databases" @click="goDatabases">
         <svg aria-hidden="true" viewBox="0 0 16 16"><ellipse cx="8" cy="4" rx="5" ry="2" /><path d="M3 4v4c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8v4c0 1.1 2.2 2 5 2s5-.9 5-2V8" /></svg>
       </button>
+      <button class="tool mod k-meetings" :class="{ on: inMeetings, joined: inMeetings && store.showSessions }" :aria-pressed="inMeetings" title="Meetings: click again to hide or show the list" aria-label="Meetings" @click="goMeetings">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 7v2M5.25 4.5v7M8 2.75v10.5M10.75 5.5v5M13.5 7v2" /></svg>
+      </button>
       <span class="edge-sep" aria-hidden="true"></span>
-        <button class="tool" :title="inTasks ? 'New task' : inProjects ? 'New project' : inDatabases ? 'New connection' : inDiagrams ? 'New diagram or data model' : 'New session or terminal'" aria-label="New" @click="inTasks ? newTask() : inProjects ? (projects.dialog = { mode: 'create' }) : inDatabases ? newConnection() : openNew()">
+        <button class="tool" :title="inMeetings ? 'New recording' : inTasks ? 'New task' : inProjects ? 'New project' : inDatabases ? 'New connection' : inDiagrams ? 'New diagram or data model' : 'New session or terminal'" aria-label="New" @click="inMeetings ? newMeeting() : inTasks ? newTask() : inProjects ? (projects.dialog = { mode: 'create' }) : inDatabases ? newConnection() : openNew()">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
         </button>
       <span class="edge-spacer"></span>
@@ -280,6 +293,7 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
       <template v-if="store.showSessions">
         <ProjectSidebar v-if="inProjects" />
         <TaskSidebar v-else-if="inTasks" />
+        <MeetingSidebar v-else-if="inMeetings" />
         <DiagramSidebar v-else-if="inDiagrams" @create="openNew" @home="store.diagramId = null" />
         <DatabaseSidebar v-else-if="inDatabases" @create="newConnection" @edit="editConnection" @home="dbs.current = null" />
         <SessionSidebar v-else @select="select" @home="select(null)" @create="openNew" @settings="(p) => { settingsPane = p; showSettings = true }" @usage="settingsPane = 'usage'; showSettings = true" />
@@ -289,7 +303,7 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
         <section class="terminal-card">
           <ProjectTabs v-if="inProjects" />
           <DatabaseTabs v-else-if="inDatabases" @create="newConnection" />
-          <SessionTabs v-else-if="!inTasks" @select="select" @create="openNew()" />
+          <SessionTabs v-else-if="!inTasks && !inMeetings" @select="select" @create="openNew()" />
           <SessionToolbar v-if="onSession" @settings="showSessionSettings = true" />
           <TerminalPane v-show="store.selectedId" />
           <LogsView v-if="store.logs.length" v-show="store.page === 'logs'" />
@@ -297,6 +311,7 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
           <DatabasesView v-if="inDatabases" @create="newConnection" />
           <ProjectWorkspace v-if="inProjects && !store.selectedId" />
           <TaskWorkspace v-if="inTasks" />
+          <MeetingWorkspace v-if="inMeetings" />
           <WelcomePanel v-if="!store.selectedId && !store.page" @create="(k) => openNew(undefined, k)" @select="select" />
         </section>
       </main>
@@ -318,6 +333,15 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
     <ProjectDialog v-if="projects.dialog" />
     <TaskDetails v-if="tasks.viewing" :key="tasks.viewing" :task-id="tasks.viewing" />
     <TaskDialog v-if="tasks.dialog" />
+    <MeetingDialog v-if="meetings.dialog" />
+    <MeetingRecordBar />
+    <div v-if="meetings.picker" class="modal-backdrop" @click.self="meetings.picker.done(null)">
+      <div class="modal wide" role="dialog" aria-label="What to capture">
+        <h2>What to capture</h2>
+        <div class="mt-screens"><button v-for="x in meetings.picker.screens" :key="x.id" type="button" @click="meetings.picker!.done(x.id)"><img :src="x.thumbnail" alt="" />{{ x.name }}</button></div>
+        <div class="modal-actions"><button type="button" class="btn ghost" @click="meetings.picker.done(null)">Cancel</button></div>
+      </div>
+    </div>
     <ConnectionDialog v-if="connDialog" :edit="connDialog.edit" @close="connDialog = null" @saved="(id) => { connDialog = null; openQuery(id) }" />
     <NewSessionDialog v-if="showNew" :kind="newKind" :folder-name="store.folders.find((f) => f.id === newInFolder)?.name" :folder-id="newInFolder" :scope="newScope" @close="showNew = false" @created="created" />
     <SettingsDialog v-if="showSettings" :start-pane="settingsPane" @close="showSettings = false; void refreshUsage()" />
@@ -326,6 +350,7 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
     <div v-if="store.confirmQuit" class="modal-backdrop">
       <div class="modal">
         <h2>Quit uTerm?</h2>
+        <p v-if="meetings.status"><strong>A meeting is being recorded.</strong> It will be stopped and saved.</p>
         <p>Running agent sessions will be stopped. Their conversations stay saved and can be resumed.</p>
         <div class="modal-actions">
           <button class="btn" @click="store.confirmQuit = false">Keep running</button>

@@ -1,0 +1,160 @@
+import { z } from 'zod'
+
+/** Meetings are local to this computer: nothing here is ever part of the cloud or folder sync. */
+export type Track = 'system' | 'mic'
+export type CaptureMode = 'system' | 'mic' | 'both'
+export type MeetingState = 'recording' | 'paused' | 'ready' | 'recovered'
+export type MeetingEventType = 'screenshot' | 'clip' | 'bookmark' | 'note'
+export type Language = 'pt' | 'en' | 'auto'
+export type SttModel = 'base' | 'small' | 'turbo'
+export type TranscriptState = 'none' | 'running' | 'done' | 'cancelled' | 'error'
+
+export const tracksOf = (m: CaptureMode): Track[] => (m === 'both' ? ['system', 'mic'] : [m])
+export const TRACK_LABEL: Record<Track, string> = { system: 'Others', mic: 'You' }
+
+export const STT_MODELS: Array<{ id: SttModel; repo: string; label: string; hint: string }> = [
+  { id: 'base', repo: 'onnx-community/whisper-base', label: 'Base', hint: 'Fast, comes with the app. Weak for meetings, especially in Portuguese.' },
+  { id: 'small', repo: 'onnx-community/whisper-small', label: 'Small', hint: 'Clearly better. Downloaded once.' },
+  { id: 'turbo', repo: 'onnx-community/whisper-large-v3-turbo', label: 'Large v3 turbo', hint: 'Best, slow on a CPU. Large download, once.' }
+]
+
+export interface Meeting {
+  id: string
+  title: string
+  folderId: string | null
+  projectId: string | null
+  state: MeetingState
+  mode: CaptureMode
+  createdAt: number
+  durationMs: number
+  language: Language
+  /** Off until the user says so: no agent can read a meeting without it. */
+  agentsAllowed: boolean
+  transcript: TranscriptState
+  transcriptError: string
+  dir: string
+}
+export interface MeetingFolder { id: string; name: string }
+export interface MeetingEvent { id: string; meetingId: string; type: MeetingEventType; atMs: number; endMs: number | null; title: string; text: string; file: string | null }
+export interface Segment { id: string; meetingId: string; track: Track; startMs: number; endMs: number; text: string; edited: boolean }
+export interface Suggestion { id: string; meetingId: string; title: string; description: string; atMs: number | null; state: 'open' | 'accepted' | 'dismissed'; taskId: string | null }
+export interface Analysis { name: string; title: string; updatedAt: number }
+
+export interface MeetingDetail {
+  meeting: Meeting
+  events: MeetingEvent[]
+  segments: Segment[]
+  suggestions: Suggestion[]
+  analyses: Analysis[]
+  taskIds: string[]
+  sessionIds: string[]
+}
+
+export interface AudioDevice { id: string; label: string; kind: 'input' | 'output'; isDefault: boolean }
+export interface TrackStatus { track: Track; level: number; /** no data is arriving */ stalled: boolean; /** data arrives but it is silence */ silent: boolean }
+export interface RecorderStatus {
+  meetingId: string
+  title: string
+  state: 'recording' | 'paused'
+  elapsedMs: number
+  tracks: TrackStatus[]
+  warning: string
+  clipId: string | null
+}
+export interface TranscribeProgress { meetingId: string; done: number; total: number; stage: 'model' | 'text' }
+
+export interface MeetingPrefs {
+  model: SttModel
+  language: Language
+  mode: CaptureMode
+  micId: string
+  outputId: string
+  videoHeight: 720 | 1080
+  shortcuts: { record: string; screenshot: string; bookmark: string; clip: string }
+  consentSeen: boolean
+}
+export const DEFAULT_MEETING_PREFS: MeetingPrefs = {
+  model: 'base', language: 'auto', mode: 'both', micId: '', outputId: '', videoHeight: 720,
+  shortcuts: { record: 'CommandOrControl+Alt+R', screenshot: 'CommandOrControl+Alt+S', bookmark: 'CommandOrControl+Alt+B', clip: 'CommandOrControl+Alt+V' },
+  consentSeen: false
+}
+export type ShortcutAction = keyof MeetingPrefs['shortcuts']
+
+/** 1:02:03, 02:03 */
+export function clock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(s / 3600)
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0')
+  const ss = String(s % 60).padStart(2, '0')
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
+}
+/** "1:02:03", "23:10", "95" (seconds) → milliseconds */
+export function parseClock(t: string): number | null {
+  const parts = t.trim().split(':')
+  if (!parts.length || parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null
+  return parts.reduce((a, p) => a * 60 + Number(p), 0) * 1000
+}
+export const meetingLink = (id: string, atMs?: number): string => `uterm://meeting/${id}${atMs ? `?t=${Math.round(atMs)}` : ''}`
+export const fold = (t: string): string => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+const srtTime = (ms: number): string => {
+  const t = Math.max(0, Math.round(ms))
+  const p = (n: number, w = 2) => String(n).padStart(w, '0')
+  return `${p(Math.floor(t / 3600000))}:${p(Math.floor(t / 60000) % 60)}:${p(Math.floor(t / 1000) % 60)},${p(t % 1000, 3)}`
+}
+export function exportTranscript(m: Pick<Meeting, 'id' | 'title' | 'createdAt'>, segments: Segment[], format: 'md' | 'txt' | 'srt'): string {
+  const list = [...segments].sort((a, b) => a.startMs - b.startMs)
+  if (format === 'srt') return list.map((s, i) => `${i + 1}\n${srtTime(s.startMs)} --> ${srtTime(Math.max(s.endMs, s.startMs + 500))}\n${TRACK_LABEL[s.track]}: ${s.text}\n`).join('\n')
+  if (format === 'txt') return list.map((s) => `[${clock(s.startMs)}] ${TRACK_LABEL[s.track]}: ${s.text}`).join('\n') + '\n'
+  return [`# ${m.title}`, '', `Recorded ${new Date(m.createdAt).toLocaleString()}. [Open the meeting](${meetingLink(m.id)})`, '',
+    ...list.map((s) => `- [${clock(s.startMs)}](${meetingLink(m.id, s.startMs)}) **${TRACK_LABEL[s.track]}:** ${s.text}`), ''].join('\n')
+}
+
+/** Without headphones the microphone hears the speakers: drops what the microphone merely repeats. */
+export function dropEcho<T extends { track: Track; startMs: number; endMs: number; text: string }>(segments: T[]): T[] {
+  const words = (t: string) => fold(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2)
+  const system = segments.filter((s) => s.track === 'system')
+  return segments.filter((s) => {
+    if (s.track !== 'mic') return true
+    const mine = words(s.text)
+    if (mine.length < 4) return true
+    const near = new Set(system.filter((o) => o.startMs < s.endMs + 3000 && o.endMs > s.startMs - 3000).flatMap((o) => words(o.text)))
+    return mine.filter((w) => near.has(w)).length / mine.length < 0.75
+  })
+}
+
+const Id = z.string().uuid()
+const Title = z.string().max(200)
+const Text = z.string().max(20000)
+const Ms = z.number().int().min(0).max(172_800_000)
+const Mode = z.enum(['system', 'mic', 'both'])
+const Lang = z.enum(['pt', 'en', 'auto'])
+const Device = z.string().max(300)
+const Bytes = z.instanceof(Uint8Array)
+export const meetingSchemas = {
+  id: z.object({ id: Id }),
+  start: z.object({ title: Title, projectId: Id.nullable(), folderId: Id.nullable(), mode: Mode, micId: Device, outputId: Device, language: Lang }),
+  test: z.object({ mode: Mode, micId: Device, outputId: Device }),
+  update: z.object({ id: Id, title: Title.min(1).optional(), folderId: Id.nullable().optional(), projectId: Id.nullable().optional(), language: Lang.optional(), agentsAllowed: z.boolean().optional() }),
+  folder: z.object({ id: Id.optional(), name: z.string().min(1).max(120) }),
+  search: z.object({ query: z.string().max(200) }),
+  addEvent: z.object({ meetingId: Id, type: z.enum(['bookmark', 'note']), atMs: Ms.optional(), title: Title.default(''), text: Text.default('') }),
+  shot: z.object({ meetingId: Id, atMs: Ms.optional(), data: Bytes }),
+  editEvent: z.object({ id: Id, title: Title.optional(), text: Text.optional() }),
+  segment: z.object({ id: Id, text: Text }),
+  transcribe: z.object({ id: Id, model: z.enum(['base', 'small', 'turbo']), language: Lang }),
+  exportAs: z.object({ id: Id, format: z.enum(['md', 'txt', 'srt']) }),
+  analysis: z.object({ id: Id, name: z.string().max(200).regex(/^[^/\\]+\.md$/) }),
+  saveAnalysis: z.object({ id: Id, name: z.string().max(200).regex(/^[^/\\]+\.md$/), content: z.string().max(500_000) }),
+  suggestion: z.object({ id: Id, accept: z.boolean() }),
+  taskLink: z.object({ meetingId: Id, taskId: Id, on: z.boolean() }),
+  link: z.object({ meetingId: Id, sessionId: Id }),
+  pcm: z.object({ track: z.enum(['system', 'mic']), data: Bytes }),
+  clipStart: z.object({ meetingId: Id }),
+  clipChunk: z.object({ id: Id, data: Bytes }),
+  clipFrame: z.object({ id: Id, atMs: Ms, data: Bytes }),
+  prefs: z.object({
+    model: z.enum(['base', 'small', 'turbo']), language: Lang, mode: Mode, micId: Device, outputId: Device, videoHeight: z.union([z.literal(720), z.literal(1080)]),
+    shortcuts: z.object({ record: Device, screenshot: Device, bookmark: Device, clip: Device }), consentSeen: z.boolean()
+  }).partial()
+}

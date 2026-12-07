@@ -11,6 +11,7 @@ import ProjectIcon from './ProjectIcon.vue'
 import ProjectAvatar from './ProjectAvatar.vue'
 import ProjectStart from './ProjectStart.vue'
 import ProjectStats from './ProjectStats.vue'
+import MeetingReview from './MeetingReview.vue'
 import QueryPane from './QueryPane.vue'
 import TableEditor from './TableEditor.vue'
 import TaskBoard from './TaskBoard.vue'
@@ -42,6 +43,7 @@ async function removeZoom(id: string, parentId: string): Promise<void> { await d
     <MarkdownDoc v-else-if="tab?.kind === 'doc'" :key="`${project.id}:${tab.ref}`" :project-id="project.id" :doc-ref="tab.ref" />
     <KnowledgeGraph v-else-if="tab?.kind === 'graph'" :key="`${project.id}:${tab.ref}`" :project-id="project.id" :around="tab.ref" />
     <div v-else-if="tab?.kind === 'tasks'" class="tk"><TaskFilters :project-id="project.id" /><TaskBoard :project-id="project.id" /></div>
+    <MeetingReview v-else-if="tab?.kind === 'meeting'" :key="tab.ref" :meeting-id="tab.ref" in-project />
     <ProjectStats v-else-if="tab?.kind === 'stats'" :key="project.id" :project-id="project.id" />
     <div v-else-if="diagram" class="dv">
 <div class="dv-main">

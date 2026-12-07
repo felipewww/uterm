@@ -30,6 +30,7 @@ untrusted agents or untrusted code, and it is not designed to be exposed to a ne
   provider's own API host, and are not in the environment of the agents uTerm launches (any `ECHO_TERM_*` variable ending in `API_KEY`, `SECRET`, `TOKEN` is removed too).
 - **Recordings stay in memory** and are dropped after transcription.
 - **No telemetry.**
+- **Meetings** are recorded only when you start them, kept as files in the app's data folder (not encrypted), never synced, and closed to agents until you allow each one.
 
 ## What leaves your machine
 By default **nothing**. Data leaves only when you turn a cloud feature on, and only to the provider you chose:

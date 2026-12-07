@@ -8,7 +8,7 @@
     "url": "git+https://github.com/felipewww/uterm.git"
   },
   "homepage": "https://github.com/felipewww/uterm",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "Voice-enabled coding agent workspace",
   "main": "out/main/index.js",
@@ -50,6 +50,7 @@
     "markdown-it": "^15.0.3",
     "mysql2": "^3.26.1",
     "node-pty": "^1.1.0",
+    "opusscript": "^0.1.1",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
@@ -138,6 +139,11 @@
     "mac": {
       "icon": "build/icon-mac.png",
       "category": "public.app-category.developer-tools",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "uTerm uses the microphone when you dictate or record a meeting.",
+        "NSAudioCaptureUsageDescription": "uTerm records the computer's audio when you record a meeting.",
+        "NSScreenCaptureUsageDescription": "uTerm captures the screen only when you take a screenshot or record a clip."
+      },
       "target": [
         {
           "target": "dmg",

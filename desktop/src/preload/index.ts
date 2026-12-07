@@ -73,6 +73,25 @@ const api = {
     tabs: (p: { id: string }) => call('projects:tabs', p), setTabs: (p: unknown) => call('projects:setTabs', p),
     newSession: (p: unknown) => call('projects:newSession', p)
   },
+  meetings: {
+    list: () => call('meetings:list'), status: () => call('meetings:status'), prefs: () => call('meetings:prefs'), setPrefs: (p: unknown) => call('meetings:setPrefs', p),
+    devices: () => call('meetings:devices'), storage: () => call('meetings:storage'), chooseDir: () => call('meetings:chooseDir'),
+    screens: () => call('meetings:screens'), chooseScreen: (id: string) => call('meetings:chooseScreen', id),
+    get: (id: string) => call('meetings:get', { id }), peaks: (id: string) => call('meetings:peaks', { id }), search: (query: string) => call('meetings:search', { query }),
+    start: (p: unknown) => call('meetings:start', p), pause: () => call('meetings:pause'), resume: () => call('meetings:resume'), stop: () => call('meetings:stop'),
+    test: (p: unknown) => call('meetings:test', p), testStop: () => call('meetings:testStop'), pcm: (p: unknown) => ipcRenderer.send('meetings:pcm', p),
+    update: (p: unknown) => call('meetings:update', p), remove: (id: string) => call('meetings:remove', { id }),
+    saveFolder: (p: unknown) => call('meetings:saveFolder', p), removeFolder: (id: string) => call('meetings:removeFolder', { id }),
+    addEvent: (p: unknown) => call('meetings:addEvent', p), addShot: (p: unknown) => call('meetings:addShot', p), editEvent: (p: unknown) => call('meetings:editEvent', p), removeEvent: (id: string) => call('meetings:removeEvent', { id }),
+    editSegment: (p: unknown) => call('meetings:editSegment', p), transcribe: (p: unknown) => call('meetings:transcribe', p), cancelTranscribe: (id: string) => call('meetings:cancelTranscribe', { id }),
+    exportAs: (p: unknown) => call('meetings:export', p), reveal: (id: string) => call('meetings:reveal', { id }),
+    readAnalysis: (p: unknown) => call('meetings:readAnalysis', p), saveAnalysis: (p: unknown) => call('meetings:saveAnalysis', p), removeAnalysis: (p: unknown) => call('meetings:removeAnalysis', p), toKnowledge: (p: unknown) => call('meetings:toKnowledge', p),
+    suggestion: (p: unknown) => call('meetings:suggestion', p), linkTask: (p: unknown) => call('meetings:linkTask', p), ofTask: (id: string) => call('meetings:ofTask', { id }), linkSession: (p: unknown) => call('meetings:linkSession', p),
+    clipStart: (p: unknown) => call('meetings:clipStart', p), clipChunk: (p: unknown) => call('meetings:clipChunk', p), clipFrame: (p: unknown) => call('meetings:clipFrame', p), clipEnd: (id: string) => call('meetings:clipEnd', { id }),
+    onChanged: (cb: (p: { id: string | null }) => void) => on('meetings:changed', cb), onStatus: (cb: (p: unknown) => void) => on('meetings:status', cb),
+    onLevels: (cb: (p: unknown) => void) => on('meetings:levels', cb), onProgress: (cb: (p: unknown) => void) => on('meetings:progress', cb),
+    onShortcut: (cb: (p: { action: string }) => void) => on('meetings:shortcut', cb)
+  },
   tasks: {
     list: () => call('tasks:list'), get: (p: { id: string }) => call('tasks:get', p), create: (p: unknown) => call('tasks:create', p), update: (p: unknown) => call('tasks:update', p),
     bulk: (p: unknown) => call('tasks:bulk', p), move: (p: unknown) => call('tasks:move', p), note: (p: unknown) => call('tasks:note', p), editNote: (p: unknown) => call('tasks:editNote', p), remove: (p: { ids: string[] }) => call('tasks:remove', p),

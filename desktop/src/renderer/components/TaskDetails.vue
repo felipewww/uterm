@@ -11,6 +11,7 @@ import TaskChecklist from './TaskChecklist.vue'
 import TaskDescription from './TaskDescription.vue'
 import TaskNotes from './TaskNotes.vue'
 import TaskRelated from './TaskRelated.vue'
+import { meetings, openMeeting } from '../meetings'
 
 /** A task, in the same dialog it was created with. Text is saved as you type; the other fields as soon as they change. */
 const props = defineProps<{ taskId: string }>()
@@ -68,6 +69,7 @@ function showDiagram(id: string): void {
 function follow(l: NonNullable<LinkClick>): void {
   if (l.type === 'diagram') showDiagram(l.id)
   else if (l.type === 'task') openTask(l.id)
+  else if (l.type === 'meeting') { tasks.viewing = null; openMeeting(l.id, l.atMs) }
   else if (l.type === 'wiki') { const r = resolveWiki(l.target, docs.value); if (r.doc) void showDoc(r.doc.id); else notify('warn', 'No document has that name.', 5000) }
 }
 
@@ -95,6 +97,10 @@ async function copyLink(): Promise<void> {
 const confirming = ref(false)
 async function remove(): Promise<void> { dirty = false; tasks.viewing = null; await removeTasks([props.taskId]) }
 const val = (e: Event): string => (e.target as HTMLInputElement).value
+// meetings this task was linked to; the link is kept on this computer only
+const meetingIds = ref<string[]>([])
+watch(() => [props.taskId, meetings.rev], async () => { meetingIds.value = await window.echo.meetings.ofTask(props.taskId) as string[] }, { immediate: true })
+const ofTask = computed(() => meetings.list.filter((m) => meetingIds.value.includes(m.id)))
 </script>
 
 <template>
@@ -133,6 +139,7 @@ const val = (e: Event): string => (e.target as HTMLInputElement).value
             <label>Waiting for<input :value="task.waitingFor" maxlength="200" placeholder="Person or team" @change="save({ waitingFor: val($event).trim() })" /></label>
           </div>
           <section><h4>Tags</h4><TagPicker :model-value="task.tags" @update:model-value="(tags) => save({ tags })" /></section>
+          <section v-if="ofTask.length"><h4>Meetings</h4><button v-for="m in ofTask" :key="m.id" type="button" class="mt-link" @click="tasks.viewing = null; openMeeting(m.id)">{{ m.title }}</button></section>
           <section class="tkm-related"><TaskRelated :refs="task.refs" :project-id="task.projectId" :task-id="task.id" @change="(refs) => save({ refs })" @open="openRef" /></section>
         </div>
       </div>

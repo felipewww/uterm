@@ -314,3 +314,15 @@ Driven by a script in the running app (Linux, isolated profile): My Focus, drag 
 related items) and the filters.
 
 **Not tested:** macOS; the desktop notification itself and clicking it; an agent actually calling the task tools; reordering checklist items by drag; thousands of tasks in the interface; a task sync against the production API (the `task` resource is deployed there).
+
+## Meetings (`desktop/src/main/meetings`, `main/mcp/meetingTools.ts`)
+
+Verified on Linux (GNOME/Wayland, PipeWire 1.4.7) on 2026-12-07:
+- Unit tests: two tracks on one time line with pause and a lost source, recovery with a truncated file, full disk, removal, agent isolation.
+- Real app on a virtual PipeWire device: record, bookmark, note, indicator in another module, stop, playback of both tracks, seek,
+  transcription with Whisper base (spoken sample recognised), search, project tab.
+- Encoding cost: about 3 s of CPU for 10 minutes of one track.
+
+**Not verified:** macOS entirely; screen capture, screenshots through the system picker, video clips and their playback, cropping; global
+shortcuts actually firing (registration succeeded); an agent using the meeting tools (including images) and the Discuss/Review buttons;
+the Small and Large models, Portuguese, and long recordings.

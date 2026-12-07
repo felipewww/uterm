@@ -57,7 +57,16 @@ export const INTERNAL_TOOLS: McpToolInfo[] = [
   { name: 'create_task', title: 'Create a task', description: 'A new task in the session\u2019s project.', write: true },
   { name: 'update_task', title: 'Update a task', description: 'Fields, status, priority, dates and who it waits for.', write: true },
   { name: 'add_task_note', title: 'Add a note to a task', description: 'A note in its history, optionally rescheduling the follow-up.', write: true },
-  { name: 'update_checklist', title: 'Change a checklist', description: 'Adds, ticks, rewrites or removes checklist items.', write: true }
+  { name: 'update_checklist', title: 'Change a checklist', description: 'Adds, ticks, rewrites or removes checklist items.', write: true },
+  // meetings: only those the user opened to agents; what these write stays with the meeting until the user accepts it
+  { name: 'list_meetings', title: 'List meetings', description: 'Meetings you made available to agents.', write: false },
+  { name: 'get_meeting', title: 'Read a meeting', description: 'What it holds and the analyses already saved.', write: false },
+  { name: 'search_transcript', title: 'Search a transcript', description: 'Lines containing some words.', write: false },
+  { name: 'get_transcript', title: 'Read a transcript', description: 'The lines between two times.', write: false },
+  { name: 'list_meeting_events', title: 'List marks and captures', description: 'Bookmarks, notes, screenshots and clips.', write: false },
+  { name: 'get_meeting_image', title: 'See a screenshot', description: 'A screenshot or a still of a clip.', write: false },
+  { name: 'save_meeting_analysis', title: 'Save an analysis', description: 'A Markdown document kept with the meeting.', write: false },
+  { name: 'suggest_tasks', title: 'Suggest tasks', description: 'Proposals you accept or dismiss in the meeting.', write: false }
 ]
 
 export interface McpInternal {

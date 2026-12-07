@@ -6,7 +6,7 @@ export interface Project { id: string; name: string; description: string; /** in
 export interface ProjectLocal { dir: string | null; /** agents of the project may read the history of its other sessions */ shareHistory: boolean; sync: boolean; syncAttachments: boolean }
 export interface ProjectView extends Project, ProjectLocal { /** the folder the knowledge base really is in, when it can be known */ kbPath: string | null; /** that folder exists right now */ kbReady: boolean; diagramIds: string[]; connectionIds: string[] }
 
-export type ProjectTabKind = 'session' | 'doc' | 'diagram' | 'query' | 'graph' | 'stats' | 'tasks'
+export type ProjectTabKind = 'session' | 'doc' | 'diagram' | 'query' | 'graph' | 'stats' | 'tasks' | 'meeting'
 export interface ProjectTab { kind: ProjectTabKind; ref: string }
 export interface ProjectTabs { tabs: ProjectTab[]; active: number }
 
@@ -144,7 +144,7 @@ export const projectSchemas = {
   projectUpdate: z.object({ id: Id, name: z.string().trim().min(1).max(120).optional(), badge: z.string().trim().max(24).optional(), color: z.string().regex(/^(#[0-9a-fA-F]{6})?$/).optional(), description: z.string().max(2000).optional(), dir: z.string().max(1024).nullable().optional(), shareHistory: z.boolean().optional(), sync: z.boolean().optional(), syncAttachments: z.boolean().optional() }),
   projectId: z.object({ id: Id }),
   projectLink: z.object({ id: Id, kind: z.enum(['diagram', 'connection']), ref: Id, on: z.boolean() }),
-  projectTabs: z.object({ id: Id, tabs: z.array(z.object({ kind: z.enum(['session', 'doc', 'diagram', 'query', 'graph', 'stats', 'tasks']), ref: z.string().max(200) })).max(60), active: z.number().int().min(-1).max(60) }),
+  projectTabs: z.object({ id: Id, tabs: z.array(z.object({ kind: z.enum(['session', 'doc', 'diagram', 'query', 'graph', 'stats', 'tasks', 'meeting']), ref: z.string().max(200) })).max(60), active: z.number().int().min(-1).max(60) }),
   projectSession: z.object({ id: Id, agentType: z.enum(['claude', 'codex', 'kiro', 'shell']), title: z.string().max(160), configDir: z.string().max(1024).nullable().optional() }),
   kbPath: z.object({ id: Id, path: Rel }),
   kbRead: z.object({ id: Id, doc: Id }),

@@ -65,6 +65,13 @@ screen scraping is used for semantics.
 sends the follow-up reminders; `src/main/mcp/taskTools.ts` gives agents the tools, scoped to the session's project. A task is identified
 by a UUID; `PREFIX-NNN` is only its readable name. Tag colours are kept in the window's local storage.
 
+## Meetings
+`src/main/meetings/`: on Linux the main process records with `pw-record` (system monitor and microphone, 24 kHz mono each), encodes Opus
+(`opusscript`) and writes Ogg page by page, so the window can reload or change module and a crash keeps what was written. On macOS the window
+captures and hands over the samples. Time is milliseconds of recorded audio; a track that falls behind is padded with silence. Transcription
+runs in a `utilityProcess` (`sttWorker.ts`) over windows of up to 30 s. Files are served to the player by `uterm-meet://`. The window only
+captures the screen (`renderer/meetingCapture.ts`). Agents: `main/mcp/meetingTools.ts`. Nothing of meetings is part of sync; task links are local.
+
 ## Capability differences
 | | Claude Code | Codex CLI |
 |---|---|---|

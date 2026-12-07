@@ -12,5 +12,6 @@ initTheme()
 initTerminalBackground()
 import './styles/projects.css'
 import './styles/tasks.css'
+import './styles/meetings.css'
 
 createApp(App).directive('backdrop-close', vBackdropClose).mount('#app')

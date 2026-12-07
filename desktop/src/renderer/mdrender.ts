@@ -70,7 +70,7 @@ export function looseTasks(text: string): string {
 }
 export function renderDoc(text: string, env: Env): string { return md.render(looseTasks(text.replace(/^---\n[\s\S]*?\n---\n/, '')), env as never) }
 
-export type LinkClick = { type: 'wiki'; target: string } | { type: 'diagram'; id: string } | { type: 'task'; id: string } | { type: 'doc'; path: string } | { type: 'web'; url: string } | null
+export type LinkClick = { type: 'wiki'; target: string } | { type: 'diagram'; id: string } | { type: 'task'; id: string } | { type: 'meeting'; id: string; atMs?: number } | { type: 'doc'; path: string } | { type: 'web'; url: string } | null
 /** What a click on a link of the preview means. */
 export function linkOf(a: { dataset: Record<string, string | undefined>; getAttribute(n: string): string | null }, dir: string): LinkClick {
   const wiki = a.dataset.wiki
@@ -80,6 +80,8 @@ export function linkOf(a: { dataset: Record<string, string | undefined>; getAttr
   if (dia) return { type: 'diagram', id: dia[1]!.toLowerCase() }
   const task = /^uterm:\/\/task\/([0-9a-fA-F-]{36})$/.exec(href)
   if (task) return { type: 'task', id: task[1]!.toLowerCase() }
+  const meeting = /^uterm:\/\/meeting\/([0-9a-fA-F-]{36})(?:\?t=(\d{1,9}))?$/.exec(href)
+  if (meeting) return { type: 'meeting', id: meeting[1]!.toLowerCase(), ...(meeting[2] ? { atMs: Number(meeting[2]) } : {}) }
   if (/^https?:\/\//i.test(href)) return { type: 'web', url: href }
   const rel = joinRel(dir, decode(href.split('#')[0]!))
   return rel && isMarkdown(rel) ? { type: 'doc', path: rel } : null

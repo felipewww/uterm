@@ -46,13 +46,6 @@ export async function refreshProjects(): Promise<void> {
 export async function refreshKb(id: string): Promise<void> {
   try { projects.kb[id] = await window.echo.kb.list({ id }) as KbListing } catch { projects.kb[id] = { docs: [], folders: [] } }
 }
-/** The app opens here: on the project used last, else on the list of projects. */
-export async function openStart(): Promise<void> {
-  await refreshProjects()
-  const last = localStorage.getItem(CURRENT)
-  if (last && projects.list.some((p) => p.id === last)) await openProject(last)
-  else openPage('projects')
-}
 let started = false
 export function initProjects(): () => void {
   void refreshProjects().then(() => { const last = localStorage.getItem(CURRENT); if (!started && last && projects.list.some((p) => p.id === last)) projects.current = last; started = true })

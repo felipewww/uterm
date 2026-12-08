@@ -30,6 +30,7 @@ export class MeetingService {
   private current: Meeting | null = null
   private timer: NodeJS.Timeout | null = null
   private warning = ''
+  private idleMinutes = 0
   private tracks: TrackStatus[] = []
   private clips = new Map<string, MeetingEvent>()
   private testing: Recorder | null = null
@@ -90,7 +91,7 @@ export class MeetingService {
   // ---------- recording
   status(): RecorderStatus | null {
     if (!this.rec || !this.current) return null
-    return { meetingId: this.current.id, title: this.current.title, state: this.rec.paused ? 'paused' : 'recording', elapsedMs: this.rec.elapsedMs(), tracks: this.tracks, warning: this.warning, clipId: [...this.clips.keys()][0] ?? null, micMuted: this.rec.micMuted }
+    return { meetingId: this.current.id, title: this.current.title, state: this.rec.paused ? 'paused' : 'recording', elapsedMs: this.rec.elapsedMs(), tracks: this.tracks, warning: this.warning, clipId: [...this.clips.keys()][0] ?? null, micMuted: this.rec.micMuted, idleMinutes: this.idleMinutes }
   }
   recording(): boolean { return !!this.rec }
 
@@ -111,6 +112,7 @@ export class MeetingService {
     this.rec.micMuted = !!i.micMuted // before any sound arrives
     this.current = m
     this.warning = ''
+    this.idleMinutes = 0
     this.timer = setInterval(() => this.tick(), 200)
     this.d.awake?.(true)
     this.d.changed(id)
@@ -122,6 +124,7 @@ export class MeetingService {
     const r = this.rec.tick()
     this.tracks = r.tracks
     this.warning = r.warning
+    this.idleMinutes = r.idleMinutes
     const ms = this.rec.elapsedMs()
     // saved now and then, so a recovered meeting is about right even before its files are read
     if (ms - this.current.durationMs > 10_000) { this.current = { ...this.need(this.current.id), durationMs: ms }; this.store.save(this.current) }

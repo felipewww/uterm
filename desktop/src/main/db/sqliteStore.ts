@@ -22,7 +22,7 @@ import type { LocalChange } from '@shared/cloud'
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 21
+const SCHEMA_VERSION = 22
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -159,6 +159,8 @@ export class LocalDb {
       // meetings no longer talk to agents
       if (this.all('PRAGMA table_info(meetings)').some((r) => r.name === 'agents_allowed')) this.db.exec('ALTER TABLE meetings DROP COLUMN agents_allowed')
       this.db.exec('DROP TABLE IF EXISTS meeting_suggestions; DROP TABLE IF EXISTS meeting_sessions')
+      // links written the standard way joined the index: the next look at each knowledge base reads its documents again
+      if (from > 0 && from < 22) this.db.exec('UPDATE kb_docs SET mtime = 0')
       this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }

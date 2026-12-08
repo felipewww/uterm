@@ -104,25 +104,25 @@
 
 /* elements on the canvas */
 .fn { --nc: var(--nc-gray); position: relative; max-width: 240px; font-size: var(--text-sm); color: var(--text-primary); }
-.fn-body { box-sizing: border-box; min-width: 120px; padding: 12px 18px; border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 10px; text-align: center; color: var(--tx, inherit); background: var(--fill, color-mix(in oklab, var(--nc) calc(38% * var(--k, 1)), var(--surface-raised))); box-shadow: inset 0 0 0 1.5px var(--stroke, color-mix(in srgb, var(--nc) 55%, transparent)), 0 1px 2px rgb(0 0 0 / .22); line-height: 1.35; overflow-wrap: anywhere; }
+.fn-body { box-sizing: border-box; min-width: 120px; padding: 12px 18px; border: var(--sw, 0px) var(--ss, solid) color-mix(in srgb, var(--stroke, var(--nc)) var(--sa, 100%), transparent); border-radius: 10px; text-align: center; color: var(--tx, inherit); background: color-mix(in srgb, var(--fill, color-mix(in oklab, var(--nc) calc(38% * var(--k, 1)), var(--surface-raised))) var(--fa, 100%), transparent); box-shadow: inset 0 0 0 1.5px var(--ring, color-mix(in srgb, color-mix(in srgb, var(--nc) 55%, transparent) var(--sa, 100%), transparent)), 0 1px 2px rgb(0 0 0 / .22); font-size: var(--fs, inherit); font-weight: var(--fw, inherit); font-style: var(--fst, normal); line-height: 1.35; overflow-wrap: anywhere; }
 .fn-label { white-space: pre-wrap; }
 .fn.sel .fn-body, .fn.sel .fn-tile { outline: 1.5px solid var(--accent); }
-.fn-pill .fn-body { border-radius: 999px; padding: 9px 22px; font-weight: var(--weight-medium); background: var(--fill, color-mix(in oklab, var(--nc) calc(46% * var(--k, 1)), var(--surface-raised))); }
+.fn-pill .fn-body { border-radius: 999px; padding: 9px 22px; font-weight: var(--fw, var(--weight-medium)); background: color-mix(in srgb, var(--fill, color-mix(in oklab, var(--nc) calc(46% * var(--k, 1)), var(--surface-raised))) var(--fa, 100%), transparent); }
 .fn-tile.is-diamond { background: transparent; border: 0; box-shadow: none; }
-.fn-tile.is-diamond::before { content: ''; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 42px; height: 42px; transform: translate(-50%, -50%) rotate(45deg); border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 12px; background: var(--fill, color-mix(in oklab, var(--nc) calc(36% * var(--k, 1)), var(--surface-raised))); box-shadow: 0 1px 2px rgb(0 0 0 / .22); }
+.fn-tile.is-diamond::before { content: ''; position: absolute; left: 50%; top: 50%; box-sizing: border-box; width: 42px; height: 42px; transform: translate(-50%, -50%) rotate(45deg); border: var(--sw, 0px) var(--ss, solid) color-mix(in srgb, var(--stroke, var(--nc)) var(--sa, 100%), transparent); border-radius: 12px; background: color-mix(in srgb, var(--fill, color-mix(in oklab, var(--nc) calc(36% * var(--k, 1)), var(--surface-raised))) var(--fa, 100%), transparent); box-shadow: 0 1px 2px rgb(0 0 0 / .22); }
 .fn.sel .fn-tile.is-diamond { outline: 0; } .fn.sel .fn-tile.is-diamond::before { outline: 1.5px solid var(--accent); }
 .fn-tile.is-diamond > svg { position: relative; z-index: 1; width: 26px; height: 26px; }
 .fn-note { width: 100%; height: 100%; max-width: none; }
-.fn-note .fn-body { box-sizing: border-box; width: 100%; height: 100%; min-width: 0; overflow: auto; background: var(--fill, transparent); box-shadow: none; border: var(--sw, 1px) var(--ss, dashed) var(--stroke, color-mix(in srgb, var(--nc) 70%, transparent)); color: var(--tx, var(--text-secondary)); text-align: left; overflow-wrap: anywhere; }
+.fn-note .fn-body { box-sizing: border-box; width: 100%; height: 100%; min-width: 0; overflow: auto; background: color-mix(in srgb, var(--fill, transparent) var(--fa, 100%), transparent); box-shadow: none; border: var(--sw, 1px) var(--ss, dashed) color-mix(in srgb, var(--stroke, color-mix(in srgb, var(--nc) 70%, transparent)) var(--sa, 100%), transparent); color: var(--tx, var(--text-secondary)); text-align: left; overflow-wrap: anywhere; }
 .fn-note .fn-label { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .fn-note .fn-edit { height: 100%; min-height: 40px; field-sizing: fixed; resize: none; overflow: auto; }
 .fn.sized { width: 100%; height: 100%; max-width: none; }
 .fn.sized:not(.fn-note) .fn-body { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; height: 100%; }
 .fn-note.sel .fn-body { outline: 1.5px solid var(--accent); }
 .fn-card { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 96px; max-width: 150px; }
-.fn-tile { position: relative; box-sizing: border-box; display: grid; place-items: center; width: 60px; height: 60px; border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 16px; background: var(--fill, color-mix(in oklab, var(--nc) calc(38% * var(--k, 1)), var(--surface-raised))); box-shadow: inset 0 0 0 1.5px var(--stroke, color-mix(in srgb, var(--nc) 55%, transparent)), 0 1px 2px rgb(0 0 0 / .22); }
+.fn-tile { position: relative; box-sizing: border-box; display: grid; place-items: center; width: 60px; height: 60px; border: var(--sw, 0px) var(--ss, solid) color-mix(in srgb, var(--stroke, var(--nc)) var(--sa, 100%), transparent); border-radius: 16px; background: color-mix(in srgb, var(--fill, color-mix(in oklab, var(--nc) calc(38% * var(--k, 1)), var(--surface-raised))) var(--fa, 100%), transparent); box-shadow: inset 0 0 0 1.5px var(--ring, color-mix(in srgb, color-mix(in srgb, var(--nc) 55%, transparent) var(--sa, 100%), transparent)), 0 1px 2px rgb(0 0 0 / .22); }
 .fn-tile > svg { width: 32px; height: 32px; fill: none; stroke: var(--ink, var(--nc)); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.fn-name { color: var(--tx, inherit); max-width: 150px; text-align: center; font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.fn-name { color: var(--tx, inherit); max-width: 150px; text-align: center; font-size: var(--fs, 12.5px); font-weight: var(--fw, inherit); font-style: var(--fst, normal); line-height: 1.3; overflow-wrap: anywhere; }
 .fn-zoom { position: absolute; right: -8px; bottom: -8px; z-index: 2; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-sunken); color: var(--text-secondary); cursor: pointer; opacity: 0; transition: opacity .12s; }
 .fn:hover .fn-zoom, .fn.sel .fn-zoom, .fn.zoomed .fn-zoom { opacity: 1; }
 .fn.zoomed .fn-zoom { background: var(--accent); color: var(--text-on-accent); }
@@ -135,9 +135,9 @@
 .fn-decision .fn-edit { text-align: center; }
 
 /* tables */
-.en { --nc: var(--nc-teal); position: relative; box-sizing: border-box; width: 224px; border: var(--sw, 0px) var(--ss, solid) var(--stroke, var(--nc)); border-radius: 10px; background: var(--surface-raised); color: var(--tx, var(--text-primary)); box-shadow: 0 1px 2px rgb(0 0 0 / .22); font-size: 12.5px; color: var(--text-primary); }
+.en { --nc: var(--nc-teal); position: relative; box-sizing: border-box; width: 224px; border: var(--sw, 0px) var(--ss, solid) color-mix(in srgb, var(--stroke, var(--nc)) var(--sa, 100%), transparent); border-radius: 10px; background: var(--surface-raised); color: var(--tx, var(--text-primary)); box-shadow: 0 1px 2px rgb(0 0 0 / .22); font-size: var(--fs, 12.5px); font-weight: var(--fw, inherit); font-style: var(--fst, normal); }
 .en.sel { outline: 1.5px solid var(--accent); }
-.en-head { position: relative; padding: 9px 12px; border-radius: 10px 10px 0 0; background: var(--fill, color-mix(in oklab, var(--nc) calc(36% * var(--k, 1)), var(--surface-raised))); font-weight: var(--weight-semibold); }
+.en-head { position: relative; padding: 9px 12px; border-radius: 10px 10px 0 0; background: color-mix(in srgb, var(--fill, color-mix(in oklab, var(--nc) calc(36% * var(--k, 1)), var(--surface-raised))) var(--fa, 100%), transparent); font-weight: var(--weight-semibold); }
 .en-title-edit, .en-input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 .en-row { position: relative; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; }
 .en-row + .en-row { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-primary) 6%, transparent); }
@@ -478,3 +478,19 @@
 .er-end.lit path { stroke: var(--accent); stroke-width: 2; }
 .dc-canvas .vue-flow__edge .vue-flow__edge-path.faded, .er-end.faded { opacity: .22; }
 .dc-canvas .vue-flow__edge .vue-flow__edge-path.lit.bad { stroke: #e05d5d; } .er-end.lit.bad path { stroke: #e05d5d; }
+
+/* resizing by one side: the whole edge can be grabbed, not only a hairline */
+.dc-canvas .vue-flow__resize-control.line.top, .dc-canvas .vue-flow__resize-control.line.bottom { height: 10px; border-width: 0; transform: translate(0, -50%); }
+.dc-canvas .vue-flow__resize-control.line.left, .dc-canvas .vue-flow__resize-control.line.right { width: 10px; border-width: 0; transform: translate(-50%, 0); }
+.dc-canvas .vue-flow__resize-control.handle { width: 8px; height: 8px; }
+.ds-row input[type='range'] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.ds-row small.ds-pct { width: 32px; flex: none; text-align: right; }
+.ds-toggle { width: 28px; height: 24px; border: 0; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--text-secondary); font: inherit; cursor: pointer; }
+.ds-toggle.on { background: var(--accent); color: var(--text-on-accent); }
+.dc-lines select { padding: 2px 4px; border: 0; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--text-primary); font: inherit; font-size: var(--text-xs); }
+.dc-many { flex: none; color: var(--text-secondary); font-size: var(--text-xs); white-space: nowrap; }
+
+/* the box drawn while selecting with the left button (both canvases) */
+.vue-flow__selection { border: 1px dashed var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* the library leaves a rectangle over what was boxed, which swallows clicks and double clicks; dragging any selected element moves them all anyway */
+.vue-flow__nodesselection { display: none; }

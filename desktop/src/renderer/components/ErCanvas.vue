@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useBoxSelect } from '../composables/useBoxSelect'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type Ref } from 'vue'
 import SyncBadge from './SyncBadge.vue'
-import { ConnectionMode, MarkerType, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
+import { ConnectionMode, SelectionMode, MarkerType, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { REF_ACTIONS, endsOf, normalizeRelation, relationKind, type RefAction, type DiagramMeta, type ErColumn, type ErDoc, type ErKind, type ErRelation, type ErTable } from '@shared/diagrams'
@@ -17,6 +18,7 @@ import ErTableNode from './ErTableNode.vue'
 const props = defineProps<{ id: string; all: DiagramMeta[] }>()
 const FLOW = `er-${props.id}`
 const { screenToFlowCoordinate, fitView, addNodes, removeNodes, removeEdges, updateNodeInternals } = useVueFlow(FLOW)
+useBoxSelect(FLOW)
 type Box = Node & { selected?: boolean }
 type Arrow = Edge & { selected?: boolean }
 const nodes = ref([]) as Ref<Box[]>
@@ -562,7 +564,7 @@ const stats = computed(() => `${nodes.value.length} ${nodes.value.length === 1 ?
       </aside>
       <div ref="wrap" class="dc-canvas">
         <p v-if="failed" class="dc-fail">{{ failed }}</p>
-        <VueFlow v-else :id="FLOW" v-model:nodes="nodes" v-model:edges="edges" :connection-mode="ConnectionMode.Loose" :delete-key-code="['Delete', 'Backspace']" :min-zoom="0.2" :max-zoom="2" :snap-to-grid="true" :snap-grid="[12, 12]" :zoom-on-double-click="false" :default-marker-color="MarkerType.Arrow" @connect="onConnect" @node-drag-stop="fixSides" @edge-update="onEdgeUpdate" :edges-updatable="true" :edge-updater-radius="14" @edge-mouse-enter="hovered = $event.edge.id" @edge-mouse-leave="hovered = null">
+        <VueFlow v-else :id="FLOW" v-model:nodes="nodes" v-model:edges="edges" :connection-mode="ConnectionMode.Loose" :delete-key-code="['Delete', 'Backspace']" :min-zoom="0.2" :max-zoom="2" :snap-to-grid="true" :snap-grid="[12, 12]" :zoom-on-double-click="false" :pan-on-drag="[1, 2]" :selection-key-code="true" :selection-mode="SelectionMode.Partial" :multi-selection-key-code="['Control', 'Meta', 'Shift']" @pane-context-menu="$event.preventDefault()" :default-marker-color="MarkerType.Arrow" @connect="onConnect" @node-drag-stop="fixSides" @edge-update="onEdgeUpdate" :edges-updatable="true" :edge-updater-radius="14" @edge-mouse-enter="hovered = $event.edge.id" @edge-mouse-leave="hovered = null">
           <template #node-table="p"><ErTableNode v-bind="p" /></template>
           <template #edge-er="p"><ErEdgeView v-bind="p" /></template>
           <Background :gap="24" :size="1.2" pattern-color="var(--divider)" />

@@ -7,7 +7,7 @@ export type NodeKind = string
 export type NodeColor = string
 
 /** Looks an element can be given beyond its colour; each absent field keeps the colour's own look. Colours are `#rrggbb`. */
-export interface NodeStyle { fill?: string | null; stroke?: string | null; width?: number | null; line?: 'none' | 'solid' | 'dashed' | 'dotted' | null; ink?: string | null; text?: string | null }
+export interface NodeStyle { fill?: string | null; stroke?: string | null; width?: number | null; line?: 'none' | 'solid' | 'dashed' | 'dotted' | null; ink?: string | null; text?: string | null; /** 0-100; absent = opaque */ fillOpacity?: number | null; strokeOpacity?: number | null; /** the text of the element */ size?: number | null; bold?: boolean | null; italic?: boolean | null }
 /** A column of a table element (the ER side of the diagrams). */
 export interface Column { id: string; name: string; type: string; key?: 'pk' | 'fk' | null }
 export interface FlowNode { fx?: NodeFx | null; id: string; kind: NodeKind; x: number; y: number; label: string; color?: string | null; columns?: Column[]; style?: NodeStyle; width?: number | null; height?: number | null }
@@ -27,7 +27,7 @@ export type EdgeEnd = (typeof EDGE_ENDS)[number]
 /** The stroke of an arrow: a full line (the default), dashes, or dots. Only the other two are saved. */
 export const EDGE_STROKES = ['solid', 'dashed', 'dotted'] as const
 export type EdgeStroke = (typeof EDGE_STROKES)[number]
-/** How an arrow is drawn: square corners (the default), rounded corners, one smooth curve, or a straight line. */
+/** How an arrow is drawn (absent = the app's default choice): square corners, rounded corners, one smooth curve, or a straight line. */
 export const EDGE_SHAPES = ['step', 'round', 'curve', 'straight'] as const
 export type EdgeShape = (typeof EDGE_SHAPES)[number]
 export interface FlowEdge { id: string; source: string; target: string; label: string; shape?: EdgeShape | null; tail?: EdgeEnd; head?: EdgeEnd; stroke?: EdgeStroke; flow?: EdgeFlow | null; /** `#rrggbb`; absent = the diagram's line color */ color?: string | null; sourceHandle?: string | null; targetHandle?: string | null; from?: string | null; to?: string | null }

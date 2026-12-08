@@ -6,6 +6,12 @@
 
 Per project: start, step, decision, end and note. Any step can open **a diagram of its own**, as many levels deep as you want. Duplicate a diagram with everything inside it.
 
+### Editing
+
+- Drag with the left button to select several elements (or Ctrl/Shift+click, also for arrows); a change applies to all of them. Drag with the right button to move around.
+- **Style:** fill and border with opacity, icon colour, and the text's colour, size, bold and italic.
+- **Lines:** choose how arrows are drawn (square, rounded, curved, straight) once, for every diagram; any arrow can still have its own.
+
 ## Data models (ER)
 
 <Shot name="er-model.png" alt="An ER diagram with one table selected and its foreign keys lit" caption="Select a table and every foreign key line that touches it lights up; the rest fade back." />

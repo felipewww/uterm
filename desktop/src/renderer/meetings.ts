@@ -3,6 +3,7 @@ import {
   clock, DEFAULT_MEETING_PREFS, type AudioDevice, type Meeting, type MeetingFolder, type MeetingPrefs, type RecorderStatus,
   type ShortcutAction, type TrackStatus, type TranscribeProgress
 } from '@shared/meetings'
+import { playChime } from './chime'
 import { startAudio, stopAudio, stopScreen, takeFrame, toggleClip } from './meetingCapture'
 import { guard, openProject, openTab, projects } from './projects'
 import { notify, openPage, store } from './store'
@@ -60,6 +61,11 @@ export function initMeetings(): () => void {
       meetings.status = s as RecorderStatus | null
       if (!s && was) { stopAudio(); stopScreen() }
       if (meetings.status?.warning && meetings.status.warning !== was?.warning) notify('warn', meetings.status.warning, 8000)
+      // forgotten recording: a sound, and a system notification in case uTerm is behind other windows
+      if (meetings.status && meetings.status.idleMinutes > (was?.idleMinutes ?? 0)) {
+        playChime('attention', store.settings.notifyVolume || 0.6)
+        if (!document.hasFocus()) new Notification('uTerm is still recording', { body: meetings.status.warning, silent: true })
+      }
     }),
     api.onLevels((l) => { meetings.levels = l as TrackStatus[] }),
     api.onProgress((p) => { const x = p as TranscribeProgress; meetings.progress[x.meetingId] = x })
@@ -78,7 +84,12 @@ export const devices = async (): Promise<AudioDevice[]> => {
   return all.filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label || 'Microphone', kind: 'input' as const, isDefault: d.deviceId === 'default' }))
 }
 
-export function showMeetings(): void { openPage('meetings') }
+/** Going to the module always lands on its home, with every meeting. Open tabs stay. */
+export function showMeetings(): void {
+  meetings.current = null
+  meetings.filter = { kind: 'all', id: '' }
+  openPage('meetings')
+}
 export function openMeeting(id: string, atMs?: number): void {
   if (!meetings.list.some((m) => m.id === id)) { notify('warn', 'That meeting is not on this computer.', 6000); return }
   if (!meetings.tabs.includes(id)) meetings.tabs.push(id)

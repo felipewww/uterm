@@ -32,7 +32,7 @@ import { initSync, sync } from './sync'
 import ConflictDialog from './components/ConflictDialog.vue'
 import { onSession, inDatabases, inDiagrams, inSessions, sideTabNow, selected, usd, openPage, ingestEvent, layout, markSpoken, notify, refreshDiagrams, resetActivity, refreshStatus, refreshUsage, removeSession, resetSidebar, setNatural, resizeActivity, resizeSidebar, store, upsertSession } from './store'
 import { dbs, openQuery } from './databases'
-import { activeTab, initProjects, inProjects, openProject, openStart, openSessionInProject, projects } from './projects'
+import { activeTab, initProjects, inProjects, openProject, openSessionInProject, projects } from './projects'
 import { initTasks, inTasks, newTask, showView, tasks } from './tasks'
 import TaskDetails from './components/TaskDetails.vue'
 import TaskDialog from './components/TaskDialog.vue'
@@ -199,7 +199,7 @@ onMounted(async () => {
     store.folders = await window.echo.folders.list()
     store.voices = await window.echo.voice.list()
         await restoreTabs() // the session tabs of the last run are there when you go to Agents
-    await openStart() // the app starts on Projects
+    showView('focus') // the app always starts on My Focus
   } catch (err) {
     notify('error', `Startup problem: ${(err as Error).message}`)
   }
@@ -252,11 +252,11 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
   <div class="app" :style="{ '--sidebar-width': layout.sidebarW + 'px', '--activity-width': layout.activityW + 'px' }">
     <nav class="edgebar left" aria-label="Panels">
       <img class="edge-logo" :src="logoUrl" alt="uTerm" title="uTerm" draggable="false" />
-      <button class="tool mod k-projects" :class="{ on: inProjects, joined: inProjects && store.showSessions }" :aria-pressed="inProjects" title="Projects and knowledge bases: click again to hide or show the list" aria-label="Projects" @click="goProjects">
-        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.5c0-.6.4-1 1-1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v5.4c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z" /></svg>
-      </button>
       <button class="tool mod k-tasks" :class="{ on: inTasks, joined: inTasks && store.showSessions }" :aria-pressed="inTasks" title="Tasks: click again to hide or show the list" aria-label="Tasks" @click="goTasks">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m2.5 4.25 1.25 1.25L6 3.25M2.5 11l1.25 1.25L6 10M8.5 4.5h5M8.5 11.25h5" /></svg>
+      </button>
+      <button class="tool mod k-projects" :class="{ on: inProjects, joined: inProjects && store.showSessions }" :aria-pressed="inProjects" title="Projects and knowledge bases: click again to hide or show the list" aria-label="Projects" @click="goProjects">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.5c0-.6.4-1 1-1h3.2l1.5 1.6H13c.6 0 1 .4 1 1v5.4c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z" /></svg>
       </button>
       <button class="tool mod" :class="{ on: inSessions, joined: inSessions && store.showSessions }" :aria-pressed="inSessions" title="Agents: click again to hide or show the list" aria-label="Agents" @click="goSessions">
         <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg>

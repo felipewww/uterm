@@ -30,14 +30,6 @@
 .tk-clear { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 60px auto; color: var(--text-tertiary); text-align: center; }
 .tk-clear strong { color: var(--text-primary); }
 
-.tk-section { margin: 0 0 16px; scroll-margin-top: 8px; }
-.tk-section h3, .tk-column h3 { margin: 6px 2px 8px; font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; letter-spacing: .09em; text-transform: uppercase; }
-.tk-section h3 small, .tk-column h3 small, .tk-group small { color: var(--text-tertiary); }
-.tk-section.overdue h3 { color: var(--danger); }
-.tk-section.followup h3 { color: var(--warning); }
-.tk-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
-.tk-row > .tk-card { flex: 1; min-width: 0; }
-.tk-quick { display: flex; gap: 4px; flex: none; }
 
 .tk-card { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 8px 10px; background: var(--box-well); border: 1px solid var(--divider); border-radius: var(--radius-md); color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
 .tk-card:hover { border-color: color-mix(in srgb, var(--pick-tasks, #4c8dff) 60%, transparent); }
@@ -228,22 +220,24 @@
 .tkm .tk-log { margin-top: 0; }
 
 /* My Focus: the numbers, what needs you, and how it is going */
-.tkf { container-type: inline-size; max-width: 1180px; margin: 0 auto; }
-.tkf-head { margin: 8px 2px 14px; }
+.tkf { container-type: inline-size; }
+.tkf-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 2px 14px; }
 .tkf-head small { color: var(--text-tertiary); font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
 .tkf-head h2 { margin: 4px 0 0; font-size: 22px; font-weight: 600; }
-.tkf-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.tkf-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .tkf-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px 16px; border: 0; border-radius: var(--radius-xl); background: radial-gradient(70% 150% at 0% 0%, color-mix(in srgb, #7c828d 14%, transparent) 0%, color-mix(in srgb, #7c828d 5%, transparent) 50%, transparent 100%), var(--surface-island); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
 .tkf-tile:disabled { cursor: default; }
 .tkf-tile:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--border-subtle); }
 .tkf-tile strong { font-size: 26px; font-weight: 600; line-height: 1.2; }
 .tkf-tile span { color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; font-weight: 400; letter-spacing: .1em; text-transform: uppercase; }
+.tkf-tile.on, .tkf-tile.on:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--pick-tasks, #4c8dff); }
 .tkf-tile.zero strong { color: var(--text-tertiary); }
 .tkf-tile.bad strong { color: var(--danger); }
 .tkf-tile.warn strong { color: var(--warning); }
-.tkf-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 18px; }
-.tkf-list .tk-clear { margin: 40px auto; }
-.tkf-stats { display: flex; flex-direction: column; gap: 12px; }
+.tkf-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr); align-items: start; gap: 12px; }
+.tkf-list { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tkf-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tkf-stats > .wide { grid-column: 1 / -1; }
 .tkf-card { min-width: 0; padding: 14px 16px 16px; border-radius: var(--radius-xl); background: radial-gradient(70% 150% at 0% 0%, color-mix(in srgb, #7c828d 14%, transparent) 0%, color-mix(in srgb, #7c828d 5%, transparent) 50%, transparent 100%), var(--surface-island); }
 .tkf-card h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 12px; color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; font-weight: 400; letter-spacing: .1em; text-transform: uppercase; }
 .tkf-card h3 small { color: var(--text-tertiary); font-family: var(--font-sans, inherit); letter-spacing: normal; text-transform: none; }
@@ -254,13 +248,39 @@
 .tkf-days i.none { background: var(--surface-raised); }
 .tkf-days span:hover i, .tkf-days span.today i:not(.none) { background: var(--pick-tasks, #4c8dff); }
 .tkf-axis { display: flex; justify-content: space-between; margin-top: 4px; color: var(--text-tertiary); font-size: 10.5px; }
-.tkf-bar { display: grid; grid-template-columns: 92px minmax(0, 1fr) 24px; align-items: center; gap: 8px; padding: 3px 0; font-size: var(--text-xs); }
+.tkf-bar { display: grid; grid-template-columns: minmax(0, 92px) minmax(30px, 1fr) 20px; align-items: center; gap: 8px; padding: 3px 0; font-size: var(--text-xs); }
 .tkf-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
 .tkf-bar > div { height: 6px; border-radius: 99px; background: var(--surface-raised); overflow: hidden; }
 .tkf-bar i { display: block; height: 100%; border-radius: 99px; background: var(--pick-tasks, #4c8dff); }
 .tkf-bar b { text-align: right; font-weight: 600; }
 .tkf-bar.zero b, .tkf-bar.zero > span { color: var(--text-tertiary); font-weight: 400; }
-@container (max-width: 760px) { .tkf-cols { grid-template-columns: minmax(0, 1fr); } .tkf-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tkf-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 16px; color: var(--text-tertiary); font-size: var(--text-sm); text-align: center; }
+.tkf-empty strong { color: var(--text-primary); }
+.tkf-section { padding: 14px 8px 8px; scroll-margin-top: 8px; --tone: var(--pick-tasks, #4c8dff); }
+.tkf-section.overdue { --tone: var(--danger); }
+.tkf-section.followup { --tone: var(--warning); }
+.tkf-section h3 { margin: 0 8px 6px; }
+.tkf-section h3 > span { display: inline-flex; align-items: center; gap: 8px; }
+.tkf-section h3 i { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
+.tkf-section.done { --tone: var(--pick-tasks, #4c8dff); }
+.tkf-section h3 > span:last-child { gap: 12px; }
+.tkf-section h3 .tkf-clear { font-family: var(--font-sans, inherit); letter-spacing: normal; text-transform: none; }
+.tkf-none { margin: 0 8px 8px; }
+.tkf-done.checked { border-color: var(--pick-tasks, #4c8dff); background: var(--pick-tasks, #4c8dff); }
+.tkf-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; }
+.tkf-row + .tkf-row { border-top: 1px solid var(--divider); }
+.tkf-row:hover { background: color-mix(in srgb, var(--text-primary) 5%, transparent); }
+.tkf-done { flex: none; width: 17px; height: 17px; padding: 0; border: 1.5px solid var(--text-tertiary); border-radius: 50%; background: none; cursor: pointer; }
+.tkf-done:hover, .tkf-done:focus-visible { border-color: var(--pick-tasks, #4c8dff); background: color-mix(in srgb, var(--pick-tasks, #4c8dff) 35%, transparent); }
+.tkf-open { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; padding: 0; background: none; border: 0; color: var(--text-primary); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.tkf-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tkf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; color: var(--text-tertiary); font-size: var(--text-xs); }
+.tkf-quick { display: flex; flex: none; gap: 4px; visibility: hidden; }
+.tkf-row:hover .tkf-quick, .tkf-row:focus-within .tkf-quick { visibility: visible; }
+.tkf-when { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--text-tertiary); font-size: var(--text-xs); white-space: nowrap; }
+.tkf-when .late { color: var(--danger); }
+.tkf-when .chase { color: var(--warning); }
+@container (max-width: 900px) { .tkf-cols { grid-template-columns: minmax(0, 1fr); } .tkf-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* the filter bar: a search field and one pill per filter */
 .tkf-search { position: relative; display: flex; align-items: center; margin: 0; }

@@ -3,11 +3,13 @@ import { computed, inject, ref, type Ref } from 'vue'
 import { BaseEdge, EdgeLabelRenderer, Position, getBezierPath, getSmoothStepPath, getStraightPath, type EdgeProps } from '@vue-flow/core'
 import type { EdgeEnd, EdgeFlow, EdgeShape, EdgeStroke } from '@shared/diagrams'
 
+import { defaultShape } from '../diagramStyle'
+
 /** An arrow between two elements: an optional "1", "N", "0..1" or "0..N" at either end. */
 const props = defineProps<EdgeProps>()
 const geometry = computed(() => {
   const at = { sourceX: props.sourceX, sourceY: props.sourceY, sourcePosition: props.sourcePosition, targetX: props.targetX, targetY: props.targetY, targetPosition: props.targetPosition }
-  const shape = (props.data as { shape?: EdgeShape | null } | undefined)?.shape ?? 'step'
+  const shape = (props.data as { shape?: EdgeShape | null } | undefined)?.shape ?? defaultShape.value
   if (shape === 'curve') return getBezierPath(at)
   if (shape === 'straight') return getStraightPath(at)
   return getSmoothStepPath({ ...at, borderRadius: shape === 'round' ? 28 : 8 })

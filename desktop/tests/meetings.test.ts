@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import OpusScript from 'opusscript'
 import { LocalDb } from '../src/main/db/sqliteStore'
 import { MeetingService, type MeetingDeps } from '../src/main/meetings/service'
+import { Recorder } from '../src/main/meetings/recorder'
 import { oggDurationMs, oggPackets } from '../src/main/meetings/ogg'
 import { parsePwDump, PushSource, RATE } from '../src/main/meetings/sources'
 import { windows } from '../src/main/meetings/windows'
@@ -154,5 +155,24 @@ describe('text', () => {
     const node = (cls: string, name: string) => ({ info: { props: { 'media.class': cls, 'node.name': name, 'node.description': name.toUpperCase() } } })
     const out = parsePwDump(JSON.stringify([node('Audio/Sink', 'out'), node('Audio/Source', 'in'), node('Stream/Output/Audio', 'x'), { metadata: [{ key: 'default.audio.sink', value: { name: 'out' } }] }]))
     expect(out).toEqual([{ id: 'out', label: 'OUT', kind: 'output', isDefault: true }, { id: 'in', label: 'IN', kind: 'input', isDefault: false }])
+  })
+})
+
+describe('a forgotten recording', () => {
+  it('is pointed out every two minutes with nothing heard, and not while there is sound', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idle-'))
+    let t = 0
+    const sources = new Map<Track, PushSource>()
+    const rec = new Recorder(dir, [{ track: 'system', device: '' }, { track: 'mic', device: '' }], { now: () => t, freeBytes: () => 1e12, sources: (k) => { const s = new PushSource(); sources.set(k, s); return s } })
+    const hear = (peak: number) => { for (const s of sources.values()) s.push(new Int16Array(480).fill(peak)) }
+    const at = (ms: number, peak: number) => { t = ms; hear(peak); return rec.tick().idleMinutes }
+    expect(at(60_000, 8000)).toBe(0)
+    expect(at(179_000, 200)).toBe(0) // room noise is not activity
+    expect(at(181_000, 200)).toBe(2)
+    expect(at(182_000, 8000)).toBe(2) // the alert heard back does not clear it
+    expect(at(301_000, 200)).toBe(4)
+    expect(at(310_000, 8000)).toBe(0)
+    rec.stop()
+    rmSync(dir, { recursive: true, force: true })
   })
 })

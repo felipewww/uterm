@@ -61,6 +61,8 @@ export interface RecorderStatus {
   warning: string
   clipId: string | null
   micMuted: boolean
+  /** minutes with nothing heard on any source, in steps of 2; 0 while there is sound */
+  idleMinutes: number
 }
 export interface TranscribeProgress { meetingId: string; done: number; total: number; stage: 'model' | 'text' }
 

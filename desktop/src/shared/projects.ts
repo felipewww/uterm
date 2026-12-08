@@ -46,13 +46,41 @@ export function cleanRelPath(raw: string): string | null {
 }
 
 // ---------------------------------------------------------------- links
-export interface ParsedLink { kind: 'wiki' | 'diagram'; target: string; heading: string | null; alias: string | null; line: number; start: number; end: number; excerpt: string }
+/** `md`: written the standard way, `[title](file.md)`; its target is then the path from the root of the knowledge base, with a leading `/`. */
+export interface ParsedLink { md?: boolean; kind: 'wiki' | 'diagram'; target: string; heading: string | null; alias: string | null; line: number; start: number; end: number; excerpt: string }
 
 const WIKI = /\[\[([^\]|#\n]+)(#[^\]|\n]*)?(\|[^\]\n]*)?\]\]/g
 const RESOURCE = /\[([^\]\n]*)\]\(uterm:\/\/diagram\/([0-9a-fA-F-]{36})\)/g
 
-/** Wikilinks and diagram references in a Markdown text. Code blocks and inline code are not links. */
-export function parseLinks(text: string): ParsedLink[] {
+const MDLINK = /(?<![!\\[])\[([^\][\n]*)\]\(\s*(<[^<>\n]+>|[^()<>\s]+)(\s+"[^"\n]*")?\s*\)/g
+
+/** Where a relative link of the document `from` points; null for web and other addresses, other files, and anything leaving the root. */
+function mdTarget(href: string, from: string): { path: string; hash: string } | null {
+  const raw = href.replace(/^<|>$/g, '')
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return null
+  const cut = raw.indexOf('#')
+  let file = cut < 0 ? raw : raw.slice(0, cut)
+  try { file = decodeURIComponent(file) } catch { /* a literal % */ }
+  if (!isMarkdown(file)) return null
+  const out = file.startsWith('/') ? [] : from.split('/').slice(0, -1)
+  for (const part of file.split('/')) {
+    if (!part || part === '.') continue
+    if (part !== '..') out.push(part)
+    else if (!out.length) return null
+    else out.pop()
+  }
+  return { path: out.join('/'), hash: cut < 0 ? '' : raw.slice(cut) }
+}
+/** How `to` is written from inside the document `from`. */
+function relativeHref(from: string, to: string): string {
+  const a = from.split('/').slice(0, -1); const b = to.split('/')
+  let same = 0
+  while (same < a.length && same < b.length - 1 && a[same] === b[same]) same++
+  return [...a.slice(same).map(() => '..'), ...b.slice(same)].join('/').replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29')
+}
+
+/** Links to documents and diagrams in a Markdown text (`from` is its path). Code blocks and inline code are not links. */
+export function parseLinks(text: string, from = ''): ParsedLink[] {
   const out: ParsedLink[] = []
   let fence: string | null = null
   let offset = 0
@@ -64,9 +92,13 @@ export function parseLinks(text: string): ParsedLink[] {
     const line = raw.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length))
     const excerpt = raw.trim().slice(0, 200)
     for (const m of line.matchAll(WIKI)) out.push({ kind: 'wiki', target: m[1]!.trim(), heading: m[2] ? m[2].slice(1).trim() : null, alias: m[3] ? m[3].slice(1).trim() : null, line: i + 1, start: at + m.index, end: at + m.index + m[0].length, excerpt })
+    for (const m of line.matchAll(MDLINK)) {
+      const to = mdTarget(m[2]!, from)
+      if (to) out.push({ md: true, kind: 'wiki', target: `/${to.path}`, heading: to.hash.slice(1) || null, alias: m[1]!, line: i + 1, start: at + m.index, end: at + m.index + m[0].length, excerpt })
+    }
     for (const m of line.matchAll(RESOURCE)) out.push({ kind: 'diagram', target: m[2]!.toLowerCase(), heading: null, alias: m[1]!.trim() || null, line: i + 1, start: at + m.index, end: at + m.index + m[0].length, excerpt })
   })
-  return out
+  return out.sort((a, b) => a.start - b.start)
 }
 
 /** Which document a wikilink names: by file name, or by the end of its path (`folder/name`). */
@@ -75,7 +107,8 @@ export function resolveWiki<T extends { path: string }>(target: string, docs: T[
   const noExt = (p: string): string => p.replace(/\.(md|markdown)$/i, '').toLowerCase()
   const md = docs.filter((d) => isMarkdown(d.path))
   const exact = md.filter((d) => noExt(d.path) === want)
-  const hits = exact.length ? exact : md.filter((d) => noExt(d.path).endsWith(`/${want}`))
+  // a target from a standard link is a full path: no guessing by name
+  const hits = exact.length || target.startsWith('/') ? exact : md.filter((d) => noExt(d.path).endsWith(`/${want}`))
   return hits.length === 1 ? { status: 'ok', doc: hits[0]! } : hits.length ? { status: 'ambiguous', doc: null } : { status: 'broken', doc: null }
 }
 
@@ -90,15 +123,24 @@ export function linkNameFor(path: string, docs: Array<{ path: string }>): string
   return parts.join('/')
 }
 
-/** Rewrites the wikilinks that pointed at documents that moved. `before` and `after` are the document lists around the move. */
-export function rewriteLinks(text: string, before: Array<{ id: string; path: string }>, after: Array<{ id: string; path: string }>): { text: string; changed: number } {
+/** Rewrites the links that pointed at documents that moved. `before` and `after` are the document lists around the move; `was` and `now` the path of this document. */
+export function rewriteLinks(text: string, before: Array<{ id: string; path: string }>, after: Array<{ id: string; path: string }>, wasPath = '', nowPath = wasPath): { text: string; changed: number } {
   let out = ''; let from = 0; let changed = 0
-  for (const l of parseLinks(text)) {
+  for (const l of parseLinks(text, wasPath)) {
     if (l.kind !== 'wiki') continue
     const was = resolveWiki(l.target, before)
     if (was.status !== 'ok') continue
     const now = after.find((d) => d.id === was.doc!.id)
     if (!now) continue
+    if (l.md) {
+      const raw = text.slice(l.start, l.end)
+      const m = new RegExp(MDLINK.source).exec(raw)!
+      const meant = mdTarget(m[2]!, nowPath)
+      if (meant && resolveWiki(`/${meant.path}`, after).doc?.id === now.id) continue
+      out += text.slice(from, l.start) + `[${m[1]}](${relativeHref(nowPath, now.path)}${l.heading ? `#${l.heading}` : ''}${m[3] ?? ''})`
+      from = l.end; changed++
+      continue
+    }
     const still = resolveWiki(l.target, after)
     if (still.status === 'ok' && still.doc!.id === now.id) continue
     out += text.slice(from, l.start) + `[[${linkNameFor(now.path, after)}${l.heading ? `#${l.heading}` : ''}${l.alias !== null ? `|${l.alias}` : ''}]]`
@@ -119,7 +161,7 @@ export function buildGraph(docs: Array<{ id: string; path: string; links: Array<
     if (l.kind === 'diagram') to = nodes.has(l.target) ? l.target : `missing:${l.target}`
     else { const r = resolveWiki(l.target, docs); to = r.doc ? r.doc.id : `missing:${l.target.toLowerCase()}` }
     if (to === d.id) continue
-    if (!nodes.has(to)) nodes.set(to, { id: to, label: l.kind === 'wiki' ? l.target : 'missing diagram', type: 'missing', folder: '', degree: 0 })
+    if (!nodes.has(to)) nodes.set(to, { id: to, label: l.kind === 'wiki' ? l.target.replace(/^\//, '') : 'missing diagram', type: 'missing', folder: '', degree: 0 })
     edges.set(`${d.id}>${to}`, { from: d.id, to })
   }
   for (const e of edges.values()) { nodes.get(e.from)!.degree++; nodes.get(e.to)!.degree++ }

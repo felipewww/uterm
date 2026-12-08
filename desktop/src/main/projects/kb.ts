@@ -66,7 +66,7 @@ export class KnowledgeBase {
 
   private index(id: string, path: string, data: Buffer, mtime: number): void {
     const doc = isMarkdown(path); const text = doc ? data.toString('utf8') : null
-    this.store.putDoc({ id, projectId: this.projectId, path, kind: doc ? 'doc' : 'attachment', hash: hashOf(data), size: data.length, mtime }, text, text === null ? [] : parseLinks(text))
+    this.store.putDoc({ id, projectId: this.projectId, path, kind: doc ? 'doc' : 'attachment', hash: hashOf(data), size: data.length, mtime }, text, text === null ? [] : parseLinks(text, path))
   }
 
   /** Brings the index in line with the folder. A folder that is not there changes nothing: it is unreachable, not emptied. */
@@ -81,7 +81,7 @@ export class KnowledgeBase {
       const row = rows.get(f.path)
       if (row && row.size === f.size && row.mtime === f.mtime) continue
       const data = readFileSync(join(this.root, f.path))
-      if (row && row.hash === hashOf(data)) { this.store.putDoc({ ...row, mtime: f.mtime, size: f.size }, row.kind === 'doc' ? data.toString('utf8') : null, row.kind === 'doc' ? parseLinks(data.toString('utf8')) : []); continue }
+      if (row && row.hash === hashOf(data)) { this.store.putDoc({ ...row, mtime: f.mtime, size: f.size }, row.kind === 'doc' ? data.toString('utf8') : null, row.kind === 'doc' ? parseLinks(data.toString('utf8'), f.path) : []); continue }
       // a new path with the content of a file that vanished is that file, renamed: it keeps its id
       const moved = row ? -1 : gone.findIndex((g) => g.hash === hashOf(data))
       const id = row?.id ?? (moved >= 0 ? gone.splice(moved, 1)[0]!.id : randomUUID())
@@ -152,8 +152,9 @@ export class KnowledgeBase {
     for (const d of after) {
       if (!isMarkdown(d.path)) continue
       const file = join(this.root, d.path)
-      const r = rewriteLinks(readFileSync(file, 'utf8'), before, after)
-      if (!r.changed) continue
+      const was = before.find((x) => x.id === d.id)!.path
+      const r = rewriteLinks(readFileSync(file, 'utf8'), before, after, was, d.path)
+      if (!r.changed) { if (was !== d.path) this.index(d.id, d.path, readFileSync(file), Math.round(statSync(file).mtimeMs)); continue }
       writeAtomic(file, r.text); rewritten += r.changed
       this.index(d.id, d.path, Buffer.from(r.text), Math.round(statSync(file).mtimeMs))
     }
@@ -181,7 +182,7 @@ export class KnowledgeBase {
     const outgoing = all.filter((l) => l.docId === id).map((l) => {
       if (l.kind === 'diagram') return { target: l.target, kind: 'diagram' as const, id: l.target, status: 'ok' as const, line: l.line, excerpt: l.excerpt }
       const r = resolveWiki(l.target, docs)
-      return { target: l.target, kind: 'doc' as const, id: r.doc?.id ?? null, status: r.status, line: l.line, excerpt: l.excerpt }
+      return { target: l.target.replace(/^\//, ''), kind: 'doc' as const, id: r.doc?.id ?? null, status: r.status, line: l.line, excerpt: l.excerpt }
     })
     const backlinks = all.filter((l) => l.kind === 'wiki' && l.docId !== id && resolveWiki(l.target, docs).doc?.id === me.id).map((l) => {
       const d = docs.find((x) => x.id === l.docId)!

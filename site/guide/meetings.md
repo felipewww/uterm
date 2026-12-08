@@ -62,3 +62,7 @@ With a [shared folder](./cloud) set up, **Sync** on a meeting copies all of it t
 marks, screenshots and clips. The other computer gets it on its next **Sync now**. What is about one computer stays there: the
 project, folder and linked tasks. If both computers changed the same meeting, the folder's version wins and yours is
 kept as a file beside the meeting. Stopping the sync, or deleting the meeting, removes the folder's copy; the other computer keeps its own.
+
+## Forgotten recordings
+
+After 2 minutes with nothing heard, neither your microphone nor the computer's audio, uTerm plays a sound and warns you, and again every 2 minutes. It never stops the recording by itself.

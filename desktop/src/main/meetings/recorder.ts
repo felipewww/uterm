@@ -11,6 +11,10 @@ const PEAK = RATE / 10 // one waveform value per 100 ms
 const SILENCE = 60
 const SILENT_AFTER = 30_000
 const STALLED_AFTER = 3000
+/** Louder than this is someone talking or something playing; below it, room noise. */
+const ACTIVITY = 1200
+/** Nothing on any track for this long: the recording may have been forgotten. Asked again after each further stretch. */
+export const IDLE_STEP = 120_000
 
 interface Line {
   track: Track
@@ -47,12 +51,17 @@ export class Recorder {
   private before = 0
   private readonly now: () => number
   private done = false
+  private heardAt: number
+  /** the alert itself is picked up by the system track: it must not count as activity */
+  private deafUntil = 0
+  private idleSteps = 0
   /** the person muted themselves here: the mic track gets silence, the device and the other apps are not touched */
   micMuted = false
 
   constructor(readonly dir: string, devices: Array<{ track: Track; device: string }>, private deps: RecorderDeps) {
     this.now = deps.now ?? (() => performance.now())
     const t = this.now()
+    this.heardAt = t
     for (const d of devices) {
       const encoder = new OpusScript(RATE, 1, OpusScript.Application.VOIP)
       encoder.setBitrate(32000)
@@ -86,6 +95,7 @@ export class Recorder {
     for (let i = 0; i < samples.length; i++) { const v = Math.abs(samples[i]!); if (v > max) max = v }
     l.level = Math.min(1, max / 32767)
     if (max > SILENCE) l.lastSound = t
+    if (max > ACTIVITY && t >= this.deafUntil) this.heardAt = t
     if (this.done || this.paused) return
     this.write(l, samples)
   }
@@ -116,7 +126,7 @@ export class Recorder {
   }
 
   /** Called a few times a second: keeps the tracks in time, restarts what died, and says how each source is doing. */
-  tick(): { tracks: TrackStatus[]; warning: string; mustStop: boolean } {
+  tick(): { tracks: TrackStatus[]; warning: string; mustStop: boolean; idleMinutes: number } {
     const t = this.now()
     let warning = ''
     const tracks = this.lines.map((l) => {
@@ -133,10 +143,16 @@ export class Recorder {
     })
     // the others may be quiet for a long stretch; it matters when nothing at all is being heard
     if (!warning && tracks.every((x) => x.silent)) warning = 'Only silence on every source for a while. Check the devices.'
+    if (this.paused) this.heardAt = t
+    const steps = Math.floor((t - this.heardAt) / IDLE_STEP)
+    if (steps > this.idleSteps) this.deafUntil = t + 4000
+    this.idleSteps = steps
+    const idleMinutes = (steps * IDLE_STEP) / 60_000
+    if (idleMinutes) warning = `Nothing heard for ${idleMinutes} minutes. Did you forget to stop the recording?`
     const free = (this.deps.freeBytes ?? ((d: string) => { const s = statfsSync(d); return s.bavail * s.bsize }))(this.dir)
     const mustStop = free < 100 * 1024 * 1024
     if (free < 500 * 1024 * 1024) warning = mustStop ? 'The disk is full: the recording was stopped.' : 'The disk is almost full.'
-    return { tracks, warning, mustStop }
+    return { tracks, warning, mustStop, idleMinutes }
   }
 
   pause(): void {

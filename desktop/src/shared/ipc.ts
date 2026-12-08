@@ -121,6 +121,7 @@ export const schemas = {
   }),
   mcpInternal: z.object({ enabled: z.boolean(), allowWrite: z.boolean(), disabledTools: z.array(z.string().max(80)).max(40) }),
   mcpToggle: z.object({ id: Id, enabled: z.boolean() }),
+  chatgptSave: z.object({ config: z.object({ enabled: z.boolean(), tunnelId: z.string().trim().max(80), projects: z.array(Id).max(200) }), key: z.string().max(400).optional() }),
   dbCancel: z.object({ runId: z.string().min(1).max(64) }),
   diagramDuplicate: z.object({ id: Id, name: z.string().trim().min(1).max(120) }),
   timeRange: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }),

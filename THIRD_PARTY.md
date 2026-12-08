@@ -6,6 +6,7 @@ uTerm is MIT-licensed (see `LICENSE`). It builds on, and runs in containers, the
 |---|---|---|
 | [Electron](https://www.electronjs.org/), [Vue 3](https://vuejs.org/), [Vite](https://vitejs.dev/) | Desktop shell and UI | MIT |
 | [xterm.js](https://xtermjs.org/), [node-pty](https://github.com/microsoft/node-pty) | Embedded terminals | MIT |
+| [tunnel-client](https://github.com/openai/tunnel-client) by OpenAI | Shipped in the app; connects ChatGPT to uTerm when you turn it on | Apache-2.0 |
 | [zod](https://zod.dev/) | Input validation | MIT |
 | [transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime](https://onnxruntime.ai/) | Whisper speech-to-text inside the app | Apache-2.0 / MIT |
 | OpenAI Whisper model (ONNX conversion `onnx-community/whisper-base`) | Local speech-to-text model | MIT / Apache-2.0 (check the model card before redistributing) |

@@ -63,6 +63,7 @@ const api = {
     reorder: (p: unknown) => call('commands:reorder', p),
     remove: (p: unknown) => call('commands:remove', p), run: (p: unknown) => call('commands:run', p)
   },
+  chatgpt: { state: () => call('chatgpt:state'), save: (p: unknown) => call('chatgpt:save', p) },
   mcp: {
     state: () => call('mcp:state'), saveInternal: (p: unknown) => call('mcp:saveInternal', p), save: (p: unknown) => call('mcp:save', p),
     setEnabled: (p: unknown) => call('mcp:setEnabled', p), remove: (p: unknown) => call('mcp:remove', p)

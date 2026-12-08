@@ -36,10 +36,18 @@ export interface ToolDef {
   run: (args: any, ctx: { sessionId: string | null }) => Promise<unknown>
   /** Only offered to a session that belongs to a project. */
   project?: boolean
+  /** MCP hints (read only, destructive) for clients that ask before writing. */
+  annotations?: Record<string, boolean>
 }
 
 /** The project of a session. Taken from the database on every call, never from what the agent says. */
-export const projectOfSession = (d: McpToolDeps, sessionId: string | null): string | null => (sessionId ? d.projects?.()?.store.sessionProject(sessionId) ?? null : null)
+export const projectOfSession = (d: McpToolDeps, sessionId: string | null): string | null => {
+  if (!sessionId) return null
+  // a caller from outside is not a session: the server itself names the project, after checking the user ticked it
+  if (sessionId.startsWith(EXTERNAL_PREFIX)) return sessionId.slice(EXTERNAL_PREFIX.length)
+  return d.projects?.()?.store.sessionProject(sessionId) ?? null
+}
+export const EXTERNAL_PREFIX = 'external-project:'
 
 const MAX_TEXT = 4000
 const cut = (t: string, n = MAX_TEXT): string => (t.length > n ? `${t.slice(0, n)}… (cut)` : t)

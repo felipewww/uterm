@@ -46,6 +46,7 @@ screen scraping is used for semantics.
   (1000 with the query's own LIMIT), Stop cancels on the server, read-only connections are read-only on the server too. Editing a cell sends the table,
   the key and the new text; the main process checks the real primary key and runs one parameterized UPDATE per row in a single transaction, undoing
   everything if any touches other than one row. Query tabs persist (name and SQL only, never results) and history is per connection.
+- **ChatGPT access:** `src/main/chatgpt/`. A second instance of uTerm's MCP server with its own tool set (`tools.ts`: project documents, diagrams and tasks, each call naming one of the allowed projects) and OpenAI's `tunnel-client-runtime` as a child process pointed at it (`bridge.ts`). The key and the local token reach it through its environment, not its command line; the key is kept in the encrypted store (`chatgpt:key`). The binary is pinned by version and SHA-256 in `build/fetch-tunnel-client.cjs` and packaged as a resource.
 - **MCP (2.1):** `src/main/mcp/`. uTerm's own server is Streamable HTTP with JSON replies only, on 127.0.0.1 and a random port, written by hand (no SDK). Every call needs
   `Authorization: Bearer <token>` and a loopback `Host` (DNS-rebinding guard); each session has its own token, so a call is tied to the session that made it, and a token
   is forgotten when its session is deleted. Tools are read-only by default; the ones that create need "Allow tools that create", and each can be switched off. Agents get

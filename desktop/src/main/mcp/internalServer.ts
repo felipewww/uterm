@@ -22,7 +22,7 @@ export class InternalMcpServer {
   readonly appToken = randomBytes(24).toString('hex')
   url: string | null = null
 
-  constructor(private d: McpToolDeps) { this.tools = buildTools(d); this.tokens.set(this.appToken, null) }
+  constructor(private d: McpToolDeps, private own?: { tools: ToolDef[]; instructions: string }) { this.tools = own?.tools ?? buildTools(d); this.tokens.set(this.appToken, null) }
 
   /** The token that belongs to a session (the same one while the app runs). */
   tokenFor(sessionId: string): string {
@@ -75,6 +75,7 @@ export class InternalMcpServer {
   }
 
   private toolsFor(sessionId: string | null): ToolDef[] {
+    if (this.own) return this.tools
     const inProject = !!projectOfSession(this.d, sessionId)
     return visibleTools(this.tools, this.d.settings()).filter((t) => !t.project || inProject)
   }
@@ -88,11 +89,11 @@ export class InternalMcpServer {
       case 'initialize': {
         const wanted = String((m.params as { protocolVersion?: string } | undefined)?.protocolVersion ?? '')
         return ok(id, { protocolVersion: SUPPORTED.includes(wanted) ? wanted : SUPPORTED[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'uterm', version: '1.0.0' },
-          instructions: ['uTerm\'s own tools: read your sessions, diagrams and database schemas, and (when the user allows it) create diagrams. Call uterm_about to see where you are.',
+          instructions: this.own?.instructions ?? ['uTerm\'s own tools: read your sessions, diagrams and database schemas, and (when the user allows it) create diagrams. Call uterm_about to see where you are.',
             projectOfSession(this.d, sessionId) ? this.d.projects!()!.context(projectOfSession(this.d, sessionId)!) : null].filter(Boolean).join('\n\n') })
       }
       case 'ping': return ok(id, {})
-      case 'tools/list': return ok(id, { tools: this.toolsFor(sessionId).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) })
+      case 'tools/list': return ok(id, { tools: this.toolsFor(sessionId).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, ...(t.annotations ? { annotations: t.annotations } : {}) })) })
       case 'tools/call': {
         const p = (m.params ?? {}) as { name?: string; arguments?: unknown }
         const tool = this.toolsFor(sessionId).find((t) => t.name === p.name)

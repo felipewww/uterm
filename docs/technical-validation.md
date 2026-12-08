@@ -328,3 +328,7 @@ Verified on Linux (GNOME/Wayland, PipeWire 1.4.7) on 2026-12-07:
 **Not verified:** screen capture, video clips and their playback, cropping; global shortcuts actually firing (registration succeeded);
 the Balanced and Accurate models, Portuguese, long recordings; muting in a real meeting; meeting sync over a real shared folder
 between two computers; a transcript file really produced by Teams, and aligning one with real audio.
+
+## ChatGPT access (not released)
+
+Tested: the tool set and its project scoping, the backups, the token on the local server (`tests/chatgpt.test.ts`), and that the bundled tunnel-client-runtime 0.0.22 accepts the flags uTerm uses and is copied into a Linux package (`electron-builder --dir`). The macOS binaries are downloaded and checksum-verified, never run. A throwaway stdio server was written to from ChatGPT (Plus) through the tunnel. uTerm behind the tunnel was written to from ChatGPT with a separately downloaded full tunnel-client; The bundled runtime variant was then tried the same way by the owner and connected (Linux, run from source). Not tested: macOS.

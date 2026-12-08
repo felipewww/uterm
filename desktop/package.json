@@ -14,6 +14,7 @@
   "main": "out/main/index.js",
   "author": "echo-term",
   "scripts": {
+    "predev": "node build/fetch-tunnel-client.cjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
@@ -125,6 +126,10 @@
         {
           "from": "build/models",
           "to": "models"
+        },
+        {
+          "from": "build/tunnel-client/linux-${arch}",
+          "to": "tunnel-client"
         }
       ]
     },
@@ -175,10 +180,15 @@
         {
           "from": "build/models",
           "to": "models"
+        },
+        {
+          "from": "build/tunnel-client/mac-${arch}",
+          "to": "tunnel-client"
         }
       ]
     },
-    "afterPack": "build/afterPack.cjs"
+    "afterPack": "build/afterPack.cjs",
+    "beforePack": "build/fetch-tunnel-client.cjs"
   },
   "optionalDependencies": {
     "@img/sharp-darwin-arm64": "^0.35.5",

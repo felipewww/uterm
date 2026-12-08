@@ -36,6 +36,7 @@ import { taskKey } from '@shared/tasks'
 import { PLAIN_SPEECH_INSTRUCTIONS, SPEECH_INSTRUCTIONS, withContext } from './speechInstructions'
 import { claudeProfiles } from './agents/claudeProfiles'
 import { McpManager } from './mcp/manager'
+import { ChatGptBridge } from './chatgpt/bridge'
 import { NO_MCP } from './mcp/launch'
 import { SECRET_NAMES, SecretStore, type SecretName } from './secrets'
 import { DbManager, type DbTarget } from './databases'
@@ -70,6 +71,7 @@ protocol.registerSchemesAsPrivileged([
 let meetings: MeetingsApp | null = null
 // global shortcuts under Wayland go through the desktop's portal
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal')
+let chatgpt: ChatGptBridge | null = null
 let mcp: McpManager | null = null // uTerm's MCP servers: set once the database and the key store are up
 let quitting = false
 let cloudShutdown: (() => void) | null = null // set once the cloud service exists
@@ -398,6 +400,17 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     dbHistory?.add(a.id, `-- edited in the results grid: ${a.changes.length} ${a.changes.length === 1 ? 'row' : 'rows'} of ${a.schema}.${a.table}`, { ms: null, rows: r.rows, error: null })
     return r
   })
+  chatgpt = new ChatGptBridge({
+    dir: join(app.getPath('userData'), 'chatgpt'), secrets,
+    clientPath: join(app.isPackaged ? join(process.resourcesPath, 'tunnel-client') : join(app.getAppPath(), 'build', 'tunnel-client', `${process.platform === 'darwin' ? 'mac' : process.platform}-${process.arch}`), 'tunnel-client-runtime'),
+    tools: {
+      settings: () => mcp!.state().internal, sessions: () => [], history: async () => [], dbConnections: () => [], dbSchemas: async () => [],
+      diagrams: () => diagramStore, diagramsChanged: () => send('diagrams:changed'), projects: () => projects, tasks: () => tasks
+    }
+  })
+  ipcMain.handle('chatgpt:state', () => chatgpt!.state())
+  ipcMain.handle('chatgpt:save', (_e, p) => { const a = parse(schemas.chatgptSave, p); return chatgpt!.save(a.config, a.key) })
+  void chatgpt.start().catch((e) => notice('warn', `ChatGPT access could not start: ${(e as Error).message}`))
   // MCP: uTerm's own server and the ones you add. The agents get them at launch; a running terminal needs a restart to see a change.
   mcp = new McpManager({
     store: localDb ? new SqliteMcpStore(localDb) : null, secrets, dataDir: join(app.getPath('userData'), 'data'), kiroDir: join(homedir(), '.kiro', 'settings'), nodePath: process.execPath,
@@ -626,6 +639,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
     await dbManager.closeAll()
     projects?.close()
     await mcp?.close()
+    await chatgpt?.close()
     localDb?.close()
     await hookServer.stop()
     app.quit()

@@ -36,6 +36,7 @@ export default defineConfig({
         { text: 'Tasks', link: '/guide/tasks' },
         { text: 'Meetings', link: '/guide/meetings' },
         { text: 'MCP', link: '/guide/mcp' },
+        { text: 'ChatGPT', link: '/guide/chatgpt' },
         { text: 'Cloud sync', link: '/guide/cloud' },
         { text: 'Docker', link: '/guide/docker-personal' }
       ] },

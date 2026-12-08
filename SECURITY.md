@@ -41,6 +41,7 @@ By default **nothing**. Data leaves only when you turn a cloud feature on, and o
 | Cloud transcription | Your recorded audio | That provider |
 | English coach | What you type or say (text), to rewrite it more naturally | OpenAI |
 | Sync (cloud account or shared folder) | The diagrams you choose, synced projects with their documents, and tasks; never source code, sessions or passwords | The uTerm cloud server you set, or your folder |
+| ChatGPT access | What ChatGPT reads from the projects you tick: documents, diagrams and tasks; never meetings, sessions, databases or source code | OpenAI, through its Secure MCP Tunnel |
 
 The agents themselves (Claude Code, Codex, Kiro) talk to their own vendors exactly as they do outside uTerm.
 The local database stores session titles, folders, the structured activity feed (including agent replies) and, if you enable it, English

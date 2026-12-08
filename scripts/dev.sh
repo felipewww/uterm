@@ -6,6 +6,7 @@ source "$(dirname "$0")/lib.sh"
 
 cd desktop
 [ -d node_modules ] || { c_info "Installing desktop dependencies"; npm install --no-audit --no-fund; }
+node build/fetch-tunnel-client.cjs # for the ChatGPT access; a failure only turns that off
 flag="$(sandbox_flag)"
 [ -z "$flag" ] || c_warn "Electron SUID sandbox not configured → running with --no-sandbox (dev only; see ./scripts/setup.sh)"
 export ECHO_TERM_ROOT="$ROOT"

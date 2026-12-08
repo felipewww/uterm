@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { INTERNAL_TOOLS, MCP_NAME, type McpInternal, type McpServer, type McpServerInput, type McpState } from '@shared/mcp'
 import { notify } from '../store'
+import ChatGptCard from './ChatGptCard.vue'
 
 /**
  * The MCP servers the agents start with: uTerm's own (what an agent can read or create in uTerm) and the ones you add. Changes are saved at once and
@@ -75,6 +76,8 @@ const reactiveHelp = reactive({ secrets: 'One per line: KEY=value. Stored encryp
     <h3 class="pane-title">MCP servers</h3>
     <p class="hint">MCP lets an agent use tools. Each agent starts with the servers below; a change reaches an agent when it starts. For one that is already running, use <strong>Restart</strong> in its toolbar (same conversation, current servers). Permission prompts stay with you: uTerm never answers them.</p>
     <p v-if="failed" class="hint warn-note" role="alert">{{ failed }}</p>
+
+    <ChatGptCard />
 
     <template v-if="st && internal">
       <div class="mcp-card">

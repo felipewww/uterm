@@ -65,4 +65,10 @@ kept as a file beside the meeting. Stopping the sync, or deleting the meeting, r
 
 ## Forgotten recordings
 
-After 2 minutes with nothing heard, neither your microphone nor the computer's audio, uTerm plays a sound and warns you, and again every 2 minutes. It never stops the recording by itself.
+When nothing is heard, neither on your microphone nor on the computer's audio, for a while (2 minutes by default), uTerm plays a sound, shows a notice and sends a notification of the system (Linux and macOS), and again after each further stretch. Click the notification to come back to uTerm.
+
+While the alarm is on, the recording bar shows **I'm here** (count again from now) and **Don't ask again** (for this recording only). On macOS the notification has the same **I'm here** button; on Linux, clicking it brings uTerm to the front.
+
+What counts as sound is the loudness over the last fraction of a second, not the highest peak, so the hiss of an open microphone does not count as someone being there. If yours is still taken for sound, set **What counts as sound** to *Only clear sound* in the settings below.
+
+In **Meetings settings** (the gear in the module) you choose how long that stretch is, from 20 to 900 seconds, or turn the alarm off. You can also let uTerm **stop the recording by itself** after a number of alarms in a row (2 to 20) that nobody answers, with no sound at all in between (the last one still gets a whole stretch to be answered); it is saved like any other, and you are told. This is off until you turn it on. A recording that uTerm ended itself, for the alarms or because the disk was almost full, carries a **stopped by uTerm** flag in the list and a notice at the top of the meeting.

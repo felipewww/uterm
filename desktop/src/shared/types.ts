@@ -1,12 +1,13 @@
-export type AgentType = 'claude' | 'codex' | 'kiro' | 'shell'
-export const AGENT_TYPES: readonly AgentType[] = ['claude', 'codex', 'kiro', 'shell']
+export type AgentType = 'claude' | 'codex' | 'kiro' | 'copilot' | 'shell'
+export const AGENT_TYPES: readonly AgentType[] = ['claude', 'codex', 'kiro', 'copilot', 'shell']
 /** The agents (everything except the plain terminal): what can be a default agent, imported, or spoken to. */
-export const CODING_AGENTS: readonly AgentType[] = ['claude', 'codex', 'kiro']
+export const CODING_AGENTS: readonly AgentType[] = ['claude', 'codex', 'kiro', 'copilot']
 /** Display names: `label` for headers and pickers, `short` for dense rows. */
 export const AGENT_LABELS: Record<AgentType, { label: string; short: string }> = {
   claude: { label: 'Claude Code', short: 'Claude' },
   codex: { label: 'Codex CLI', short: 'Codex' },
   kiro: { label: 'Kiro CLI', short: 'Kiro' },
+  copilot: { label: 'GitHub Copilot CLI', short: 'Copilot' },
   shell: { label: 'Terminal', short: 'Shell' }
 }
 

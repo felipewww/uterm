@@ -20,6 +20,7 @@ export function innerCommand(i: PopOutInput): string | null {
   switch (i.agent) {
     case 'claude': return `${i.configDir ? `CLAUDE_CONFIG_DIR=${shq(i.configDir)} ` : ''}claude${id ? ` --resume ${shq(id)}` : ''}`
     case 'codex': return `codex${id ? ` resume ${shq(id)}` : ''}`
+    case 'copilot': return `copilot${id ? ` --session-id ${shq(id)}` : ''}`
     case 'kiro': return `kiro-cli chat${id ? ` --resume-id ${shq(id)}` : ''}`
     default: return null
   }

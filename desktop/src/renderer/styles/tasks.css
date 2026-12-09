@@ -6,8 +6,6 @@
 .sidebar.tk-side .pj-item .pj-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar.tk-side .pj-item small { color: var(--text-tertiary); }
 .sidebar.tk-side .pj-item small.tk-badge { padding: 0 7px; border-radius: var(--radius-pill); background: var(--warning-soft); color: var(--warning); }
-.sidebar.tk-side .tk-prefs { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; font-size: var(--text-sm); }
-.tk-prefs small { color: var(--text-tertiary); }
 
 .tk { flex: 1; min-height: 0; min-width: 0; }
 .tk { display: flex; flex-direction: column; border-top: 1px solid var(--divider); }
@@ -308,3 +306,9 @@
 .tkf-clear:hover { color: var(--text-primary); }
 .tkf-pop li span small { display: block; margin-top: 1px; color: var(--text-tertiary); font-size: var(--text-xs); line-height: 1.35; white-space: normal; }
 .tkf-note { margin: 4px 0 0; padding: 7px 8px 3px; border-top: 1px solid var(--divider); color: var(--text-tertiary); font-size: var(--text-xs); line-height: 1.35; }
+
+/* Tasks settings dialog: the same shape as the Meetings one */
+.modal.tks { --pick-projects: var(--pick-tasks, #4c8dff); width: min(480px, calc(100vw - 48px)); }
+.tks-head h2 { font-size: 18px; font-weight: var(--weight-semibold); }
+.modal.tks select { width: auto; min-width: 110px; background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--text-primary); padding: 6px 8px; font-size: var(--text-xs); }
+.modal.tks select:focus { outline: none; border-color: var(--pick-tasks, #4c8dff); }

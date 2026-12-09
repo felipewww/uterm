@@ -12,9 +12,10 @@ const props = defineProps<{ folderName?: string; folderId?: string | null; kind?
 const diagramsScope = props.scope === 'diagrams'
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 
-/** What to start: an agent session (Claude Code, Codex or Kiro), a fresh plain terminal, or a diagram. */
+/** What to start: an agent session (Claude Code, Codex, Kiro or Copilot), a fresh plain terminal, or a diagram. */
 // Opened from a Home card (a kind) the dialog is only that thing; opened from a "+" it lets you pick: session, terminal or diagram.
 const mode = ref<Kind>(props.kind ?? (diagramsScope ? 'diagram' : 'agent'))
+const SUBS = { agent: 'Run a coding agent in a folder of your choice', terminal: 'A plain shell, no agent', diagram: 'Draw a flow, step by step', model: 'Tables, columns and relationships' } as const
 const TITLES = { agent: 'New session', terminal: 'New terminal', diagram: 'New diagram', model: 'New data model' } as const
 
 // An agent is usable unless detection has run and did not find it (unknown yet = assume usable).
@@ -93,8 +94,11 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
     <div class="modal new-modal" :class="{ fixed: !kind }" role="dialog" aria-label="New">
     <div class="nm-top">
       <header class="nm-head">
-        <h2>{{ kind ? TITLES[kind] : diagramsScope ? 'New diagram or data model' : 'Start something new' }}<small v-if="folderName" class="nm-folder"> in {{ folderName }}</small></h2>
-        <button class="icon-btn" aria-label="Close" @click="emit('close')"><svg class="x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
+        <div class="nm-titles">
+          <h2>{{ kind ? TITLES[kind] : diagramsScope ? 'New diagram or data model' : 'Start something new' }}</h2>
+          <p class="nm-sub">{{ folderName ? `in ${folderName}` : SUBS[mode] }}</p>
+        </div>
+        <button class="icon-btn nm-close" aria-label="Close" @click="emit('close')"><svg class="x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
       </header>
 
       <!-- what to start -->
@@ -132,7 +136,7 @@ const canCreate = computed(() => !busy.value && (mode.value !== 'agent' || usabl
           </button>
         </div>
         <p v-if="noneInstalled" class="warn-text">
-          No supported CLI was found (Claude Code, Codex CLI or Kiro CLI). Install one and make sure it runs from a terminal; the app also looks in ~/.local/bin, /usr/local/bin and Homebrew.
+          No supported CLI was found (Claude Code, Codex CLI, Kiro CLI or GitHub Copilot CLI). Install one and make sure it runs from a terminal; the app also looks in ~/.local/bin, /usr/local/bin and Homebrew.
         </p>
         <label v-if="agent === 'claude' && profiles.length > 1" class="nm-field"><span class="nm-label">Claude account</span>
           <select v-model="profile"><option v-for="p in profiles" :key="p.dir ?? 'default'" :value="p.dir">{{ p.label }}</option></select>

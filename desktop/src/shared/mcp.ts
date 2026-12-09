@@ -2,7 +2,7 @@
 import type { AgentType } from './types'
 
 /** The agents that can use MCP servers. Plain terminals have no agent. */
-export const MCP_AGENTS = ['claude', 'codex', 'kiro'] as const satisfies readonly AgentType[]
+export const MCP_AGENTS = ['claude', 'codex', 'kiro', 'copilot'] as const satisfies readonly AgentType[]
 export type McpAgent = (typeof MCP_AGENTS)[number]
 
 /** Only HTTP: uTerm runs no program for you. Your servers live elsewhere (a service, a container, another machine) and uTerm only hands their address to the agents. */

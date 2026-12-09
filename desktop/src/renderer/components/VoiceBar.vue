@@ -31,7 +31,7 @@ watch(() => draft.value?.status, async (st, prev) => {
 const bars = Array.from({ length: 26 }, (_, i) => i)
 
 const idleTitle = computed(() => !s.value?.running ? 'Session closed' : recordingElsewhere.value ? 'Recorder in use' : sttNoKey.value ? 'Cloud API key missing' : audioDown.value ? 'Speech-to-text offline' : 'Voice message')
-const idleHint = computed(() => !s.value?.running ? 'Resume it to record a message' : recordingElsewhere.value ? 'Finish the other recording first' : sttNoKey.value ? 'Add the key in Settings → Voice' : audioDown.value ? 'The terminal remains available' : '') // all is well: the title and the shortcut are enough
+const idleHint = computed(() => !s.value?.running ? 'Resume it to record a message' : recordingElsewhere.value ? 'Finish the other recording first' : sttNoKey.value ? 'Add the key in Agents settings → Voice' : audioDown.value ? 'The terminal remains available' : '') // all is well: the title and the shortcut are enough
 
 function discardRecording() { const id = s.value?.id; cancelRecording(); if (id) focusTerminal(id) }
 async function toggle() {
@@ -110,7 +110,7 @@ async function rerecord() {
         </template>
       </div>
       <p v-else-if="coachOffHere" class="coach-hint">English coach is off for this chat. <button class="coach-link" @click="setCoach(true)">Turn on</button></p>
-      <p v-else-if="coachNeedsKey" class="coach-hint">English coach is on but needs an OpenAI key (Settings → Voice).</p>
+      <p v-else-if="coachNeedsKey" class="coach-hint">English coach is on but needs an OpenAI key (Agents settings → Voice).</p>
       <div v-if="draft.note" class="banner warn">{{ draft.note }}</div>
       <div class="composer-actions">
         <button class="btn ghost discard" title="Discard transcription" @click="discardDraft(s.id)"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3.5 4.75 1 8h7l1-8M2.5 3.25h11M6 3.25V2h4v1.25M6.5 6.5v3.5M9.5 6.5v3.5" /></svg>Discard</button>

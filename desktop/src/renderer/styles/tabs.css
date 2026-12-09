@@ -15,7 +15,7 @@
 .tab:hover { --tab-bg: var(--surface-raised); background: var(--surface-raised); color: var(--text-secondary); }
 .tab:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-outline); }
 .tab.shell { --agent: var(--text-secondary); }
-.tab.claude { --agent: var(--agent-claude); } .tab.codex { --agent: var(--agent-codex); } .tab.kiro { --agent: var(--agent-kiro); }
+.tab.claude { --agent: var(--agent-claude); } .tab.codex { --agent: var(--agent-codex); } .tab.kiro { --agent: var(--agent-kiro); } .tab.copilot { --agent: var(--agent-copilot); }
 .tab.st-idle { --live: var(--success); } .tab.st-working, .tab.st-starting { --live: var(--accent-hover); }
 .tab.st-waiting_for_input, .tab.st-waiting_for_permission { --live: var(--warning); } .tab.st-error { --live: var(--danger); }
 .tab > .agent-icon { flex: none; color: var(--agent); }

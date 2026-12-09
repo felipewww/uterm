@@ -2,7 +2,7 @@
 
 <Shot name="agents.png" alt="The Agents module with a session list and an embedded terminal" caption="Named sessions on the left, the real CLI in the terminal." />
 
-uTerm runs the **real, interactive** Claude Code, Codex CLI and Kiro CLI in embedded terminals, and adds a workspace around them. It never replaces the CLI with a chat, never reads the terminal to guess meaning, and never answers a permission prompt for you.
+uTerm runs the **real, interactive** Claude Code, Codex CLI, Kiro CLI and GitHub Copilot CLI in embedded terminals, and adds a workspace around them. It never replaces the CLI with a chat, never reads the terminal to guess meaning, and never answers a permission prompt for you.
 
 ## Sessions
 

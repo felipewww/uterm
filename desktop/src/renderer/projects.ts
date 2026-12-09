@@ -1,3 +1,4 @@
+import type { AgentType } from '@shared/types'
 import { computed, reactive, watch } from 'vue'
 import { CONTEXT_DOC } from '@shared/projects'
 import type { KbListing, ProjectTab, ProjectTabs, ProjectView } from '@shared/projects'
@@ -132,7 +133,7 @@ export function queryTab(connId: string): string {
   return id
 }
 
-export async function newProjectSession(agentType: 'claude' | 'codex' | 'kiro' | 'shell', title = '', configDir: string | null = null): Promise<boolean> {
+export async function newProjectSession(agentType: AgentType, title = '', configDir: string | null = null): Promise<boolean> {
   const id = projects.current; if (!id) return false
   const v = await guard(() => window.echo.projects.newSession({ id, agentType, title, configDir }) as Promise<SessionView>)
   if (!v) return false

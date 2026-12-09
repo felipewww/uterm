@@ -29,7 +29,7 @@
  
 
   /* agent identity colors */
-  --agent-claude: #e8895a; --agent-codex: #4cc9a8; --agent-kiro: #b79cff;
+  --agent-claude: #e8895a; --agent-codex: #4cc9a8; --agent-kiro: #b79cff; --agent-copilot: #6cb6ff;
 
   /* effects */
   --shadow-island: 0 4px 16px rgba(0,0,0,.35);

@@ -171,6 +171,7 @@
 .pj-item > .agent-icon.claude, .ph-agent > .agent-icon.claude, .pj-tab .agent-icon.claude { color: var(--agent-claude); }
 .pj-item > .agent-icon.codex, .ph-agent > .agent-icon.codex, .pj-tab .agent-icon.codex { color: var(--agent-codex); }
 .pj-item > .agent-icon.kiro, .ph-agent > .agent-icon.kiro, .pj-tab .agent-icon.kiro { color: var(--agent-kiro); }
+.pj-item > .agent-icon.copilot, .ph-agent > .agent-icon.copilot, .pj-tab .agent-icon.copilot { color: var(--agent-copilot); }
 .pj-tab .agent-icon { width: 13px; height: 13px; flex: none; margin-right: 6px; vertical-align: -2px; }
 .sidebar.pj-side .pj-item > .pi-doc { color: #6cc6ff; }
 :root[data-theme='islands-light'] .sidebar.pj-side .pj-item > .pi-doc { color: #1479b8; }

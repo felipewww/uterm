@@ -27,6 +27,14 @@ export function claudeMcpArgs(l: McpLaunch): string[] {
   return Object.keys(mcpServers).length ? ['--mcp-config', JSON.stringify({ mcpServers })] : []
 }
 
+/** Copilot: `--additional-mcp-config`, added to the servers it already knows; null when there is none. */
+export function copilotMcpConfig(l: McpLaunch): string | null {
+  const mcpServers: Record<string, unknown> = {}
+  if (l.internal) mcpServers[INTERNAL_NAME] = { type: 'http', url: l.internal.url, headers: { Authorization: `Bearer ${l.internal.token}` }, tools: ['*'] }
+  for (const s of l.servers) mcpServers[s.name] = { type: 'http', url: s.url, headers: s.secrets, tools: ['*'] }
+  return Object.keys(mcpServers).length ? JSON.stringify({ mcpServers }) : null
+}
+
 const str = (v: string): string => JSON.stringify(v) // a JSON string is a valid TOML basic string
 const table = (o: Record<string, string>): string => `{ ${Object.entries(o).map(([k, v]) => `${str(k)} = ${str(v)}`).join(', ')} }`
 

@@ -39,7 +39,7 @@ function setup() {
   const persistenceErrors: string[] = []
   const repo = new MemorySessionRepo()
   const deps = {
-    repo, pty, bus: new EventBus(), adapters: { claude: adapter('claude'), codex: adapter('codex'), kiro: adapter('kiro'), shell: adapter('shell') },
+    repo, pty, bus: new EventBus(), adapters: { claude: adapter('claude'), codex: adapter('codex'), kiro: adapter('kiro'), copilot: adapter('copilot'), shell: adapter('shell') },
     socketPath: '/tmp/x.sock', settings: () => DEFAULT_SETTINGS, speechInstructions: () => null,
     onViewChanged: (v: SessionView) => views.push(v), onPersistenceError: (m: string) => persistenceErrors.push(m)
   }

@@ -22,7 +22,7 @@ import type { LocalChange } from '@shared/cloud'
  * uTerm's one database, in development and in the installed app alike. One SQLite file, from Node's built-in `node:sqlite`:
  * no native module to build, real queries, atomic writes.
  */
-const SCHEMA_VERSION = 22
+const SCHEMA_VERSION = 23
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, agent_type TEXT NOT NULL, native_session_id TEXT, title TEXT NOT NULL, working_directory TEXT NOT NULL,
@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS task_state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 -- meetings stay on this computer: audio and images are files, here is only what describes them
 CREATE TABLE IF NOT EXISTS meetings (
   id TEXT PRIMARY KEY, title TEXT NOT NULL, folder_id TEXT, project_id TEXT, state TEXT NOT NULL, mode TEXT NOT NULL, created_at INTEGER NOT NULL,
-  duration_ms INTEGER NOT NULL, language TEXT NOT NULL, transcript TEXT NOT NULL, transcript_error TEXT NOT NULL, dir TEXT NOT NULL
+  duration_ms INTEGER NOT NULL, language TEXT NOT NULL, transcript TEXT NOT NULL, transcript_error TEXT NOT NULL, dir TEXT NOT NULL, stopped_by TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS meeting_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS meeting_events (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, type TEXT NOT NULL, at_ms INTEGER NOT NULL, end_ms INTEGER, title TEXT NOT NULL, text TEXT NOT NULL, file TEXT, norm TEXT NOT NULL);
@@ -156,6 +156,7 @@ export class LocalDb {
       this.db.exec('DROP TABLE IF EXISTS task_sessions')
       if (this.all('PRAGMA table_info(tasks)').some((r) => r.name === 'type')) this.db.exec('ALTER TABLE tasks DROP COLUMN type')
       if (!this.all('PRAGMA table_info(meeting_segments)').some((r) => r.name === 'speaker')) this.db.exec('ALTER TABLE meeting_segments ADD COLUMN speaker INTEGER')
+      if (!this.all('PRAGMA table_info(meetings)').some((r) => r.name === 'stopped_by')) this.db.exec("ALTER TABLE meetings ADD COLUMN stopped_by TEXT NOT NULL DEFAULT ''")
       // meetings no longer talk to agents
       if (this.all('PRAGMA table_info(meetings)').some((r) => r.name === 'agents_allowed')) this.db.exec('ALTER TABLE meetings DROP COLUMN agents_allowed')
       this.db.exec('DROP TABLE IF EXISTS meeting_suggestions; DROP TABLE IF EXISTS meeting_sessions')

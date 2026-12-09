@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch, type Directive } from 'vue'
-import { clock, fold, meetingLink, STT_MODELS, speakerLabel, type MeetingDetail, type MeetingEvent, type Segment, type SttModel } from '@shared/meetings'
+import { clock, fold, STOPPED_BY as STOPPED, meetingLink, STT_MODELS, speakerLabel, type MeetingDetail, type MeetingEvent, type Segment, type SttModel } from '@shared/meetings'
 import { bookmark, clip, meetings, openMeetingInProject, pauseResume, screenshot, setPrefs, stopMeeting, toggleMic } from '../meetings'
 import { changeScreen } from '../meetingCapture'
 import { guard, projects } from '../projects'
@@ -221,6 +221,7 @@ const linkTask = (taskId: string, on: boolean): void => { if (taskId) void guard
     <!-- only once the files are closed: a player opened on a growing file keeps the short version -->
     <template v-else-if="m.state === 'ready' || m.state === 'recovered'">
       <p v-if="m.state === 'recovered'" class="mt-warning">uTerm closed during this recording. What had reached the disk was kept.</p>
+      <p v-if="m.stoppedBy" class="mt-warning">Stopped by uTerm: {{ STOPPED[m.stoppedBy] }}</p>
       <MeetingPlayer v-if="m.mode !== 'none'" ref="player" :meeting="m" :events="events" @time="(t) => (at = t)" @playing="(p) => (playing = p)" @speed="(s) => (speed = s)" />
     </template>
 

@@ -4,7 +4,7 @@ import { AGENT_LABELS, CODING_AGENTS, VOICE_MODES, type AgentType, type AppSetti
 import { notify, selected, store } from '../store'
 import VoicePane from './VoicePane.vue'
 import ApiKeyField from './ApiKeyField.vue'
-import { playChime, playRecordingCue } from '../chime'
+import { playChime } from '../chime'
 import VoicePicker from './VoicePicker.vue'
 import { cloudVoiceLabel } from '@shared/voices'
 import UsagePane from './UsagePane.vue'
@@ -12,19 +12,20 @@ import ColorsPane from './ColorsPane.vue'
 import McpPane from './McpPane.vue'
 import { THEMES, TERMINAL_BACKGROUNDS, currentTerminalBackground, currentTheme, setTerminalBackground, setTheme } from '../design/theme'
 
-const props = defineProps<{ sessionId?: string | null; startPane?: string }>()
+/** `scope` 'agents' is the Agents module's own settings; without it, what belongs to the whole system. */
+const props = defineProps<{ sessionId?: string | null; startPane?: string; scope?: 'agents' }>()
 const emit = defineEmits<{ close: [] }>()
 
 const sess = computed(() => (props.sessionId ? store.sessions.find((s) => s.id === props.sessionId) : undefined))
 const g = reactive<AppSettings>({ ...store.settings })
 /** Human name of a voice id, for "Use the default (…)". */
 const voiceName = (id: string) => store.voices.find((v) => v.id === id)?.name ?? cloudVoiceLabel(id) ?? id
-type Pane = 'general' | 'colors' | 'voice' | 'english' | 'mcp' | 'usage' | 'system'
+type Pane = 'general' | 'colors' | 'voice' | 'english' | 'mcp' | 'usage' | 'system' | 'status'
 // "voice.input" opens the Voice pane on its Input tab
 const [wantedPane, wantedTab] = (props.startPane ?? '').split('.')
-const pane = ref<Pane>((['general', 'colors', 'voice', 'english', 'mcp', 'usage', 'system'] as string[]).includes(wantedPane ?? '') ? wantedPane as Pane : 'general')
+const forAgents = props.scope === 'agents'
 const voiceTab = ref(wantedTab ?? 'output')
-const panes: Array<{ id: Pane; label: string; icon: string }> = [
+const allPanes: Array<{ id: Pane; label: string; icon: string }> = [
   { id: 'general', label: 'General', icon: 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11M5.5 3v3M10.5 6.5v3M7 10v3' },
   { id: 'colors', label: 'Colors', icon: 'M8 2a6 6 0 1 0 0 12c.9 0 1.4-.6 1.4-1.3 0-.9-.8-1.1-.8-1.9 0-.7.6-1.2 1.4-1.2h1.6c1.4 0 2.4-1 2.4-2.4C14 4.2 11.3 2 8 2zM5 7.5h.01M7 5h.01M10 5h.01' },
   { id: 'voice', label: 'Voice', icon: 'M2.5 6.25v3.5h2.5L8.5 12.5v-9L5 6.25zM10.75 5.75a3.25 3.25 0 0 1 0 4.5M12.5 3.75a6 6 0 0 1 0 8.5' },
@@ -33,6 +34,13 @@ const panes: Array<{ id: Pane; label: string; icon: string }> = [
   { id: 'usage', label: 'Usage', icon: 'M3 13V8.5M6.5 13V4M10 13V7M13.5 13V2.5' },
   { id: 'system', label: 'System', icon: 'M2.5 3.5h11v3.5h-11zM2.5 9h11v3.5h-11zM4.75 5.25h.01M4.75 10.75h.01' }
 ]
+/** the panes of the Agents module; the rest belong to the system */
+const AGENT_PANES: Pane[] = ['general', 'voice', 'english', 'status']
+const SYSTEM_PANES: Pane[] = ['general', 'colors', 'mcp', 'usage', 'system']
+const STATUS_ICON = 'M2.5 3.5h11v3.5h-11zM2.5 9h11v3.5h-11zM4.75 5.25h.01M4.75 10.75h.01'
+const panes = computed(() => (forAgents ? AGENT_PANES : SYSTEM_PANES).map((id) => (id === 'status' ? { id, label: 'Status', icon: STATUS_ICON } : allPanes.find((p) => p.id === id)!)))
+const pane = ref<Pane>((forAgents ? AGENT_PANES : SYSTEM_PANES).includes(wantedPane as Pane) ? (wantedPane as Pane) : 'general')
+
 const modes = VOICE_MODES as readonly VoiceMode[]
 const modeHelp: Record<VoiceMode, string> = {
   silent: 'No audio.', essential: 'Questions, permissions, blockers.', balanced: 'Essential + final results.', conversational: 'Balanced + progress updates.'
@@ -106,9 +114,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
 
     <!-- global settings -->
-    <div v-else class="modal settings" role="dialog" aria-label="Settings">
+    <div v-else class="modal settings" role="dialog" :aria-label="forAgents ? 'Agents settings' : 'Settings'">
       <header class="settings-head">
-        <h2>Settings</h2>
+        <h2>{{ forAgents ? 'Agents settings' : 'Settings' }}</h2>
         <button class="icon-btn" aria-label="Close" @click="emit('close')"><svg class="x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
       </header>
       <div class="settings-body">
@@ -119,18 +127,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </nav>
 
         <div class="settings-pane">
-          <template v-if="pane === 'general'">
+          <template v-if="pane === 'general' && !forAgents">
             <h3 class="pane-title">Appearance</h3>
             <div class="field">
 <div class="field-text"><strong>Theme</strong><small>Applies immediately</small></div>
               <select :value="currentTheme" @change="setTheme(($event.target as HTMLSelectElement).value)"><option v-for="t in THEMES" :key="t.id" :value="t.id">{{ t.label }}</option></select>
 </div>
+            <h3 class="pane-title">Sounds</h3>
+            <div class="field">
+<div class="field-text"><strong>Volume</strong><small>For every sound uTerm makes: agent notifications, the recording cue and the forgotten-recording alarm</small></div>
+              <input v-model.number="g.notifyVolume" type="range" min="0" max="1" step="0.05" aria-label="Sound volume" />
+</div>
+          </template>
+
+          <template v-else-if="pane === 'general'">
+            <h3 class="pane-title">Terminal</h3>
             <div class="field">
 <div class="field-text"><strong>Terminal background</strong><small>Applies immediately</small></div>
               <select :value="currentTerminalBackground" @change="setTerminalBackground(($event.target as HTMLSelectElement).value)"><option v-for="b in TERMINAL_BACKGROUNDS" :key="b.id" :value="b.id">{{ b.label }}</option></select>
 </div>
-            <h3 class="pane-title">System terminal</h3>
-            <div class="field">
+                        <div class="field">
               <div class="field-text"><strong>Terminal app</strong><small>Used by “Open in system terminal”. Auto picks the first one installed</small></div>
               <select v-model="g.externalTerminal"><option v-for="t in ['auto', 'ptyxis', 'gnome-terminal', 'konsole', 'xfce4-terminal', 'kitty', 'alacritty', 'wezterm', 'x-terminal-emulator']" :key="t" :value="t">{{ t }}</option></select>
             </div>
@@ -147,14 +163,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <div class="field-text"><strong>When it finishes</strong><small>A task is done. One soft pop</small></div>
               <div class="row"><input v-model="g.notifyOnDone" class="switch" type="checkbox" aria-label="Sound when an agent finishes" :disabled="!g.notifySounds" /><button class="btn small" :disabled="!g.notifySounds" @click="playChime('done', g.notifyVolume)">Play</button></div>
 </div>
-            <div class="field">
-<div class="field-text"><strong>Recording cue</strong><small>A short sound when a recording starts and when it stops</small></div>
-              <div class="row"><input v-model="g.recordCues" class="switch" type="checkbox" aria-label="Recording cue" /><button class="btn small" :disabled="!g.recordCues" @click="playRecordingCue(g.notifyVolume)">Play</button></div>
-</div>
-            <div class="field" :class="{ dim: !g.notifySounds && !g.recordCues }">
-<div class="field-text"><strong>Volume</strong></div>
-              <input v-model.number="g.notifyVolume" type="range" min="0" max="1" step="0.05" :disabled="!g.notifySounds && !g.recordCues" aria-label="Notification volume" />
-</div>
             <h3 class="pane-title">Sessions</h3>
             <div class="field">
 <div class="field-text"><strong>Default agent</strong><small>Preselected in the New session dialog</small></div>
@@ -162,7 +170,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </div>
           </template>
 
-          <ColorsPane v-else-if="pane === 'colors'" />
+          <ColorsPane v-else-if="pane === 'colors' && !forAgents" />
 
           <VoicePane v-else-if="pane === 'voice'" :key="voiceTab" :g="g" :tab="voiceTab" />
 
@@ -185,10 +193,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <McpPane v-else-if="pane === 'mcp'" />
           <UsagePane v-else-if="pane === 'usage'" />
 
+          <template v-else-if="pane === 'system'">
+            <h3 class="pane-title">Status</h3>
+            <div class="svc-list">
+              <div class="svc-row"><i :class="store.status.db ? 'ok' : 'bad'"></i><strong>Local database</strong><span>{{ store.status.db ? 'Sessions, activity, projects, tasks and settings are saved on this computer (SQLite)' : 'Could not be opened. History is kept in memory only' }}</span><span></span></div>
+            </div>
+          </template>
+
           <template v-else>
             <h3 class="pane-title">Status</h3>
             <div class="svc-list">
-              <div class="svc-row"><i :class="store.status.db ? 'ok' : 'bad'"></i><strong>Local database</strong><span>{{ store.status.db ? 'Sessions, activity and settings are saved on this computer (SQLite)' : 'Could not be opened. History is kept in memory only' }}</span><span></span></div>
               <div class="svc-row"><i :class="store.status.stt ? 'ok' : 'bad'"></i><strong>Speech-to-text</strong><span>{{ store.settings.sttProvider === 'local' ? (store.status.stt ? 'Whisper, built into the app' : 'Not available on this computer') : 'Cloud: ' + store.settings.sttProvider }}</span><button class="btn small" @click="voiceTab = 'input'; pane = 'voice'">Choose engine</button></div>
               <div class="svc-row"><i :class="store.status.tts ? 'ok' : 'bad'"></i><strong>Text-to-speech</strong><span>{{ store.settings.ttsEngine === 'chatterbox' ? 'Chatterbox server' : 'System voice' }}{{ store.status.tts ? '' : ' (unavailable)' }}</span><button class="btn small" @click="voiceTab = 'output'; pane = 'voice'">Choose engine</button></div>
             </div>

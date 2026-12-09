@@ -2,7 +2,6 @@
 .app .sidebar.pj-side.mt-side { --accent: var(--pick-meetings, #e5679a); --pick-projects: var(--pick-meetings, #e5679a); }
 .tool.mod.k-meetings { --accent: var(--pick-meetings, #e5679a); }
 .mt-side .mt-add { color: var(--text-tertiary); }
-.mt-side .tk-prefs code { font-family: var(--font-mono); font-size: var(--text-xs); word-break: break-all; }
 .mt-input { width: 100%; background: var(--surface-raised); border: 1px solid var(--pick-meetings, #e5679a); border-radius: var(--radius-md); color: var(--text-primary); font: inherit; font-size: var(--text-sm); padding: 5px 8px; }
 .mt-shortcut { display: flex; flex-direction: column; gap: 3px; color: var(--text-secondary); }
 
@@ -227,3 +226,18 @@
 .mt-review .mt-transcript li { grid-template-columns: 46px minmax(0, 1fr) 20px; }
 .mt-align { opacity: 0; }
 .mt-transcript li:hover .mt-align, .mt-align:focus-visible { opacity: 1; }
+
+/* Meetings settings dialog */
+.modal.mts { --pick-projects: var(--pick-meetings, #e5679a); width: min(540px, calc(100vw - 48px)); }
+.mts-head h2 { font-size: 18px; font-weight: var(--weight-semibold); }
+.mts-sec { display: flex; flex-direction: column; gap: 8px; }
+.mts-sec h3 { margin: 0; color: var(--text-secondary); font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: .06em; text-transform: uppercase; }
+.mts-storage { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; }
+.mts-path { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mts-path code { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-primary); word-break: break-all; }
+.modal.mts .mts-key input, .modal.mts select { width: 200px; flex: none; text-align: center; font-family: var(--font-mono); font-size: var(--text-xs); background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--text-primary); padding: 6px 8px; }
+.modal.mts select { width: auto; min-width: 150px; text-align: left; font-family: inherit; }
+.modal.mts .mts-key input:focus, .modal.mts select:focus { outline: none; border-color: var(--pick-meetings, #e5679a); }
+.mts-fail { color: var(--warning) !important; }
+.mts-note { margin: 0 !important; }
+.pjm-option > span.mts-idle, .mts-idle { display: flex; flex-direction: row; align-items: center; gap: 8px; flex: none; } .modal.mts .mts-idle input[type=number] { width: 78px; text-align: right; } .mts-idle small { color: var(--text-tertiary); }

@@ -9,7 +9,7 @@ import type { LocalDb } from '../db/sqliteStore'
 import { MeetingStore } from './store'
 import { speakerOf, type Turn } from './speakers'
 import type { ImportedLine } from './importTranscript'
-import { Recorder, type RecorderDeps } from './recorder'
+import { ACTIVITY_RMS, Recorder, type RecorderDeps } from './recorder'
 import { oggDurationMs } from './ogg'
 
 export interface MeetingDeps extends RecorderDeps {
@@ -20,6 +20,10 @@ export interface MeetingDeps extends RecorderDeps {
   status: (s: RecorderStatus | null) => void
   /** keeps the computer awake while recording */
   awake?: (on: boolean) => void
+  /** a line for the user outside the recording bar, e.g. why it stopped */
+  notice?: (text: string) => void
+  /** a notification of the operating system: a forgotten recording, or one stopped for it */
+  alert?: (title: string, body: string, action?: { text: string; run: () => void }) => void
 }
 
 const dayTitle = (d: Date): string => `Meeting ${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
@@ -30,7 +34,8 @@ export class MeetingService {
   private current: Meeting | null = null
   private timer: NodeJS.Timeout | null = null
   private warning = ''
-  private idleMinutes = 0
+  private idleSeconds = 0
+  private idleStopAfter = 0
   private tracks: TrackStatus[] = []
   private clips = new Map<string, MeetingEvent>()
   private testing: Recorder | null = null
@@ -56,7 +61,12 @@ export class MeetingService {
     const saved = JSON.parse(this.store.getState('prefs') ?? '{}') as Partial<MeetingPrefs>
     return { ...DEFAULT_MEETING_PREFS, ...saved, shortcuts: { ...DEFAULT_MEETING_PREFS.shortcuts, ...saved.shortcuts } }
   }
-  setPrefs(p: Partial<MeetingPrefs>): MeetingPrefs { const next = { ...this.prefs(), ...p }; this.store.setState('prefs', JSON.stringify(next)); return next }
+  setPrefs(p: Partial<MeetingPrefs>): MeetingPrefs {
+    const next = { ...this.prefs(), ...p }
+    this.store.setState('prefs', JSON.stringify(next))
+    if (this.rec) { this.rec.idleAfterMs = next.idleSeconds * 1000; this.idleStopAfter = next.idleStopAfter; this.rec.activeRms = ACTIVITY_RMS[next.idleSensitivity] } // also for the recording in progress
+    return next
+  }
   root(): string { return this.store.getState('dir') || this.d.defaultDir }
   setRoot(dir: string): void { this.store.setState('dir', dir) }
   storage(): { dir: string; bytes: number; byMeeting: Record<string, number> } {
@@ -91,7 +101,7 @@ export class MeetingService {
   // ---------- recording
   status(): RecorderStatus | null {
     if (!this.rec || !this.current) return null
-    return { meetingId: this.current.id, title: this.current.title, state: this.rec.paused ? 'paused' : 'recording', elapsedMs: this.rec.elapsedMs(), tracks: this.tracks, warning: this.warning, clipId: [...this.clips.keys()][0] ?? null, micMuted: this.rec.micMuted, idleMinutes: this.idleMinutes }
+    return { meetingId: this.current.id, title: this.current.title, state: this.rec.paused ? 'paused' : 'recording', elapsedMs: this.rec.elapsedMs(), tracks: this.tracks, warning: this.warning, clipId: [...this.clips.keys()][0] ?? null, micMuted: this.rec.micMuted, idleSeconds: this.idleSeconds }
   }
   recording(): boolean { return !!this.rec }
 
@@ -110,9 +120,12 @@ export class MeetingService {
     this.writeMetadata(m)
     this.rec = new Recorder(dir, tracksOf(i.mode).map((track) => ({ track, device: track === 'mic' ? i.micId : i.outputId })), this.d)
     this.rec.micMuted = !!i.micMuted // before any sound arrives
+    this.rec.idleAfterMs = this.prefs().idleSeconds * 1000
+    this.idleStopAfter = this.prefs().idleStopAfter
+    this.rec.activeRms = ACTIVITY_RMS[this.prefs().idleSensitivity]
     this.current = m
     this.warning = ''
-    this.idleMinutes = 0
+    this.idleSeconds = 0
     this.timer = setInterval(() => this.tick(), 200)
     this.d.awake?.(true)
     this.d.changed(id)
@@ -124,12 +137,33 @@ export class MeetingService {
     const r = this.rec.tick()
     this.tracks = r.tracks
     this.warning = r.warning
-    this.idleMinutes = r.idleMinutes
+    const newAlarm = r.idleSeconds > this.idleSeconds
+    this.idleSeconds = r.idleSeconds
     const ms = this.rec.elapsedMs()
     // saved now and then, so a recovered meeting is about right even before its files are read
     if (ms - this.current.durationMs > 10_000) { this.current = { ...this.need(this.current.id), durationMs: ms }; this.store.save(this.current) }
-    if (r.mustStop) this.stop()
+    // alarms in a row, nobody heard in between: it was forgotten. The last alarm gets a whole stretch to be answered before it stops.
+    const alarms = this.rec.idleAfterMs > 0 ? Math.round((r.idleSeconds * 1000) / this.rec.idleAfterMs) : 0
+    if (this.idleStopAfter > 0 && alarms > this.idleStopAfter) {
+      const title = this.current.title
+      this.stop('idle')
+      const text = `${this.idleStopAfter} alarms in a row went unanswered and nothing was heard, so it was stopped and saved.`
+      this.d.notice?.(`${title}: ${text}`)
+      this.d.alert?.('uTerm stopped the recording', `${title}. ${text}`)
+      return
+    }
+    if (newAlarm) this.d.alert?.('uTerm is still recording', r.warning, { text: "I'm here", run: () => this.stillHere() })
+    if (r.mustStop) this.stop('disk')
     else this.d.status(this.status())
+  }
+
+  /** "I am here" to the forgotten-recording alarm. With `forGood`, it is not asked again in this recording. */
+  stillHere(forGood = false): void {
+    if (!this.rec) return
+    this.rec.acknowledge(forGood)
+    this.idleSeconds = 0
+    this.warning = ''
+    this.d.status(this.status())
   }
 
   pause(): void { if (!this.rec || !this.current) return; this.rec.pause(); this.setState('paused'); this.d.status(this.status()) }
@@ -141,13 +175,13 @@ export class MeetingService {
     this.d.changed(this.current.id)
   }
 
-  stop(): Meeting | null {
+  stop(by?: 'idle' | 'disk'): Meeting | null {
     if (!this.rec || !this.current) return null
     for (const id of [...this.clips.keys()]) this.clipEnd(id)
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     const durationMs = this.rec.stop()
-    const m: Meeting = { ...this.need(this.current.id), state: 'ready', durationMs }
+    const m: Meeting = { ...this.need(this.current.id), state: 'ready', durationMs, ...(by ? { stoppedBy: by } : {}) }
     this.store.save(m)
     this.writeMetadata(m)
     this.rec = null

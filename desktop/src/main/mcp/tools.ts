@@ -149,7 +149,7 @@ export function buildTools(d: McpToolDeps): ToolDef[] {
       schema: z.object({}), inputSchema: obj({}),
       run: async (_a, ctx) => {
         const s = ctx.sessionId ? d.sessions().find((x) => x.id === ctx.sessionId) : undefined
-        return { app: 'uTerm', description: 'A professional desktop workspace for coding agents (Claude Code, Codex, Kiro) with named resumable sessions, an activity feed, diagrams, data models, a PostgreSQL/MySQL client and a Docker panel.',
+        return { app: 'uTerm', description: 'A professional desktop workspace for coding agents (Claude Code, Codex, Kiro, GitHub Copilot) with named resumable sessions, an activity feed, diagrams, data models, a PostgreSQL/MySQL client and a Docker panel.',
           session: s ? { id: s.id, title: s.title, agent: s.agentType, workingDirectory: s.workingDirectory } : null, project: projectId(ctx) ? inProject(ctx).view.name : null, mcpServer: INTERNAL_NAME }
       }
     },

@@ -11,10 +11,11 @@ const PEAK = RATE / 10 // one waveform value per 100 ms
 const SILENCE = 60
 const SILENT_AFTER = 30_000
 const STALLED_AFTER = 3000
-/** Louder than this is someone talking or something playing; below it, room noise. */
-const ACTIVITY = 1200
+/** How loud (RMS, 16-bit samples, over the last ~300 ms) sound must be to count as someone talking or something playing; below it, hiss and room noise. */
+export const ACTIVITY_RMS = { high: 250, normal: 450, low: 900 } as const
+const SMOOTHING = 0.3 // seconds
 /** Nothing on any track for this long: the recording may have been forgotten. Asked again after each further stretch. */
-export const IDLE_STEP = 120_000
+export const IDLE_STEP = 120_000 // the default; MeetingPrefs.idleSeconds changes it
 
 interface Line {
   track: Track
@@ -27,6 +28,8 @@ interface Line {
   /** samples of the track so far, including padding */
   written: number
   peakMax: number
+  /** mean square of the sound over the last ~300 ms */
+  energy: number
   peakCount: number
   level: number
   lastData: number
@@ -57,6 +60,8 @@ export class Recorder {
   private idleSteps = 0
   /** the person muted themselves here: the mic track gets silence, the device and the other apps are not touched */
   micMuted = false
+  /** the loudness that counts as sound, see ACTIVITY_RMS */
+  activeRms: number = ACTIVITY_RMS.normal
 
   constructor(readonly dir: string, devices: Array<{ track: Track; device: string }>, private deps: RecorderDeps) {
     this.now = deps.now ?? (() => performance.now())
@@ -67,7 +72,7 @@ export class Recorder {
       encoder.setBitrate(32000)
       this.lines.push({
         track: d.track, device: d.device, source: null, encoder, writer: new OggOpusWriter(join(dir, `${d.track}.opus`), RATE), frame: new Int16Array(FRAME), fill: 0, written: 0,
-        peakMax: 0, peakCount: 0, level: 0, lastData: t, lastSound: t, failure: '', retryAt: 0
+        peakMax: 0, peakCount: 0, energy: 0, level: 0, lastData: t, lastSound: t, failure: '', retryAt: 0
       })
     }
     this.activeSince = t
@@ -92,10 +97,13 @@ export class Recorder {
     l.lastData = t
     l.failure = ''
     let max = 0
-    for (let i = 0; i < samples.length; i++) { const v = Math.abs(samples[i]!); if (v > max) max = v }
+    let sum = 0
+    for (let i = 0; i < samples.length; i++) { const x = samples[i]!; const v = Math.abs(x); if (v > max) max = v; sum += x * x }
     l.level = Math.min(1, max / 32767)
     if (max > SILENCE) l.lastSound = t
-    if (max > ACTIVITY && t >= this.deafUntil) this.heardAt = t
+    // loudness over a few hundred ms, not the highest sample: a hissing microphone has the odd high sample but little energy, speech has both
+    if (samples.length) l.energy += (sum / samples.length - l.energy) * Math.min(1, samples.length / (RATE * SMOOTHING))
+    if (Math.sqrt(l.energy) > this.activeRms && t >= this.deafUntil) this.heardAt = t
     if (this.done || this.paused) return
     this.write(l, samples)
   }
@@ -125,8 +133,11 @@ export class Recorder {
     for (let left = missing; left > 0; left -= RATE) this.write(l, new Int16Array(Math.min(left, RATE)))
   }
 
+  /** how long without a sound before asking whether it was forgotten; 0 = never */
+  idleAfterMs = IDLE_STEP
+
   /** Called a few times a second: keeps the tracks in time, restarts what died, and says how each source is doing. */
-  tick(): { tracks: TrackStatus[]; warning: string; mustStop: boolean; idleMinutes: number } {
+  tick(): { tracks: TrackStatus[]; warning: string; mustStop: boolean; idleSeconds: number } {
     const t = this.now()
     let warning = ''
     const tracks = this.lines.map((l) => {
@@ -144,15 +155,22 @@ export class Recorder {
     // the others may be quiet for a long stretch; it matters when nothing at all is being heard
     if (!warning && tracks.every((x) => x.silent)) warning = 'Only silence on every source for a while. Check the devices.'
     if (this.paused) this.heardAt = t
-    const steps = Math.floor((t - this.heardAt) / IDLE_STEP)
+    const steps = this.idleAfterMs > 0 ? Math.floor((t - this.heardAt) / this.idleAfterMs) : 0
     if (steps > this.idleSteps) this.deafUntil = t + 4000
     this.idleSteps = steps
-    const idleMinutes = (steps * IDLE_STEP) / 60_000
-    if (idleMinutes) warning = `Nothing heard for ${idleMinutes} minutes. Did you forget to stop the recording?`
+    const idleSeconds = Math.round((steps * this.idleAfterMs) / 1000)
+    if (idleSeconds) warning = `Nothing heard for ${idleSeconds < 60 || idleSeconds % 60 ? `${idleSeconds} seconds` : `${idleSeconds / 60} minute${idleSeconds === 60 ? '' : 's'}`}. Did you forget to stop the recording?`
     const free = (this.deps.freeBytes ?? ((d: string) => { const s = statfsSync(d); return s.bavail * s.bsize }))(this.dir)
     const mustStop = free < 100 * 1024 * 1024
     if (free < 500 * 1024 * 1024) warning = mustStop ? 'The disk is full: the recording was stopped.' : 'The disk is almost full.'
-    return { tracks, warning, mustStop, idleMinutes }
+    return { tracks, warning, mustStop, idleSeconds }
+  }
+
+  /** "I am here": whatever the sources said, start counting again; or `forGood`: no more questions in this recording */
+  acknowledge(forGood = false): void {
+    this.heardAt = this.now()
+    this.idleSteps = 0
+    if (forGood) this.idleAfterMs = 0
   }
 
   pause(): void {

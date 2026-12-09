@@ -116,7 +116,7 @@ export const schemas = {
     enabled: z.boolean(),
     transport: z.literal('http'),
     url: z.string().max(2000).regex(/^https?:\/\/\S+$/i, 'The address must start with http:// or https://.'),
-    agents: z.array(z.enum(['claude', 'codex', 'kiro'])).max(3),
+    agents: z.array(z.enum(['claude', 'codex', 'kiro', 'copilot'])).max(4),
     secrets: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,80}$/), z.string().max(8000)).refine((r) => Object.keys(r).length <= 40).optional()
   }),
   mcpInternal: z.object({ enabled: z.boolean(), allowWrite: z.boolean(), disabledTools: z.array(z.string().max(80)).max(40) }),

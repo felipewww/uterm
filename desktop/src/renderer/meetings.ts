@@ -61,10 +61,9 @@ export function initMeetings(): () => void {
       meetings.status = s as RecorderStatus | null
       if (!s && was) { stopAudio(); stopScreen() }
       if (meetings.status?.warning && meetings.status.warning !== was?.warning) notify('warn', meetings.status.warning, 8000)
-      // forgotten recording: a sound, and a system notification in case uTerm is behind other windows
-      if (meetings.status && meetings.status.idleMinutes > (was?.idleMinutes ?? 0)) {
+      // forgotten recording: a sound here; the system notification comes from the main process
+      if (meetings.status && meetings.status.idleSeconds > (was?.idleSeconds ?? 0)) {
         playChime('attention', store.settings.notifyVolume || 0.6)
-        if (!document.hasFocus()) new Notification('uTerm is still recording', { body: meetings.status.warning, silent: true })
       }
     }),
     api.onLevels((l) => { meetings.levels = l as TrackStatus[] }),
@@ -125,6 +124,7 @@ export async function startMeeting(i: { title: string; projectId: string | null;
   return true
 }
 export const pauseResume = (): void => { void guard(() => (meetings.status?.state === 'paused' ? window.echo.meetings.resume() : window.echo.meetings.pause()) as Promise<void>) }
+export const stillHere = (forGood = false): void => { void guard(() => window.echo.meetings.stillHere(forGood) as Promise<void>) }
 export const toggleMic = (): void => { void guard(() => window.echo.meetings.toggleMic() as Promise<void>) }
 export async function stopMeeting(): Promise<void> {
   const id = meetings.status?.meetingId

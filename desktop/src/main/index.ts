@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS, OLD_DEFAULT_RECORD_SHORTCUT, SPEECH_PROVIDERS, TTS_EN
 import { ClaudeCodeAdapter } from './agents/claude'
 import { CodexAdapter } from './agents/codex'
 import { KiroAdapter } from './agents/kiro'
+import { CopilotAdapter } from './agents/copilot'
 import { findRepoRoot, readEnvFiles, readLegacyKeys, socketPath } from './config'
 import type { EventRepo, SettingsRepo } from './db/miscStores'
 import { CloudService } from './cloud/service'
@@ -152,7 +153,7 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   let dbWarned = false
   const sessions: SessionManager = new SessionManager({
     repo, pty, bus, socketPath: socketPath(),
-    adapters: { claude: new ClaudeCodeAdapter(repoRoot), codex: new CodexAdapter(), kiro: new KiroAdapter(), shell: new ShellAdapter() },
+    adapters: { claude: new ClaudeCodeAdapter(repoRoot), codex: new CodexAdapter(), kiro: new KiroAdapter(), copilot: new CopilotAdapter(), shell: new ShellAdapter() },
     settings: () => settings,
     // expressive tags for every voice but the system one (`say` / espeak-ng), which would read them out
     speechInstructions: (projectId) => [withContext(!settings.injectSpeechInstructions ? null : parseVoiceId(settings.defaultVoiceId).provider === 'local' && settings.ttsEngine !== 'chatterbox' ? PLAIN_SPEECH_INSTRUCTIONS : SPEECH_INSTRUCTIONS), projectId ? projects?.context(projectId) : null].filter(Boolean).join('\n\n'),
@@ -540,9 +541,9 @@ async function bootstrap(): Promise<{ onFocusChange: () => void; hasRunning: () 
   })
 
   ipcMain.handle('status:get', async (): Promise<ServiceStatus & { keys: { openai: boolean; gemini: boolean }; keysPersist: boolean; agents: Record<string, { installed: boolean; version?: string }>; capabilities: unknown }> => {
-    const [sp, claude, codex, kiro] = await Promise.all([router.status(), new ClaudeCodeAdapter(repoRoot).detect(), new CodexAdapter().detect(), new KiroAdapter().detect()])
-    return { ...sp, db: !!localDb, keys: { openai: router.hasKey('openai'), gemini: router.hasKey('gemini') }, keysPersist: secrets.persistent(), agents: { claude, codex, kiro },
-      capabilities: { claude: new ClaudeCodeAdapter(repoRoot).capabilities, codex: new CodexAdapter().capabilities, kiro: new KiroAdapter().capabilities } }
+    const [sp, claude, codex, kiro, copilot] = await Promise.all([router.status(), new ClaudeCodeAdapter(repoRoot).detect(), new CodexAdapter().detect(), new KiroAdapter().detect(), new CopilotAdapter().detect()])
+    return { ...sp, db: !!localDb, keys: { openai: router.hasKey('openai'), gemini: router.hasKey('gemini') }, keysPersist: secrets.persistent(), agents: { claude, codex, kiro, copilot },
+      capabilities: { claude: new ClaudeCodeAdapter(repoRoot).capabilities, codex: new CodexAdapter().capabilities, kiro: new KiroAdapter().capabilities, copilot: new CopilotAdapter().capabilities } }
   })
   ipcMain.handle('secrets:set', async (_e, p) => {
     const a = parse(schemas.secretSet, p)

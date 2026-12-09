@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AGENT_LABELS } from '@shared/types'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { INTERNAL_TOOLS, MCP_NAME, type McpInternal, type McpServer, type McpServerInput, type McpState } from '@shared/mcp'
 import { notify } from '../store'
@@ -30,13 +31,13 @@ function toggleTool(name: string): Promise<void> {
 }
 
 // ---- add / edit a server
-type Draft = { id?: string; name: string; enabled: boolean; url: string; claude: boolean; codex: boolean; kiro: boolean; secrets: string; keepSecrets: boolean; saved: number }
+type Draft = { id?: string; name: string; enabled: boolean; url: string; claude: boolean; codex: boolean; kiro: boolean; copilot: boolean; secrets: string; keepSecrets: boolean; saved: number }
 const draft = ref<Draft | null>(null)
 const error = ref('')
-const blank = (): Draft => ({ name: '', enabled: true, url: '', claude: true, codex: true, kiro: true, secrets: '', keepSecrets: false, saved: 0 })
+const blank = (): Draft => ({ name: '', enabled: true, url: '', claude: true, codex: true, kiro: true, copilot: true, secrets: '', keepSecrets: false, saved: 0 })
 function edit(s?: McpServer): void {
   error.value = ''
-  draft.value = s ? { id: s.id, name: s.name, enabled: s.enabled, url: s.url, claude: s.agents.includes('claude'), codex: s.agents.includes('codex'), kiro: s.agents.includes('kiro'), secrets: '', keepSecrets: s.secretCount > 0, saved: s.secretCount } : blank()
+  draft.value = s ? { id: s.id, name: s.name, enabled: s.enabled, url: s.url, claude: s.agents.includes('claude'), codex: s.agents.includes('codex'), kiro: s.agents.includes('kiro'), copilot: s.agents.includes('copilot'), secrets: '', keepSecrets: s.secretCount > 0, saved: s.secretCount } : blank()
 }
 /** KEY=value per line. */
 function parseSecrets(text: string): Record<string, string> | string {
@@ -51,7 +52,7 @@ function parseSecrets(text: string): Record<string, string> | string {
 async function submit(): Promise<void> {
   const d = draft.value; if (!d) return
   if (!MCP_NAME.test(d.name)) { error.value = 'The name: letters, digits, _ and - (up to 40).'; return }
-  const input: McpServerInput = { id: d.id, name: d.name, enabled: d.enabled, transport: 'http', url: d.url.trim(), agents: [...(d.claude ? ['claude' as const] : []), ...(d.codex ? ['codex' as const] : []), ...(d.kiro ? ['kiro' as const] : [])] }
+  const input: McpServerInput = { id: d.id, name: d.name, enabled: d.enabled, transport: 'http', url: d.url.trim(), agents: [...(d.claude ? ['claude' as const] : []), ...(d.codex ? ['codex' as const] : []), ...(d.kiro ? ['kiro' as const] : []), ...(d.copilot ? ['copilot' as const] : [])] }
   if (!(d.keepSecrets && !d.secrets.trim())) {
     const parsed = parseSecrets(d.secrets)
     if (typeof parsed === 'string') { error.value = parsed; return }
@@ -96,7 +97,7 @@ const reactiveHelp = reactive({ secrets: 'One per line: KEY=value. Stored encryp
               <span><strong>{{ t.title }}</strong><code>{{ t.name }}</code><em v-if="t.write">creates</em><small>{{ t.description }}</small></span>
             </li>
           </ul>
-          <p class="hint">Claude and Codex get it as an HTTP server, with the token of their session. Kiro runs a small bridge script. {{ kiroText }}</p>
+          <p class="hint">Claude, Codex and Copilot get it as an HTTP server, with the token of their session. Kiro runs a small bridge script. {{ kiroText }}</p>
         </template>
       </div>
 
@@ -108,7 +109,7 @@ const reactiveHelp = reactive({ secrets: 'One per line: KEY=value. Stored encryp
           <div class="mcp-title">
             <strong>{{ s.name }}</strong>
             <small>{{ s.url }}</small>
-            <small>{{ s.agents.length ? s.agents.map((a) => (a === 'claude' ? 'Claude Code' : a === 'codex' ? 'Codex' : 'Kiro')).join(', ') : 'No agent' }}{{ s.secretCount ? ` · ${s.secretCount} secret${s.secretCount === 1 ? '' : 's'} stored` : '' }}</small>
+            <small>{{ s.agents.length ? s.agents.map((a) => AGENT_LABELS[a].short).join(', ') : 'No agent' }}{{ s.secretCount ? ` · ${s.secretCount} secret${s.secretCount === 1 ? '' : 's'} stored` : '' }}</small>
           </div>
           <button class="btn small" @click="edit(s)">Edit</button>
           <button class="btn small" :class="{ danger: armed === s.id }" @click="remove(s)">{{ armed === s.id ? 'Click again to remove' : 'Remove' }}</button>
@@ -140,8 +141,9 @@ const reactiveHelp = reactive({ secrets: 'One per line: KEY=value. Stored encryp
                 <label class="mcpd-chip" :class="{ on: draft.claude }"><input v-model="draft.claude" type="checkbox" />Claude Code</label>
                 <label class="mcpd-chip" :class="{ on: draft.codex }"><input v-model="draft.codex" type="checkbox" />Codex</label>
                 <label class="mcpd-chip" :class="{ on: draft.kiro }"><input v-model="draft.kiro" type="checkbox" />Kiro</label>
+                <label class="mcpd-chip" :class="{ on: draft.copilot }"><input v-model="draft.copilot" type="checkbox" />Copilot</label>
               </div>
-              <small>Claude and Codex get it when they start. Kiro reads it from its own list (~/.kiro/settings/mcp.json): uTerm adds only the entries it owns, and header values are never written there, only passed to Kiro when uTerm starts it.</small>
+              <small>Claude, Codex and Copilot get it when they start. Kiro reads it from its own list (~/.kiro/settings/mcp.json): uTerm adds only the entries it owns, and header values are never written there, only passed to Kiro when uTerm starts it.</small>
             </div>
 
             <p v-if="error" class="mcpd-error" role="alert">{{ error }}</p>

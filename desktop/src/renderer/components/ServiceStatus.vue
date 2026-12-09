@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { parseVoiceId } from '@shared/voices'
 import { selected, store, voiceOf } from '../store'
 
-/** Speech-to-text and text-to-speech at a glance, in the bar at the edge: a dot (can that engine work now?), a cloud mark when a cloud engine is in use. A click opens Settings → Voice. */
+/** Speech-to-text and text-to-speech at a glance, in the bar at the edge: a dot (can that engine work now?), a cloud mark when a cloud engine is in use. A click opens Agents settings → Voice. */
 const emit = defineEmits<{ settings: [pane: string] }>()
 // For TTS the engine is that of the voice of the selected chat (else the default voice), for STT the chosen transcriber.
 const ttsProvider = computed(() => parseVoiceId(voiceOf(selected())).provider)

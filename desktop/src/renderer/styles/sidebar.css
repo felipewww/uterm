@@ -52,6 +52,7 @@
 .sidebar .sb-card.claude .sb-sub .agent-icon { color: var(--agent-claude); }
 .sidebar .sb-card.codex .sb-sub .agent-icon { color: var(--agent-codex); }
 .sidebar .sb-card.kiro .sb-sub .agent-icon { color: var(--agent-kiro); }
+.sidebar .sb-card.copilot .sb-sub .agent-icon { color: var(--agent-copilot); }
 
 @media (prefers-reduced-motion: reduce) { .sidebar .sb-card, .sidebar .sb-folder-head { transition: none; } }
 

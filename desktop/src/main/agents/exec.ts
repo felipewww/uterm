@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { access, constants } from 'node:fs/promises'
+import { readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
@@ -14,6 +15,8 @@ export function extraBinDirs(home = homedir(), platform: NodeJS.Platform = proce
   ]
   if (platform === 'darwin') dirs.push('/opt/homebrew/bin', '/opt/homebrew/sbin', '/Applications/Kiro CLI.app/Contents/MacOS')
   if (platform === 'linux') dirs.push('/home/linuxbrew/.linuxbrew/bin', '/snap/bin')
+  // npm -g under nvm, newest Node first
+  try { dirs.push(...readdirSync(join(home, '.nvm', 'versions', 'node')).sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).map((v) => join(home, '.nvm', 'versions', 'node', v, 'bin'))) } catch { /* no nvm */ }
   return dirs
 }
 

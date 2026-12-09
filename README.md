@@ -17,8 +17,8 @@
 
 <h3 align="center">A local-first desktop workspace for talking to your coding agents, by keyboard or by voice.</h3>
 
-uTerm runs the **real, interactive [Claude Code](https://www.anthropic.com/claude-code), [Codex CLI](https://github.com/openai/codex) and
-[Kiro CLI](https://kiro.dev)** in embedded terminals and adds named, resumable sessions, folders, a structured activity feed,
+uTerm runs the **real, interactive [Claude Code](https://www.anthropic.com/claude-code), [Codex CLI](https://github.com/openai/codex),
+[Kiro CLI](https://kiro.dev)** and [GitHub Copilot CLI](https://github.com/features/copilot/cli) in embedded terminals and adds named, resumable sessions, folders, a structured activity feed,
 spoken updates when an agent finishes or needs you, and voice input. It is a workspace around the CLIs, not a replacement:
 uTerm never answers a permission prompt for you and never puts a chat UI between you and the agent.
 
@@ -36,7 +36,7 @@ uTerm never answers a permission prompt for you and never puts a chat UI between
 - **Diagrams:** flows per project (start, step, decision, end, note), with any step able to open a diagram of its own, as many levels deep as you want. Duplicate a diagram with everything inside it. Stored in the local database.
 - **Databases:** connect to PostgreSQL or MySQL with user and password (kept in the encrypted key store, never in the database or the logs). A tree of schemas, tables and columns; query tabs that survive a restart and can be renamed; a SQL editor with completion of tables and columns (after `FROM`, `WHERE`, `AND`, with aliases), Ctrl+Enter to run the statement under the cursor (it ends at `;`) or the selection, and Ctrl+D to duplicate a line. A SQL tab per schema (`+SQL`), create a schema or database from the connection's menu, create a table, a table editor (click a table: columns, types, keys, foreign keys, defaults; review the `ALTER`s, then apply), and deleting tables one by one or several selected, after a confirmation that names the connection and the database, and **Export to a data model**: right-click a schema and uTerm reads its tables, columns, keys and foreign keys and draws them as a data model in Diagrams. Results in a full-width strip: 100 rows by default (up to 1000 with your own `LIMIT`), sort by column, pin a result and reload it, export to CSV. Double-click a cell to edit it, review the `UPDATE`s, then run them in one transaction (plain `SELECT` from one table with a primary key; never on a read-only connection). Per-connection history. Light on purpose: no SSH tunnels, no heavy queries.
 - **MCP:** every agent starts knowing it runs inside uTerm and, optionally, with uTerm's own MCP server: it can read your sessions, their history, your diagrams and the schemas of your saved databases (never a password), and, only if you allow it, create diagrams and data models. Add other MCP servers by address (they run elsewhere: uTerm starts no program for them; headers with keys are kept encrypted) for Claude Code, Codex and Kiro, switch any of them off, and restart a running agent on the same conversation to pick up a change. Local only; permission prompts stay with you.
-- **ChatGPT (next version):** ask ChatGPT to write documents, diagrams and tasks into the projects you choose, through OpenAI's Secure MCP Tunnel, which ships inside the app. Off by default; it deletes nothing. [Setup](https://felipewww.github.io/uterm/guide/chatgpt).
+- **ChatGPT:** ask ChatGPT to write documents, diagrams and tasks into the projects you choose, through OpenAI's Secure MCP Tunnel, which ships inside the app. Off by default; it deletes nothing. [Setup](https://felipewww.github.io/uterm/guide/chatgpt).
 - **Activity feed:** prompts, progress, tool calls, approvals and results, read from hooks and session logs, never from the screen.
 - **English coach** (optional) and a **cloud cost estimate**, both off by default.
 
@@ -45,17 +45,17 @@ Pre-built packages are produced by you with the commands in [Build](#build); the
 
 | Platform | Package | How to install |
 |---|---|---|
-| Linux | `uTerm-2.5.0.AppImage` or `.deb` | `chmod +x` and run the AppImage, or `sudo apt install ./uterm-desktop_2.5.0_amd64.deb` (rebuilt with the same version: `sudo dpkg -i` instead). Close uTerm first |
-| macOS (Apple Silicon) | `uTerm-2.5.0-arm64-mac.zip` | Unzip, move `uTerm.app` to `/Applications`, then `xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app` (the build is unsigned) |
+| Linux | `uTerm-2.6.0.AppImage` or `.deb` | `chmod +x` and run the AppImage, or `sudo apt install ./uterm-desktop_2.6.0_amd64.deb` (rebuilt with the same version: `sudo dpkg -i` instead). Close uTerm first |
+| macOS (Apple Silicon) | `uTerm-2.6.0-arm64-mac.zip` | Unzip, move `uTerm.app` to `/Applications`, then `xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app` (the build is unsigned) |
 
 Linux, after building (close uTerm first):
 ```bash
 cd desktop/release
-sudo dpkg -i uterm-desktop_2.5.0_amd64.deb   # installs or replaces; then open uTerm from the app menu
-./uTerm-2.5.0.AppImage                       # or run it without installing
+sudo dpkg -i uterm-desktop_2.6.0_amd64.deb   # installs or replaces; then open uTerm from the app menu
+./uTerm-2.6.0.AppImage                       # or run it without installing
 ```
 
-You also need at least one agent CLI installed and logged in (Claude Code, Codex or Kiro). On Linux, `sudo apt install espeak-ng` gives the default voice.
+You also need at least one agent CLI installed and logged in (Claude Code, Codex, Kiro or GitHub Copilot). On Linux, `sudo apt install espeak-ng` gives the default voice.
 
 ## Run from source
 Requires Node.js ≥ 22 and `build-essential` (for node-pty). No Docker.
@@ -85,8 +85,8 @@ Notes:
 ## Use it
 - **＋** creates a session or imports an existing conversation. Right-click a session for more actions.
 - **Record:** `Ctrl+Shift+Space` (`⌘⇧Space` on a Mac). **Send** the reviewed text: `Ctrl+Enter` (`⌘Enter`), from anywhere in the window.
-- **Settings → Voice** has three tabs. *Output* picks the speech engine and voice, *Input* the transcription engine and microphone, *Behavior* the voice modes. *Settings → Colors* changes the light of the sessions box, the open session and the activity panel. The other panes are General, English coach, Usage and System.
-- **API keys** (OpenAI, Gemini) are typed in Settings → Voice and stored encrypted by the OS (Keychain, keyring). They never go to the database, the logs or the agents. Costs shown are estimates; your provider's dashboard has the real bill.
+- **Agents settings** (the gear in the Agents list) → **Voice** has three tabs. *Output* picks the speech engine and voice, *Input* the transcription engine and microphone, *Behavior* the voice modes. The other panes are General, English coach and Status. The system's **Settings** (the gear in the bar at the edge) has General, Colors, MCP, Usage and System; Meetings has its own settings too.
+- **API keys** (OpenAI, Gemini) are typed in Agents settings → Voice and stored encrypted by the OS (Keychain, keyring). They never go to the database, the logs or the agents. Costs shown are estimates; your provider's dashboard has the real bill.
 
 ## Optional: cloud sync
 
@@ -98,7 +98,7 @@ More natural voices and voice cloning, run by you in Docker (about 6 GB of RAM o
 docker compose up -d tts          # http://127.0.0.1:18090
 ./scripts/tts-gpu.sh              # GPU flavour (--cpu to go back); ./scripts/stop.sh to stop
 ```
-Then choose **Chatterbox server** in Settings → Voice → Output and enter the URL. On a Mac it runs on CPU only and can be slow.
+Then choose **Chatterbox server** in Agents settings → Voice → Output and enter the URL. On a Mac it runs on CPU only and can be slow.
 
 ## Data
 One SQLite file: `~/.config/echo-term-desktop/data/uterm.db` on Linux, `~/Library/Application Support/uTerm/data/uterm.db` on macOS. Coming from the old Docker/MySQL version: `cd desktop && npm i --no-save mysql2 && cd .. && node scripts/import-mysql.mjs`.

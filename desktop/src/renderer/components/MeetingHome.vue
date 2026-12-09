@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { clock, type Meeting } from '@shared/meetings'
+import { clock, STOPPED_BY as STOPPED, type Meeting } from '@shared/meetings'
 import { dayOf, addDays } from '@shared/tasks'
 import { meetings, newMeeting, openMeeting } from '../meetings'
 import { projectName, today } from '../tasks'
@@ -120,6 +120,7 @@ async function importOnly(): Promise<void> {
                 </span>
                 <span v-if="m.state === 'recording' || m.state === 'paused'" class="mt-chip rec">{{ m.state }}</span>
                 <span v-else-if="m.state === 'recovered'" class="mt-chip warn">recovered</span>
+                <span v-if="m.stoppedBy" class="mt-chip warn" :title="STOPPED[m.stoppedBy]">stopped by uTerm</span>
                 <span v-if="m.transcript === 'done'" class="mt-chip">transcript</span>
                 <span v-else-if="m.transcript === 'running'" class="mt-chip">transcribing…</span>
                 <span class="mth-length">{{ clock(m.durationMs) }}</span>

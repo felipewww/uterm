@@ -31,7 +31,7 @@ const shortDir = (p: string) => {
       <div class="welcome-actions">
         <button class="start-btn primary" @click="emit('create', 'agent')">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
-          <span><strong>New session</strong><small>Start Claude Code, Codex or Kiro</small></span>
+          <span><strong>New session</strong><small>Start Claude Code, Codex, Kiro or Copilot</small></span>
         </button>
         <button class="start-btn" @click="emit('create', 'terminal')">
           <svg aria-hidden="true" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.75" /><path d="m4.75 6.5 1.9 1.6-1.9 1.6M8.25 9.9h3" /></svg>

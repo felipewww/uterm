@@ -187,7 +187,7 @@ export const projectSchemas = {
   projectId: z.object({ id: Id }),
   projectLink: z.object({ id: Id, kind: z.enum(['diagram', 'connection']), ref: Id, on: z.boolean() }),
   projectTabs: z.object({ id: Id, tabs: z.array(z.object({ kind: z.enum(['session', 'doc', 'diagram', 'query', 'graph', 'stats', 'tasks', 'meeting']), ref: z.string().max(200) })).max(60), active: z.number().int().min(-1).max(60) }),
-  projectSession: z.object({ id: Id, agentType: z.enum(['claude', 'codex', 'kiro', 'shell']), title: z.string().max(160), configDir: z.string().max(1024).nullable().optional() }),
+  projectSession: z.object({ id: Id, agentType: z.enum(['claude', 'codex', 'kiro', 'copilot', 'shell']), title: z.string().max(160), configDir: z.string().max(1024).nullable().optional() }),
   kbPath: z.object({ id: Id, path: Rel }),
   kbRead: z.object({ id: Id, doc: Id }),
   kbWrite: z.object({ id: Id, doc: Id, text: z.string().max(MAX_DOC_BYTES), baseHash: z.string().max(64) }),

@@ -112,7 +112,7 @@ export class McpManager {
 
   /** What a session is launched with. Plain terminals get nothing. */
   launchFor(sessionId: string, agent: AgentType): McpLaunch {
-    if (agent !== 'claude' && agent !== 'codex' && agent !== 'kiro') return NO_MCP
+    if (agent !== 'claude' && agent !== 'codex' && agent !== 'kiro' && agent !== 'copilot') return NO_MCP
     const a = agent as McpAgent
     const url = this.server.url
     const internal = this.internal().enabled && url ? { url, token: this.server.tokenFor(sessionId) } : null

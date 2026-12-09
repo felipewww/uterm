@@ -60,6 +60,8 @@ const newConnection = () => { connDialog.value = { edit: null } }
 const editConnection = (c: import('@shared/databases').DbConnection) => { connDialog.value = { edit: c } }
 const showSettings = ref(false)
 const settingsPane = ref<string | undefined>(undefined) // which pane the Settings dialog opens on
+const settingsScope = ref<'agents' | undefined>(undefined) // the system's settings, or the Agents module's
+const openSettings = (pane?: string, scope?: 'agents'): void => { settingsPane.value = pane; settingsScope.value = scope; showSettings.value = true }
 const showSessionSettings = ref(false)
 const offs: Array<() => void> = []
 let statusTimer: number | undefined
@@ -275,8 +277,8 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 3.25v9.5M3.25 8h9.5" /></svg>
         </button>
       <span class="edge-spacer"></span>
-      <ServiceStatus @settings="(p) => { settingsPane = p; showSettings = true }" />
-      <button class="tool cost" :title="`Estimated cloud spend: ${usd(store.spend.today)} today, ${usd(store.spend.month)} this month, ${usd(store.spend.all)} in total. Click for details`" aria-label="Cloud usage" @click="settingsPane = 'usage'; showSettings = true">
+      <ServiceStatus @settings="(p) => openSettings(p, 'agents')" />
+      <button class="tool cost" :title="`Estimated cloud spend: ${usd(store.spend.today)} today, ${usd(store.spend.month)} this month, ${usd(store.spend.all)} in total. Click for details`" aria-label="Cloud usage" @click="openSettings('usage')">
         <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M4.5 12.5h7a2.75 2.75 0 0 0 .4-5.47A3.75 3.75 0 0 0 4.7 6.2 3.15 3.15 0 0 0 4.5 12.5z" /></svg>
         <small>{{ usd(store.spend.month) }}</small>
       </button>
@@ -284,8 +286,8 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
         <svg v-if="!store.settings.globalMute" aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 6.25v3.5h2.5L8.5 12.5v-9L5 6.25zM10.75 5.75a3.25 3.25 0 0 1 0 4.5" /></svg>
         <svg v-else aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 6.25v3.5h2.5L8.5 12.5v-9L5 6.25zM10.75 6l3 4M13.75 6l-3 4" /></svg>
       </button>
-      <button class="tool" title="Settings" aria-label="Settings" @click="settingsPane = undefined; showSettings = true">
-        <svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1" /><path d="M6.57 3.31 L6.85 1.50 L9.15 1.50 L9.43 3.31 L10.30 3.67 L11.79 2.59 L13.41 4.21 L12.33 5.70 L12.69 6.57 L14.50 6.85 L14.50 9.15 L12.69 9.43 L12.33 10.30 L13.41 11.79 L11.79 13.41 L10.30 12.33 L9.43 12.69 L9.15 14.50 L6.85 14.50 L6.57 12.69 L5.70 12.33 L4.21 13.41 L2.59 11.79 L3.67 10.30 L3.31 9.43 L1.50 9.15 L1.50 6.85 L3.31 6.57 L3.67 5.70 L2.59 4.21 L4.21 2.59 L5.70 3.67Z" /></svg>
+      <button class="tool" title="Settings" aria-label="Settings" @click="openSettings()">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M12.89 6.96L14.54 7.08 L14.54 8.92 L12.89 9.04 A5 5 0 0 1 12.19 10.72 L13.27 11.97 L11.97 13.27 L10.72 12.19 A5 5 0 0 1 9.04 12.89 L8.92 14.54 L7.08 14.54 L6.96 12.89 A5 5 0 0 1 5.28 12.19 L4.03 13.27 L2.73 11.97 L3.81 10.72 A5 5 0 0 1 3.11 9.04 L1.46 8.92 L1.46 7.08 L3.11 6.96 A5 5 0 0 1 3.81 5.28 L2.73 4.03 L4.03 2.73 L5.28 3.81 A5 5 0 0 1 6.96 3.11 L7.08 1.46 L8.92 1.46 L9.04 3.11 A5 5 0 0 1 10.72 3.81 L11.97 2.73 L13.27 4.03 L12.19 5.28 A5 5 0 0 1 12.89 6.96 Z M10.1 8a2.1 2.1 0 1 0-4.2 0 2.1 2.1 0 1 0 4.2 0" /></svg>
       </button>
     </nav>
     <div class="stage">
@@ -296,7 +298,7 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
         <MeetingSidebar v-else-if="inMeetings" />
         <DiagramSidebar v-else-if="inDiagrams" @create="openNew" @home="store.diagramId = null" />
         <DatabaseSidebar v-else-if="inDatabases" @create="newConnection" @edit="editConnection" @home="dbs.current = null" />
-        <SessionSidebar v-else @select="select" @home="select(null)" @create="openNew" @settings="(p) => { settingsPane = p; showSettings = true }" @usage="settingsPane = 'usage'; showSettings = true" />
+        <SessionSidebar v-else @select="select" @home="select(null)" @create="openNew" @settings="(p) => openSettings(p, 'agents')" @usage="openSettings('usage')" />
         <ResizeHandle label="Resize sessions panel" @resize="resizeSidebar" @reset="resetSidebar" />
       </template>
       <main class="center">
@@ -344,7 +346,7 @@ async function toggleGlobalMute(): Promise<void> { await window.echo.settings.sa
     </div>
     <ConnectionDialog v-if="connDialog" :edit="connDialog.edit" @close="connDialog = null" @saved="(id) => { connDialog = null; openQuery(id) }" />
     <NewSessionDialog v-if="showNew" :kind="newKind" :folder-name="store.folders.find((f) => f.id === newInFolder)?.name" :folder-id="newInFolder" :scope="newScope" @close="showNew = false" @created="created" />
-    <SettingsDialog v-if="showSettings" :start-pane="settingsPane" @close="showSettings = false; void refreshUsage()" />
+    <SettingsDialog v-if="showSettings" :start-pane="settingsPane" :scope="settingsScope" @close="showSettings = false; void refreshUsage()" />
     <SettingsDialog v-if="showSessionSettings" :session-id="store.selectedId" @close="showSessionSettings = false" />
 
     <div v-if="store.confirmQuit" class="modal-backdrop">

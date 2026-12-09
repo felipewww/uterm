@@ -87,6 +87,7 @@ describe('recording', () => {
     hear(300)
     expect(service.recording()).toBe(false)
     expect(service.store.get(m.id)!.state).toBe('ready')
+    expect(service.store.get(m.id)!.stoppedBy).toBe('disk')
   })
 
   it('mutes only the microphone track, without warning about the silence asked for', () => {
@@ -159,19 +160,94 @@ describe('text', () => {
 })
 
 describe('a forgotten recording', () => {
+  it('is stopped after the chosen number of alarms in a row, and only then', () => {
+    vi.useFakeTimers()
+    const { service, hear, advance } = make()
+    service.setPrefs({ idleSeconds: 20, idleStopAfter: 3 })
+    const m = start(service)
+    hear(1000)
+    for (let i = 0; i < 59; i++) advance(1000) // two alarms, as time really passes
+    expect(service.status()).not.toBeNull()
+    hear(1000) // someone speaks: the count starts over
+    for (let i = 0; i < 59; i++) advance(1000)
+    expect(service.status()).not.toBeNull()
+    advance(2000) // the third alarm: it has a whole stretch to be answered
+    expect(service.status()).not.toBeNull()
+    service.stillHere() // answered: the count starts over
+    for (let i = 0; i < 59; i++) advance(1000)
+    expect(service.status()).not.toBeNull()
+    for (let i = 0; i < 80; i++) advance(1000) // three alarms and the stretch after the last, with nobody there
+    expect(service.status()).toBeNull()
+    expect(service.store.get(m.id)!.state).toBe('ready')
+    expect(service.store.get(m.id)!.stoppedBy).toBe('idle') // marked, to be seen in the list
+  })
+
+  it('never stops by itself when that is off', () => {
+    vi.useFakeTimers()
+    const { service, hear, advance } = make()
+    service.setPrefs({ idleSeconds: 20, idleStopAfter: 0 })
+    const m = start(service)
+    hear(1000)
+    advance(120_000)
+    expect(service.status()!.idleSeconds).toBeGreaterThanOrEqual(100)
+    service.stop() // by the person: not marked
+    expect(service.store.get(m.id)!.stoppedBy).toBeUndefined()
+  })
+
   it('is pointed out every two minutes with nothing heard, and not while there is sound', () => {
     const dir = mkdtempSync(join(tmpdir(), 'idle-'))
     let t = 0
     const sources = new Map<Track, PushSource>()
     const rec = new Recorder(dir, [{ track: 'system', device: '' }, { track: 'mic', device: '' }], { now: () => t, freeBytes: () => 1e12, sources: (k) => { const s = new PushSource(); sources.set(k, s); return s } })
-    const hear = (peak: number) => { for (const s of sources.values()) s.push(new Int16Array(480).fill(peak)) }
-    const at = (ms: number, peak: number) => { t = ms; hear(peak); return rec.tick().idleMinutes }
+    // a few seconds of sound, as it really arrives: the loudness is judged over a few hundred ms
+    const hear = (peak: number) => { for (let i = 0; i < 150; i++) for (const s of sources.values()) s.push(new Int16Array(480).fill(peak)) }
+    // the clock jumps here, so a quiet stretch first lets the previous loud sound die away at the old time, as it would while time passed
+    const at = (ms: number, peak: number) => { if (peak < 1000) hear(peak); t = ms; hear(peak); return rec.tick().idleSeconds }
     expect(at(60_000, 8000)).toBe(0)
     expect(at(179_000, 200)).toBe(0) // room noise is not activity
-    expect(at(181_000, 200)).toBe(2)
-    expect(at(182_000, 8000)).toBe(2) // the alert heard back does not clear it
-    expect(at(301_000, 200)).toBe(4)
+    expect(at(181_000, 200)).toBe(120)
+    expect(at(182_000, 8000)).toBe(120) // the alert heard back does not clear it
+    expect(at(301_000, 200)).toBe(240)
     expect(at(310_000, 8000)).toBe(0)
+    rec.stop()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('does not take a hissing microphone for someone being there, and answers to "I am here"', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idle-'))
+    let t = 0
+    const sources = new Map<Track, PushSource>()
+    const rec = new Recorder(dir, [{ track: 'mic', device: '' }], { now: () => t, freeBytes: () => 1e12, sources: (k) => { const s = new PushSource(); sources.set(k, s); return s } })
+    rec.idleAfterMs = 20_000
+    // hiss: low everywhere with an odd high sample, as a real one has
+    let seed = 7
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5 }
+    const hiss = () => { for (let i = 0; i < 150; i++) sources.get('mic')!.push(Int16Array.from({ length: 480 }, (_, n) => Math.round(rnd() * 260 + (n === 100 ? 3500 : 0)))) }
+    const talk = () => { for (let i = 0; i < 150; i++) sources.get('mic')!.push(Int16Array.from({ length: 480 }, (_, n) => Math.round(3000 * Math.sin(n / 7)))) }
+    t = 5000; hiss(); rec.tick()
+    t = 19_000; hiss(); expect(rec.tick().idleSeconds).toBe(0)
+    t = 21_000; hiss(); expect(rec.tick().idleSeconds).toBe(20) // 21 s since the start: the hiss did not count
+    rec.acknowledge()
+    t = 30_000; hiss(); expect(rec.tick().idleSeconds).toBe(0)
+    t = 42_000; hiss(); expect(rec.tick().idleSeconds).toBe(20)
+    t = 46_000; talk(); rec.tick() // after the alarm's own sound is over
+    hiss() // the talk dies away, still at that time
+    t = 64_000; hiss(); expect(rec.tick().idleSeconds).toBe(0) // talking counted: only 18 s since
+    rec.acknowledge(true)
+    t = 200_000; expect(rec.tick().idleSeconds).toBe(0) // not asked again
+    rec.stop()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('follows the time chosen, down to 20 seconds, and can be turned off', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idle-'))
+    let t = 0
+    const rec = new Recorder(dir, [{ track: 'mic', device: '' }], { now: () => t, freeBytes: () => 1e12, sources: () => new PushSource() })
+    rec.idleAfterMs = 20_000
+    t = 19_000; expect(rec.tick().idleSeconds).toBe(0)
+    t = 21_000; const r = rec.tick(); expect(r.idleSeconds).toBe(20); expect(r.warning).toContain('20 seconds')
+    rec.idleAfterMs = 0
+    t = 60_000; expect(rec.tick().idleSeconds).toBe(0)
     rec.stop()
     rmSync(dir, { recursive: true, force: true })
   })

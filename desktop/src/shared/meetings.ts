@@ -32,6 +32,8 @@ export interface Meeting {
   transcript: TranscriptState
   transcriptError: string
   dir: string
+  /** set when uTerm ended the recording, not the person: nobody answered the alarms, or the disk was full */
+  stoppedBy?: 'idle' | 'disk'
 }
 export interface MeetingFolder { id: string; name: string }
 export interface MeetingEvent { id: string; meetingId: string; type: MeetingEventType; atMs: number; endMs: number | null; title: string; text: string; file: string | null }
@@ -61,8 +63,8 @@ export interface RecorderStatus {
   warning: string
   clipId: string | null
   micMuted: boolean
-  /** minutes with nothing heard on any source, in steps of 2; 0 while there is sound */
-  idleMinutes: number
+  /** seconds with nothing heard on any source, in steps of the alarm time; 0 while there is sound */
+  idleSeconds: number
 }
 export interface TranscribeProgress { meetingId: string; done: number; total: number; stage: 'model' | 'text' }
 
@@ -73,16 +75,24 @@ export interface MeetingPrefs {
   micId: string
   outputId: string
   videoHeight: 720 | 1080
+  /** a recording nobody is heard on for this many seconds (20 to 900) asks if it was forgotten; 0 turns it off */
+  idleSeconds: number
+  /** after this many alarms (2 at least) in a row with nothing heard the recording is stopped; 0 = never */
+  idleStopAfter: number
+  /** how loud sound must be to count as someone being there: quiet speech counts / normal / only clear sound counts (ignores hiss) */
+  idleSensitivity: 'high' | 'normal' | 'low'
   /** the last choice in the new-recording dialog, also used by the shortcut */
   startMuted: boolean
   shortcuts: { record: string; screenshot: string; bookmark: string; clip: string }
   consentSeen: boolean
 }
 export const DEFAULT_MEETING_PREFS: MeetingPrefs = {
-  model: 'base', language: 'auto', mode: 'both', micId: '', outputId: '', videoHeight: 720, startMuted: false,
+  model: 'base', language: 'auto', mode: 'both', micId: '', outputId: '', videoHeight: 720, idleSeconds: 120, idleStopAfter: 0, idleSensitivity: 'normal', startMuted: false,
   shortcuts: { record: 'CommandOrControl+Alt+R', screenshot: 'CommandOrControl+Alt+S', bookmark: 'CommandOrControl+Alt+B', clip: 'CommandOrControl+Alt+V' },
   consentSeen: false
 }
+/** why uTerm ended a recording itself, as said to the person */
+export const STOPPED_BY = { idle: 'nobody answered the alarms and nothing was heard, so it was stopped and saved.', disk: 'the disk was almost full, so it was stopped and saved.' } as const
 export type ShortcutAction = keyof MeetingPrefs['shortcuts']
 
 /** 1:02:03, 02:03 */
@@ -158,10 +168,11 @@ export const meetingSchemas = {
   exportAs: z.object({ id: Id, format: z.enum(['md', 'txt', 'srt']) }),
   taskLink: z.object({ meetingId: Id, taskId: Id, on: z.boolean() }),
   pcm: z.object({ track: z.enum(['system', 'mic']), data: Bytes }),
+  stillHere: z.object({ forGood: z.boolean().optional() }),
   clipStart: z.object({ meetingId: Id }),
   clipChunk: z.object({ id: Id, data: Bytes }),
   prefs: z.object({
-    model: z.enum(['base', 'small', 'turbo']), language: Lang, mode: Mode, micId: Device, outputId: Device, videoHeight: z.union([z.literal(720), z.literal(1080)]), startMuted: z.boolean(),
+    model: z.enum(['base', 'small', 'turbo']), language: Lang, mode: Mode, micId: Device, outputId: Device, videoHeight: z.union([z.literal(720), z.literal(1080)]), startMuted: z.boolean(), idleSeconds: z.number().int().max(900).refine((n) => n === 0 || n >= 20), idleStopAfter: z.number().int().max(50).refine((n) => n === 0 || n >= 2), idleSensitivity: z.enum(['high', 'normal', 'low']),
     shortcuts: z.object({ record: Device, screenshot: Device, bookmark: Device, clip: Device }), consentSeen: z.boolean()
   }).partial()
 }

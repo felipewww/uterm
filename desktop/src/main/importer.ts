@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { AgentType } from '@shared/types'
 import { readSessionMeta } from './agents/codex'
 import { kiroSessionsDir, readKiroMeta } from './agents/kiro'
+import { copilotSessionsDir } from './agents/copilot'
 import { claudeProfiles } from './agents/claudeProfiles'
 
 export interface ImportableSession { agent: AgentType; nativeId: string; cwd: string; title: string; mtime: number; configDir?: string | null }
@@ -101,7 +102,33 @@ function scanKiro(limit: number): ImportableSession[] {
   return out.sort((a, b) => b.mtime - a.mtime).slice(0, limit)
 }
 
+/** Copilot: session-state/<id>/events.jsonl, whose first line says where it ran. */
+function scanCopilot(limit: number): ImportableSession[] {
+  const root = copilotSessionsDir()
+  let found: Array<{ id: string; file: string; mtime: number }> = []
+  try {
+    for (const id of readdirSync(root)) {
+      const file = join(root, id, 'events.jsonl')
+      try { found.push({ id, file, mtime: statSync(file).mtimeMs }) } catch { /* never had a message */ }
+    }
+  } catch { return [] }
+  found = found.sort((a, b) => b.mtime - a.mtime).slice(0, limit)
+  const out: ImportableSession[] = []
+  for (const s of found) {
+    let cwd = ''; let title = ''
+    for (const line of readHead(s.file, 256 * 1024).split('\n')) {
+      try {
+        const o = JSON.parse(line)
+        if (o.type === 'session.start') cwd = String(o.data?.context?.cwd ?? '')
+        if (o.type === 'user.message' && typeof o.data?.content === 'string') { title = o.data.content.replace(/\s+/g, ' ').slice(0, 70); break }
+      } catch { /* a cut line */ }
+    }
+    if (cwd && title) out.push({ agent: 'copilot', nativeId: s.id, cwd, title, mtime: s.mtime })
+  }
+  return out
+}
+
 /** Only sessions with reliable id + cwd metadata are offered. */
 export function listImportable(limit = 40): ImportableSession[] {
-  return [...scanClaude(limit), ...scanCodex(limit), ...scanKiro(limit)].sort((a, b) => b.mtime - a.mtime).slice(0, limit)
+  return [...scanClaude(limit), ...scanCodex(limit), ...scanKiro(limit), ...scanCopilot(limit)].sort((a, b) => b.mtime - a.mtime).slice(0, limit)
 }

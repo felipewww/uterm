@@ -329,6 +329,10 @@ Verified on Linux (GNOME/Wayland, PipeWire 1.4.7) on 2026-12-07:
 the Balanced and Accurate models, Portuguese, long recordings; muting in a real meeting; meeting sync over a real shared folder
 between two computers; a transcript file really produced by Teams, and aligning one with real audio.
 
-## ChatGPT access (not released)
+## ChatGPT access
 
 Tested: the tool set and its project scoping, the backups, the token on the local server (`tests/chatgpt.test.ts`), and that the bundled tunnel-client-runtime 0.0.22 accepts the flags uTerm uses and is copied into a Linux package (`electron-builder --dir`). The macOS binaries are downloaded and checksum-verified, never run. A throwaway stdio server was written to from ChatGPT (Plus) through the tunnel. uTerm behind the tunnel was written to from ChatGPT with a separately downloaded full tunnel-client; The bundled runtime variant was then tried the same way by the owner and connected (Linux, run from source). Not tested: macOS.
+
+## GitHub Copilot CLI
+
+Checked against Copilot CLI 1.0.123 on Linux, with the real CLI: `--session-id` starts a session with the id given; the instructions folder in `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` (`.github/instructions/*.instructions.md`; an `AGENTS.md` there was not applied) reaches the model; the MCP file is read and the server is called with its token; `user.message`, `assistant.message`, `tool.execution_start` and `permission.requested` are written to `events.jsonl` while it waits. Unit tests cover the log parser and the launch. Not tried: a Copilot session inside the running uTerm window, resuming from uTerm, importing, whether auto-approved tools also write `permission.requested`, macOS.

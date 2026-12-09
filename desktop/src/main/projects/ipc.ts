@@ -1,3 +1,4 @@
+import type { AgentType } from '@shared/types'
 import { basename, join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { shell, type IpcMain, type Protocol } from 'electron'
@@ -29,7 +30,7 @@ export interface ProjectIpcDeps {
   ipcMain: IpcMain
   projects: ProjectService | null
   diagrams: SqliteDiagramStore | null
-  createSession: (i: { agentType: 'claude' | 'codex' | 'kiro' | 'shell'; title: string; workingDirectory: string; configDir: string | null; projectId: string }) => Promise<SessionView>
+  createSession: (i: { agentType: AgentType; title: string; workingDirectory: string; configDir: string | null; projectId: string }) => Promise<SessionView>
   /** The project is gone: its sessions belong to none from now on. */
   detachSessions: (projectId: string) => void
 }

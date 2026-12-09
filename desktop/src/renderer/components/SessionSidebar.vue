@@ -255,6 +255,9 @@ onBeforeUnmount(() => { window.removeEventListener('click', closeMenu); window.r
         <button class="tool-btn" title="New folder" aria-label="New folder" @click="startNewFolder(null)">
           <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 4.25h4l1.5 1.75H14v6.5H2zM8 8v3M6.5 9.5h3" /></svg>
         </button>
+        <button class="tool-btn" title="Agents settings" aria-label="Agents settings" @click="emit('settings')">
+          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M12.89 6.96L14.54 7.08 L14.54 8.92 L12.89 9.04 A5 5 0 0 1 12.19 10.72 L13.27 11.97 L11.97 13.27 L10.72 12.19 A5 5 0 0 1 9.04 12.89 L8.92 14.54 L7.08 14.54 L6.96 12.89 A5 5 0 0 1 5.28 12.19 L4.03 13.27 L2.73 11.97 L3.81 10.72 A5 5 0 0 1 3.11 9.04 L1.46 8.92 L1.46 7.08 L3.11 6.96 A5 5 0 0 1 3.81 5.28 L2.73 4.03 L4.03 2.73 L5.28 3.81 A5 5 0 0 1 6.96 3.11 L7.08 1.46 L8.92 1.46 L9.04 3.11 A5 5 0 0 1 10.72 3.81 L11.97 2.73 L13.27 4.03 L12.19 5.28 A5 5 0 0 1 12.89 6.96 Z M10.1 8a2.1 2.1 0 1 0-4.2 0 2.1 2.1 0 1 0 4.2 0" /></svg>
+        </button>
       </span>
     </div>
 

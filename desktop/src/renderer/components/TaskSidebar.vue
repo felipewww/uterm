@@ -1,20 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { focusSectionOf, type TaskPrefs } from '@shared/tasks'
-import { guard, projects } from '../projects'
+import { computed, ref } from 'vue'
+import { focusSectionOf } from '@shared/tasks'
+import { projects } from '../projects'
 import { filters, newTask, showView, tasks, today, type TaskViewId } from '../tasks'
 import ProjectAvatar from './ProjectAvatar.vue'
 import ProjectIcon from './ProjectIcon.vue'
+import TaskSettings from './TaskSettings.vue'
 
-/** The three views, which project to look at, and the two choices of the module. */
+/** The three views and which project to look at; the module's settings open in a dialog. */
 const open = computed(() => tasks.list.filter((t) => t.status !== 'done'))
 const attention = computed(() => open.value.filter((t) => ['overdue', 'followup', 'today'].includes(focusSectionOf(t, today.value) ?? '')).length)
 const VIEWS: Array<{ id: TaskViewId; label: string; icon: 'star' | 'model' | 'doc' }> = [{ id: 'focus', label: 'My Focus', icon: 'star' }, { id: 'board', label: 'Board', icon: 'model' }, { id: 'list', label: 'List', icon: 'doc' }]
 const count = (id: string): number => open.value.filter((t) => (id === 'all' ? true : id === 'none' ? !t.projectId : t.projectId === id)).length
 const settings = ref(false)
-const prefs = ref<TaskPrefs | null>(null)
-onMounted(async () => { prefs.value = (await guard(() => window.echo.tasks.prefs() as Promise<TaskPrefs>)) ?? null })
-async function set(patch: Partial<TaskPrefs>): Promise<void> { prefs.value = (await guard(() => window.echo.tasks.setPrefs(patch) as Promise<TaskPrefs>)) ?? prefs.value }
 </script>
 
 <template>
@@ -22,16 +20,9 @@ async function set(patch: Partial<TaskPrefs>): Promise<void> { prefs.value = (aw
     <header class="pj-head">
 <h2>Tasks</h2><span class="pj-count">{{ open.length }}</span><span class="pj-grow"></span>
       <button type="button" class="pj-icon" title="New task" aria-label="New task" @click="newTask()"><ProjectIcon name="plus" /></button>
-      <button type="button" class="pj-icon" :class="{ on: settings }" title="Reminders and sync" aria-label="Reminders and sync" :aria-pressed="settings" @click="settings = !settings"><ProjectIcon name="gear" /></button>
+      <button type="button" class="pj-icon" title="Tasks settings" aria-label="Tasks settings" @click="settings = true"><ProjectIcon name="gear" /></button>
 </header>
     <div class="pj-scroll">
-      <div v-if="settings && prefs" class="pj-block tk-prefs">
-        <label class="tk-check"><input type="checkbox" :checked="prefs.reminders" @change="set({ reminders: !prefs.reminders })" /> Remind me of follow-ups</label>
-        <label v-if="prefs.reminders" class="tk-check">From <select :value="prefs.reminderHour" @change="set({ reminderHour: Number(($event.target as HTMLSelectElement).value) })"><option v-for="h in 24" :key="h" :value="h - 1">{{ String(h - 1).padStart(2, '0') }}:00</option></select></label>
-        <label class="tk-check"><input type="checkbox" :checked="prefs.syncLoose" @change="set({ syncLoose: !prefs.syncLoose })" /> Sync tasks with no project</label>
-        <small>Tasks of a project follow that project's sync.</small>
-      </div>
-
       <nav class="pj-block tk-views">
         <button v-for="v in VIEWS" :key="v.id" type="button" class="pj-item" :class="{ on: tasks.view === v.id }" @click="showView(v.id)">
           <ProjectIcon :name="v.icon" /><span class="pj-text">{{ v.label }}</span><small v-if="v.id === 'focus' && attention" class="tk-badge">{{ attention }}</small>
@@ -46,5 +37,6 @@ async function set(patch: Partial<TaskPrefs>): Promise<void> { prefs.value = (aw
         <button type="button" class="pj-item" :class="{ on: filters.project === 'none' }" @click="filters.project = 'none'"><ProjectIcon name="orphan" /><span class="pj-text">No project</span><small>{{ count('none') }}</small></button>
       </div>
     </div>
+    <TaskSettings v-if="settings" @close="settings = false" />
   </aside>
 </template>

@@ -30,7 +30,7 @@ kept on this computer) and related documents, diagrams, tasks and links such as 
 
 **Waiting for** says who owes you an answer; **Follow-up date** says when to check, independently of the due date. On My Focus you can
 reschedule a follow-up in one click. Reminders are desktop notifications while uTerm is open; they are off until you
-turn them on in the Tasks sidebar.
+turn them on in **Tasks settings** (the gear in the Tasks list).
 
 ## Agents
 

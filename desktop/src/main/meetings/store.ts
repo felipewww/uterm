@@ -5,7 +5,8 @@ type Row = Record<string, unknown>
 const meeting = (r: Row): Meeting => ({
   id: r.id as string, title: r.title as string, folderId: (r.folder_id as string) ?? null, projectId: (r.project_id as string) ?? null, state: r.state as Meeting['state'],
   mode: r.mode as Meeting['mode'], createdAt: Number(r.created_at), durationMs: Number(r.duration_ms), language: r.language as Meeting['language'],
-  transcript: r.transcript as Meeting['transcript'], transcriptError: r.transcript_error as string, dir: r.dir as string
+  transcript: r.transcript as Meeting['transcript'], transcriptError: r.transcript_error as string, dir: r.dir as string,
+  ...(r.stopped_by === 'idle' || r.stopped_by === 'disk' ? { stoppedBy: r.stopped_by } : {})
 })
 const event = (r: Row): MeetingEvent => ({
   id: r.id as string, meetingId: r.meeting_id as string, type: r.type as MeetingEvent['type'], atMs: Number(r.at_ms), endMs: r.end_ms === null ? null : Number(r.end_ms),
@@ -19,10 +20,10 @@ export class MeetingStore {
   list(): Meeting[] { return this.d.all('SELECT * FROM meetings ORDER BY created_at DESC').map(meeting) }
   get(id: string): Meeting | null { const r = this.d.one('SELECT * FROM meetings WHERE id = ?', id); return r ? meeting(r) : null }
   save(m: Meeting): void {
-    this.d.run(`INSERT INTO meetings (id,title,folder_id,project_id,state,mode,created_at,duration_ms,language,transcript,transcript_error,dir) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+    this.d.run(`INSERT INTO meetings (id,title,folder_id,project_id,state,mode,created_at,duration_ms,language,transcript,transcript_error,dir,stopped_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET title=excluded.title, folder_id=excluded.folder_id, project_id=excluded.project_id, state=excluded.state, duration_ms=excluded.duration_ms, language=excluded.language,
-      transcript=excluded.transcript, transcript_error=excluded.transcript_error`,
-    m.id, m.title, m.folderId, m.projectId, m.state, m.mode, m.createdAt, m.durationMs, m.language, m.transcript, m.transcriptError, m.dir)
+      transcript=excluded.transcript, transcript_error=excluded.transcript_error, stopped_by=excluded.stopped_by`,
+    m.id, m.title, m.folderId, m.projectId, m.state, m.mode, m.createdAt, m.durationMs, m.language, m.transcript, m.transcriptError, m.dir, m.stoppedBy ?? '')
   }
   remove(id: string): void {
     for (const t of ['meeting_events', 'meeting_segments', 'meeting_tasks']) this.d.run(`DELETE FROM ${t} WHERE meeting_id = ?`, id)

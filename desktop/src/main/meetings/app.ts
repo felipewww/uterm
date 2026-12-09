@@ -2,7 +2,7 @@
 import { createReadStream, existsSync, statSync, writeFileSync, readFileSync } from 'node:fs'
 import { join, resolve, sep, basename } from 'node:path'
 import { Readable } from 'node:stream'
-import { app, desktopCapturer, dialog, globalShortcut, powerSaveBlocker, protocol, session, shell, utilityProcess, type IpcMain } from 'electron'
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, Notification, powerSaveBlocker, protocol, session, shell, utilityProcess, type IpcMain } from 'electron'
 import type { z } from 'zod'
 import { meetingSchemas as s, type MeetingPrefs, type ShortcutAction } from '@shared/meetings'
 import type { LocalDb } from '../db/sqliteStore'
@@ -69,6 +69,17 @@ export function setupMeetings(d: {
     defaultDir: join(app.getPath('userData'), 'recordings'),
     changed: (id) => d.send('meetings:changed', { id }),
     status: (st) => d.send('meetings:status', st),
+    notice: (text) => d.send('meetings:notice', { text }),
+    // the system's own notification (Linux and macOS); the sound is uTerm's chime, so it is silent
+    alert: (title, body, action) => {
+      if (!Notification.isSupported()) return
+      // the button is shown on macOS; Linux notifications only have the click, which brings uTerm to the front
+      const n = new Notification({ title, body, silent: true, ...(action ? { actions: [{ type: 'button' as const, text: action.text }] } : {}) })
+      if (action) n.on('action', () => action.run())
+      // clicking the notification is answering it too, also where there is no button (Linux)
+      n.on('click', () => { action?.run(); const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus() } })
+      n.show()
+    },
     sources: (track, device): Source => {
       if (linux) return new PwSource(track, device)
       const src = new PushSource()
@@ -153,6 +164,7 @@ export function setupMeetings(d: {
   on('meetings:search', s.search, (a) => service.store.search(a.query))
   on('meetings:start', s.start, (a) => service.start(a))
   h('meetings:pause', () => service.pause())
+  on('meetings:stillHere', s.stillHere, (a) => service.stillHere(a.forGood))
   h('meetings:resume', () => service.resume())
   h('meetings:stop', () => service.stop())
   h('meetings:toggleMic', () => service.toggleMic())

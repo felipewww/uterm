@@ -41,7 +41,7 @@ uTerm never answers a permission prompt for you and never puts a chat UI between
 - **English coach** (optional) and a **cloud cost estimate**, both off by default.
 
 ## Install
-Pre-built packages are produced by you with the commands in [Build](#build); there is no hosted release yet. The files are written to `desktop/release/`, so run the commands below from that folder.
+Download the package for your system from the [Releases](https://github.com/felipewww/uterm/releases) page (or from the [site](https://felipewww.github.io/uterm/guide/install)), and run the commands below from the folder where you saved it. To make the packages yourself, see [Build](#build); they are then written to `desktop/release/`.
 
 | Platform | Package | How to install |
 |---|---|---|

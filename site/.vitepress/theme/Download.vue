@@ -15,7 +15,7 @@ const mine = ref<'linux' | 'mac' | ''>('')
 const find = (re: RegExp): Asset | undefined => assets.value.find((a) => re.test(a.name))
 const mb = (b: number): string => `${Math.round(b / 1e6)} MB`
 const cards = computed(() => [
-  { id: 'mac', title: 'macOS', sub: 'Apple Silicon', note: 'Not signed: see the steps below', files: [{ label: 'Download .zip', a: find(/-arm64-mac\.zip$/) }] },
+  { id: 'mac', title: 'macOS', sub: 'Apple Silicon', note: 'Not signed: see the steps below', files: [{ label: 'Download .zip', a: find(/(-arm64-mac|-macOS-arm64)\.zip$/) }] },
   { id: 'linux', title: 'Linux', sub: 'x86-64', note: 'Debian, Ubuntu and similar', files: [{ label: 'Download .deb', a: find(/\.deb$/) }, { label: 'AppImage', a: find(/\.AppImage$/) }] }
 ])
 const checksums = computed(() => find(/^SHA256SUMS\.txt$/))

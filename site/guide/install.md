@@ -7,16 +7,17 @@ You also need at least one agent CLI installed and logged in: GitHub Copilot CLI
 ## Linux
 
 ```bash
-sudo apt install ./uterm-desktop_*_amd64.deb   # installs or replaces; close uTerm first
+sudo apt install ./uTerm-*-Linux-x64.deb   # installs or replaces; close uTerm first
 # or, without installing:
-chmod +x uTerm-*.AppImage && ./uTerm-*.AppImage
+chmod +x uTerm-*-Linux-x64.AppImage && ./uTerm-*-Linux-x64.AppImage
+# (a package you built yourself is called uterm-desktop_*_amd64.deb and uTerm-*.AppImage)
 ```
 
 For the default spoken voice: `sudo apt install espeak-ng`.
 
 ## macOS (Apple Silicon)
 
-Unzip `uTerm-*-arm64-mac.zip`, move `uTerm.app` to `/Applications`, then, because the build is unsigned:
+Unzip `uTerm-*-macOS-arm64.zip`, move `uTerm.app` to `/Applications`, then, because the build is unsigned:
 
 ```bash
 xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app

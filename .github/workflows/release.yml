@@ -109,15 +109,19 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Notes, install steps and checksums
+      - name: Names that read well, then notes, install steps and checksums
         run: |
           cd dist
+          version="${GITHUB_REF_NAME#v}"
+          mv uTerm-*-arm64-mac.zip "uTerm-$version-macOS-arm64.zip"
+          mv uTerm-*.AppImage "uTerm-$version-Linux-x64.AppImage"
+          mv uterm-desktop_*_amd64.deb "uTerm-$version-Linux-x64.deb"
           sha256sum *.AppImage *.deb *.zip > SHA256SUMS.txt
           {
             cat notes.md
             echo
             echo '### Install'
-            echo '- **Linux:** `sudo apt install ./uterm-desktop_*_amd64.deb`, or `chmod +x uTerm-*.AppImage && ./uTerm-*.AppImage`.'
+            echo '- **Linux:** `sudo apt install ./uTerm-*-Linux-x64.deb`, or `chmod +x uTerm-*-Linux-x64.AppImage && ./uTerm-*-Linux-x64.AppImage`.'
             echo '- **macOS (Apple Silicon):** unzip, move `uTerm.app` to `/Applications`, then, because the build is not signed: `xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app`.'
             echo
             echo 'Checksums are in `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt`).'
@@ -130,5 +134,9 @@ jobs:
           flags=(--draft)
           case "$version" in *-*) flags+=(--prerelease) ;; esac
           cd dist
+          # "file#text": the text is what the Release page shows for the file
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "uTerm $version" --notes-file body.md "${flags[@]}" \
-            *.AppImage *.deb *.zip SHA256SUMS.txt
+            "uTerm-$version-macOS-arm64.zip#uTerm $version for macOS (Apple Silicon)" \
+            "uTerm-$version-Linux-x64.deb#uTerm $version for Linux (.deb: Debian, Ubuntu)" \
+            "uTerm-$version-Linux-x64.AppImage#uTerm $version for Linux (AppImage: runs anywhere)" \
+            "SHA256SUMS.txt#Checksums (SHA-256)"

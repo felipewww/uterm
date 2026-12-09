@@ -1,0 +1,134 @@
+# Publishes a version: push a tag like v2.6.0 and this builds the Linux and macOS packages and makes a DRAFT GitHub Release with the
+# notes of that version from CHANGELOG.md. Nothing is public until you press "Publish release" on the draft.
+# How to cut one: docs "Releasing" in CONTRIBUTING.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the version and the code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: The tag is the version of the app, and the changelog has its notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          app="$(node -p "require('./desktop/package.json').version")"
+          if [ "$version" != "$app" ]; then echo "Tag $GITHUB_REF_NAME does not match desktop/package.json ($app)." >&2; exit 1; fi
+          bash scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: ${{ runner.temp }}/notes.md
+          retention-days: 1
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run typecheck && npm run lint && npm run test
+        working-directory: desktop
+
+  linux:
+    name: Linux (AppImage and deb)
+    needs: check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Speech model that ships inside the app
+        run: bash ../scripts/fetch-stt-model.sh
+      - run: npm run build
+      - run: npx electron-builder --linux --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+          if-no-files-found: error
+          retention-days: 1 # only to pass the files to the last job; the Release keeps them
+
+  mac:
+    name: macOS (Apple Silicon, unsigned)
+    needs: check
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Speech model that ships inside the app
+        run: bash ../scripts/fetch-stt-model.sh
+      - run: npm run build
+      - run: npx electron-builder --mac --config build/mac-config.cjs --publish never
+        env:
+          MAC_ARCH: arm64
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: desktop/release/*.zip
+          if-no-files-found: error
+          retention-days: 1 # only to pass the files to the last job; the Release keeps them
+
+  release:
+    name: Draft the release
+    needs: [check, linux, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Notes, install steps and checksums
+        run: |
+          cd dist
+          sha256sum *.AppImage *.deb *.zip > SHA256SUMS.txt
+          {
+            cat notes.md
+            echo
+            echo '### Install'
+            echo '- **Linux:** `sudo apt install ./uterm-desktop_*_amd64.deb`, or `chmod +x uTerm-*.AppImage && ./uTerm-*.AppImage`.'
+            echo '- **macOS (Apple Silicon):** unzip, move `uTerm.app` to `/Applications`, then, because the build is not signed: `xattr -cr /Applications/uTerm.app && codesign --force --deep --sign - /Applications/uTerm.app`.'
+            echo
+            echo 'Checksums are in `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt`).'
+          } > body.md
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          flags=(--draft)
+          case "$version" in *-*) flags+=(--prerelease) ;; esac
+          cd dist
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "uTerm $version" --notes-file body.md "${flags[@]}" \
+            *.AppImage *.deb *.zip SHA256SUMS.txt
